@@ -1928,6 +1928,7 @@
 ++  drop-hist
   |=  [here=rail:tarball =lose:nexus]
   ^+  this
+  =/  old-born=born:nexus  born
   ::  no history at this rail: nothing to drop. A +need here crashed the
   ::  whole dart, which banged the fiber that sent it -- a caller naming
   ::  the wrong rail took out the grub that asked.
@@ -1946,7 +1947,11 @@
       $(kept t.kept, new-hist (put:hon:hist:nexus new-hist key.i.kept val.i.kept))
     =.  this  (put-born here new-hist)
     =.  vale  (gc-vale-cache vale bins)
-    this
+    ::  a dropped top changes what the file reads as, so the trees roll
+    ::  up and watchers hear of it like any write. Dropping only older
+    ::  entries changes nothing anyone reads.
+    ?:  =((top:hist:nexus sk) (top:hist:nexus new-hist))  this
+    (propagate old-born here)
   =/  drop=?
     ?-    -.lose
         %pick
@@ -2025,8 +2030,11 @@
     (~(drop-ject si:nexus silo) lobe.pv)
   $(entries t.entries)
 ::  Set gain flag on a lane: single file or recursive on directory.
-::  For files, rewrites the leaf ject with the new gain flag.
-::  For directories, recurses into all descendant files.
+::  Rewrites each file's leaf ject with the new gain flag, then rolls
+::  the trees up and notifies, as any write does. Without the rollup a
+::  parent tree kept naming the old leaf, so the file and its directory
+::  disagreed and nobody watching heard of it. The trees roll up once
+::  per directory, deepest first, not once per file.
 ::
 ++  set-gain-lane
   |=  [=lane:tarball flag=?]
@@ -5214,13 +5222,17 @@
     (fall (~(get by dir.existing-tree) child-name) [*jobe:nexus ~])
   =/  new-tree=tree:nexus
     existing-tree(dir (~(put by dir.existing-tree) child-name old-entry(weir weir)))
+  =/  old-born=born:nexus  born
   =/  [* new-born=born:nexus new-silo=silo:nexus]
     (put-tree:nexus born silo peak now.bowl parent node new-tree)
   =.  born  new-born
   =.  silo  new-silo
-  ::  Record tree from parent up, notify
+  ::  the parent's tree is already the new one, so record from the
+  ::  grandparent up: a walk from the parent finds its hash unchanged
+  ::  and stops, leaving every ancestor naming the old tree. Notify
+  ::  against the born from before the write.
   =/  old-born=born:nexus  born
-  =.  this  (record-trees parent)
+  =?  this  ?=(^ parent)  (record-trees (snip `path`parent))
   =.  this  (gage %set-weir-notify |.((notify old-born)))
   ::  Re-check subscriptions from watchers under this weir
   (audit-weir dest)
