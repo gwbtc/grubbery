@@ -228,27 +228,35 @@
         ::  no approval, no first-boot race. Each dest.lanes points at the app's
         ::  own root (a %| dir lane). The shell registers only the names USER
         ::  DESKS claim; these shipped names are a fact of the base tree.
+        ::
+        ::  Their lanes are %over, so the declaration here IS where a shipped
+        ::  app lives: every load restamps the name, and moving an app in this
+        ::  list moves its name with it. A %fall would seed only where the
+        ::  grub was absent and leave every older ship pointing at the app's
+        ::  previous home with nothing to correct it — the shell's sweep
+        ::  manages only names whose lanes point into its desks tree, and a
+        ::  shipped name points outside it.
         [%fall %| /sys/link/explorer [`[~ ~ %.n ~] ~]]
-        [%fall %& [/sys/link/explorer %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/explorer]]]]
+        [%over %& [/sys/link/explorer %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/explorer]]]]
         ::  tools: the MCP endpoint's tools nexus is a service of the shell
         ::  (its /tools directory, lib/shell/mcp), so @tools is that.
         [%fall %| /sys/link/tools [`[~ ~ %.n ~] ~]]
-        [%fall %& [/sys/link/tools %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/tools]]]]
+        [%over %& [/sys/link/tools %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/tools]]]]
         ::  forge: the shell's git forge, and the github proxy it houses
         ::  at /github. Stock sync finds the forge by this name.
         [%fall %| /sys/link/forge [`[~ ~ %.n ~] ~]]
-        [%fall %& [/sys/link/forge %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/forge]]]]
+        [%over %& [/sys/link/forge %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/forge]]]]
         [%fall %| /sys/link/github [`[~ ~ %.n ~] ~]]
-        [%fall %& [/sys/link/github %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/forge/github]]]]
+        [%over %& [/sys/link/github %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/forge/github]]]]
         ::  notifications: the inbox is a service of the shell (its
         ::  /notifications directory); the name points into it, so
         ::  @notifications/main.sig is the shell's notifications/main.sig.
         [%fall %| /sys/link/notifications [`[~ ~ %.n ~] ~]]
-        [%fall %& [/sys/link/notifications %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/notifications]]]]
+        [%over %& [/sys/link/notifications %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/notifications]]]]
         ::  contacts: the people record is a service of the shell (its
         ::  /contacts directory), so @contacts is that.
         [%fall %| /sys/link/contacts [`[~ ~ %.n ~] ~]]
-        [%fall %& [/sys/link/contacts %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/contacts]]]]
+        [%over %& [/sys/link/contacts %'dest.lanes'] [[/ %lanes] ~[`lane:tarball`[%| /apps/shell/contacts]]]]
     ==
 ::
 ++  on-file
