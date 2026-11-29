@@ -23,9 +23,10 @@
 ::    /requests/      HTTP request grubs       (host)
 ::    /desk/code/     %code nexus synced from source — governs the
 ::                    guest world and nothing else. Carries the code
-::                    plus bill.json, which declares which nexuses to
-::                    create in /desk/data on first install (only when
-::                    empty). bill.json is the ONLY desk-level file;
+::                    plus bill.json, which declares which nexuses live
+::                    in /desk/data: the bill is the whole set, so a
+::                    release makes the names it adds and removes the
+::                    ones it drops. bill.json is the ONLY desk-level file;
 ::                    everything a nexus says about itself (alias, weir,
 ::                    tile, icon) is per-nexus, declared in its own
 ::                    on-load and read by the shell's desk-data descent.
@@ -645,10 +646,11 @@
     (make:io (nex-road:io rail [%& / ver-name]) |+[content ~])
   (over:io (nex-road:io rail [%& / ver-name]) content)
 ::
-::  apply-bill: ensure every nexus the bill declares exists in /desk/data.
+::  apply-bill: make /desk/data hold exactly the nexuses the bill declares.
 ::  Idempotent and runs on every install AND version bump — it MAKES the
-::  entries that aren't there and SKIPS the ones that are, so a bumped
-::  bill adds its new nexuses and re-runs never collide.
+::  entries that aren't there, SKIPS the ones that are, and hands the rest
+::  to +prune-bill, so a bumped bill adds its new nexuses, drops the ones
+::  it retired, and re-runs never collide.
 ::
 ::  TODO: a desk should ship only the marks it owns. The retired wallet
 ::  repo carried a mar/ full of copies of kernel marks (json, mime, hoon,
@@ -699,17 +701,23 @@
       ~
     `[k p.v]
   ~?  dbg  [%desk-bill (lent entries)]
+  ::  the bill's KEYS, which is what +prune-bill keeps: an entry whose
+  ::  value this version cannot read still protects its instance.
+  =/  billed=(set @ta)
+    (silt (turn ~(tap in ~(key by p.u.bill)) |=(k=@t `@ta`k)))
   =|  made-any=?
   |-
   ?~  entries
+    ;<  gone-any=?  bind:m  (prune-bill rail billed)
     ::  refresh the desk-level ask now that the children are settled — the
     ::  same action asks.sig triggers by hand. Always, since a sync can
     ::  change a child's weir.json without adding a new child.
     ;<  ~  bind:m  (aggregate-asks rail)
-    ::  nudge the shell: new apps exist — sweep now so their followers
-    ::  spawn and their asks notify immediately. Soft: a missing shell
-    ::  must not fail the install.
-    ?.  made-any  (pure:m ~)
+    ::  nudge the shell: the instances moved — sweep now so a new app's
+    ::  follower spawns and its ask notifies immediately, and a removed
+    ::  one stops claiming its link name. Soft: a missing shell must not
+    ::  fail the install.
+    ?.  |(made-any gone-any)  (pure:m ~)
     ;<  *  bind:m
       (poke-soft:io [%& %& /apps/shell %'sweep.sig'] [[/ %sig] ~])
     (pure:m ~)
@@ -731,6 +739,46 @@
   ;<  ~  bind:m  (make:io data-road &+bole)
   =.  made-any  %.y
   $(entries t.entries)
+::
+::  +prune-bill: remove every /desk/data child the bill no longer declares.
+::  A desk's instances ARE its bill: a name that leaves the bill is an app
+::  the publisher retired, and its directory does not merely linger — it
+::  stays a claimant on the app's link name, ahead of whichever desk
+::  carries that app now, so @name resolves to the retired copy. Dropping
+::  the directory is what releases the name; the shell's sweep then rewrites
+::  dest.lanes from the live claimants.
+::
+::  The data is recoverable, not gone: code lands only on a version bump and
+::  +do-snapshot firms the whole world before the release, so the child's
+::  tree sits in the newest snapshot. Poke checkout.desk_snap with {n: N} to
+::  materialize it under /checkout/data and read it back. Report the name
+::  with N so the route is legible from the log alone.
+::
+::  N is snapshot.ud's PREDECESSOR: +do-snapshot tags its firm with the
+::  counter as it stands and then stores the successor, so snapshot.ud is
+::  the next number to hand out and the newest captured world is one below
+::  it. A counter still at 0 has no snapshot to name.
+::
+++  prune-bill
+  |=  [=rail:tarball billed=(set @ta)]
+  =/  m  (fiber:fiber:nexus ,?)
+  ^-  form:m
+  ;<  dv=view:nexus  bind:m  (peek:io (nex-road:io rail [%| /desk/data]) ~)
+  =/  kids=(list @ta)
+    ?.  ?=([%ball *] dv)  ~
+    ~(tap in ~(key by dir.ball.dv))
+  ;<  snap=(unit @ud)  bind:m
+    (peek-as:io (nex-road:io rail [%& / %'snapshot.ud']) ,@ud)
+  =/  newest=(unit @ud)
+    ?~  snap  ~
+    ?:(=(0 u.snap) ~ `(dec u.snap))
+  =/  gone-any=?  %.n
+  |-  ^-  form:m
+  ?~  kids  (pure:m gone-any)
+  ?:  (~(has in billed) i.kids)  $(kids t.kids)
+  ~&  >  [%desk-bill-orphan app=i.kids snapshot=newest]
+  ;<  *  bind:m  (cull-soft:io (nex-road:io rail [%| /desk/data/[i.kids]]))
+  $(kids t.kids, gone-any %.y)
 ::
 ::  +aggregate-asks: union every /desk/data child's weir.json ask into a
 ::  single desk-level ask.json — a list of {app, poke, peek, make}, one
