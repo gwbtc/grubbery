@@ -207,6 +207,32 @@
     Object.keys(EX).forEach(function (n) { EX[n] = EX[n].filter(function (p) { return p[0] !== cm; }); });
   }
 
+  // Vim options (:set wrap, :set nowrap). Once an option is defined, vim's
+  // own :set gives the whole spelling for free -- the no prefix, the !
+  // toggle and the ? query -- so a boolean belongs here rather than as an
+  // ex command named "set", which would shadow :set itself. Dispatched per
+  // editor the way EX is: opts.opt = { wrap: fn(value) }, where a call with
+  // no value is the query and returns the current state.
+  var OPT = {};
+  var optDefined = {};
+  function defineOpt(name, cm, fn) {
+    OPT[name] = OPT[name] || [];
+    OPT[name].push([cm, fn]);
+    if (optDefined[name]) return;
+    optDefined[name] = true;
+    try {
+      CodeMirror.Vim.defineOption(name, false, 'boolean', [], function (value, cm2) {
+        if (!cm2) return;
+        var hit = OPT[name].filter(function (p) { return p[0] === cm2; })[0];
+        if (!hit) return;
+        return hit[1](value);
+      });
+    } catch (_) {}
+  }
+  function dropOpt(cm) {
+    Object.keys(OPT).forEach(function (n) { OPT[n] = OPT[n].filter(function (p) { return p[0] !== cm; }); });
+  }
+
   function mount(el, opts) {
     opts = opts || {};
     var handle = { cm: null };
@@ -237,6 +263,7 @@
       });
       handle.cm = cm;
       Object.keys(opts.ex || {}).forEach(function (n) { defineEx(n, cm, opts.ex[n]); });
+      Object.keys(opts.opt || {}).forEach(function (n) { defineOpt(n, cm, opts.opt[n]); });
       if (opts.onChange) cm.on('change', function () { opts.onChange(cm.getValue()); });
       if (opts.autofocus) cm.focus();
       cm.on('keydown', function (cm, e) {
@@ -276,7 +303,7 @@
         if (!handle.cm) return;
         if (handle.cm.openNotification) { var s = document.createElement('span'); s.textContent = text; handle.cm.openNotification(s, { duration: 4000, bottom: true }); }
       },
-      destroy: function () { stopAllHolds(); if (handle.cm) dropEx(handle.cm); handle.cm = null; el.innerHTML = ''; }
+      destroy: function () { stopAllHolds(); if (handle.cm) { dropEx(handle.cm); dropOpt(handle.cm); } handle.cm = null; el.innerHTML = ''; }
     };
   }
 

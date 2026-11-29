@@ -296,6 +296,10 @@
     // own `:` prompt (the host asks handle.commands()). The editor extends
     // it with :w and the dirty-aware :q (see setupEditor).
     var exTable = null;
+    // the one way wrap changes, shared by the button, the w key and
+    // :set wrap. Assigned by setupWrap; called with no value it answers the
+    // query, so :set wrap? reports the real state.
+    var wrapOption = function () { return false; };
     function baseEx() {
       var host = opts.host || {};
       var target = function (args) {
@@ -314,7 +318,7 @@
     // a line to the person: vim's notification when the editor is up,
     // the status field otherwise
     function say(text) { status.textContent = text; if (ve && ve.notify) ve.notify(text); }
-    var KEYS = ': command (:e :vs :sp :q :chrome :mime, :w in the editor) · e edit · F the editor alone (Esc brings the chrome back) · 1 3 4 source build viewer · s save · w wrap · n numbers · v vim · c copy · j k ␣ scroll · in the editor :w :q :q! :wq ZZ ZQ :e <path> :sp :vs :chrome :mime <type>';
+    var KEYS = ': command (:e :vs :sp :q :chrome :mime, :w in the editor) · e edit · F the editor alone (Esc brings the chrome back) · 1 3 4 source build viewer · s save · w wrap · n numbers · v vim · c copy · j k ␣ scroll · in the editor :w :q :q! :wq ZZ ZQ :e <path> :sp :vs :chrome :mime <type> :set wrap :set nowrap';
     function press(btn) { if (btn && !btn.hasAttribute('disabled') && btn.offsetParent !== null) btn.click(); }
     root.addEventListener('keydown', function (e) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -682,11 +686,14 @@
         // display exactly. Read at mount time too (see ensureEditor).
         if (ve) ve.setLineWrapping(wrap);
       };
-      wrapBtn.addEventListener('click', function () {
-        wrap = !wrap;
+      wrapOption = function (on) {
+        if (on === undefined) return wrap;
+        wrap = !!on;
         try { localStorage.setItem(wrapKey, wrap ? '1' : '0'); } catch (_) {}
         applyWrap();
-      });
+        return wrap;
+      };
+      wrapBtn.addEventListener('click', function () { wrapOption(!wrap); });
       applyWrap();
     }
 
@@ -758,7 +765,8 @@
           lineNumbers: root.classList.contains('nums'),
           lineWrapping: root.classList.contains('wrap'),
           onChange: function () { syncSaveBtn(); if (live) scheduleLive(); },
-          ex: exTable
+          ex: exTable,
+          opt: { wrap: function (on) { return wrapOption(on); } }
         });
         // CodeMirror measures its viewport once, at mount. A pane that was
         // hidden or unsized then -- an inactive tab, a split still settling --
@@ -1058,6 +1066,12 @@
       },
       // the pane's `:` prompt runs these; vim's `:` inside the editor runs the same
       commands: function () { return exTable || baseEx(); },
+      // the options the pane's :set reaches. Kept out of commands() on
+      // purpose: an ex command named "set" would shadow vim's own :set,
+      // which is what answers these inside the editor (see opts.opt).
+      // Called with no value it answers the query; an unknown name is
+      // undefined, which is how the caller tells it apart from off.
+      option: function (name, on) { return name === 'wrap' ? wrapOption(on) : undefined; },
       // what another view of this file can start from: see opts.prime
       snapshot: function () { return { url: here, info: info, text: currentText(), sandboxed: sandboxed }; },
       // the moment's ?args changed under this element. ?chrome is taken in

@@ -1230,7 +1230,7 @@ function setup(root, opts) {
   // ---- the pane's command line ----
   // `:` on a pane opens a one-line prompt at its foot, the way vim's `:`
   // does inside the editor, and runs the same verbs: the pane's own (:e
-  // :vs :sp :q :chrome) here, and whatever the content answers (:w :mime,
+  // :vs :sp :q :chrome :set) here, and whatever the content answers (:w :mime,
   // the dirty-aware :q) through its handle's commands(). One grammar for
   // every pane, whatever it shows; the gmux prefix stays for WHERE the
   // pane is, `:` is for WHAT it shows.
@@ -1393,6 +1393,22 @@ function setup(root, opts) {
         w: needsFile('w'),
         mime: needsFile('mime'),
         chrome: orPane('chrome', () => ps.replaceMoment(id, psSetChrome(path, !psChromeOn(path)))),
+        // :set wrap, :set nowrap -- vim's spelling, including the ! toggle
+        // and the ? query, so the pane line answers what vim's own :set
+        // answers inside the editor rather than a second dialect
+        set: (args) => {
+          const el = ps.contentOf(id);
+          const fv = el && el._fv;
+          const raw = (args[0] || '').trim();
+          if (!raw) { toast('usage: :set wrap | :set nowrap', true); return; }
+          const ask = raw.endsWith('?'), flip = raw.endsWith('!');
+          let name = raw.replace(/[?!]$/, ''), want = true;
+          if (name.indexOf('no') === 0) { want = false; name = name.slice(2); }
+          const cur = fv && typeof fv.option === 'function' ? fv.option(name) : undefined;
+          if (cur === undefined) { toast(psNs(path) + ' — not an option: ' + name, true); return; }
+          if (ask) { toast(name + ' = ' + (cur ? 'on' : 'off')); return; }
+          fv.option(name, flip ? !cur : want);
+        },
       };
     };
     const table = (p) => verbs(p.id);
