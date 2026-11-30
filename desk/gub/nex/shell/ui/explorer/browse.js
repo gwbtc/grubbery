@@ -5584,7 +5584,7 @@ const PANE_TOGGLES = [{
 // reading the file raw left a setting the file has never held with no value at
 // all, and its control blank.
 const CFG_DEFAULTS = { chrome: 'hidden', surface: 'editor', dirMode: 'table', badges: true,
-                       hoverBars: true, highlight: 2, wrap: true, nums: true,
+                       hoverBars: true, highlight: 2, wrap: false, nums: true,
                        vim: true, finderView: 'list' };
 
 // The settings explorer.json holds, as a form: what each one is called, what

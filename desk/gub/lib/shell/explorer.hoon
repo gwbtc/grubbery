@@ -145,8 +145,8 @@
     :~  '" vim settings for the explorer, as the ex commands that set them.'
         '" A line it cannot parse is skipped, so a terminal vimrc can be pasted in.'
         ''
-        'set wrap'
-        'set number'
+        '" set nowrap'
+        '" set number'
         '" set relativenumber'
         '" set cursorline'
         '" set colorcolumn=80'
@@ -155,11 +155,12 @@
       ::  grub each (see +session-loop and browse.js sessions)
       [%fall %| /explorer empty-dir:loader]
       [%fall %| /explorer/sessions empty-dir:loader]
-      ::  /explorer/vimrc: your settings, as the ex commands that set them.
-      ::  Every editor sources it at mount. Seeded with the defaults spelled
-      ::  out, so the file says what it can hold; anything vim cannot parse
-      ::  is skipped, which is most of a vimrc written for a terminal.
-      [%fall %& [/explorer %vimrc] [[/ %txt] vimrc-seed]]
+      ::  /explorer/.vimrc: your settings, as the ex commands that set them.
+      ::  Every editor sources it at mount. Seeded commented out: the file
+      ::  shows what it can hold without deciding any of it, since a line
+      ::  here overrides the setting underneath it. Anything vim cannot
+      ::  parse is skipped, which is most of a vimrc written for a terminal.
+      [%fall %& [/explorer %'.vimrc'] [[/ %txt] vimrc-seed]]
       ::  /explorer/snaps: pictures of a session for tools. A tool writes
       ::  <id>.json {session, moment}; the page attached to that session
       ::  (the only thing that can see it) renders the pane showing that

@@ -40,7 +40,7 @@
   // :set defined anywhere is configurable here without being taught about.
   // Vimscript is not in scope -- a line that is not a command it knows is
   // skipped and counted, not an error.
-  var VIMRC_URL = '/grubbery/ball/apps/shell/explorer/vimrc';
+  var VIMRC_URL = '/grubbery/ball/apps/shell/explorer/.vimrc';
 
   var cssLoaded = false;
   function loadCSS(href) {
@@ -340,6 +340,9 @@
       // the rest of CodeMirror's options, for the ones a :set drives
       // directly: styleActiveLine, rulers, lineNumberFormatter
       setOption: function (k, v) { if (handle.cm) handle.cm.setOption(k, v); },
+      // the editor's own events, for a setting that has to follow one —
+      // relativenumber renumbers on every cursorActivity
+      on: function (ev, fn) { if (handle.cm) handle.cm.on(ev, fn); },
       setVim: function (b) { if (handle.cm) handle.cm.setOption('keyMap', b ? 'vim' : 'default'); },
       getCursor: function () { return handle.cm ? handle.cm.getCursor() : null; },
       setCursor: function (c) { if (handle.cm && c) handle.cm.setCursor(c); },

@@ -304,12 +304,14 @@
     var wrapOption = function () { return false; };
     var numsOption = function () { return false; };
     var relNums = false, curLine = false, colorCol = '';
+    var relWatching = false;
     // relativenumber, as CodeMirror words it: the gutter asks for each
     // line's label, so "relative" is a formatter, not a mode.
     function numberFormatter() {
       if (!relNums) return function (n) { return String(n); };
       return function (n) {
-        var cur = ve && ve.cm ? ve.cm.getCursor().line + 1 : n;
+        var at = ve && ve.getCursor ? ve.getCursor() : null;
+        var cur = at ? at.line + 1 : n;
         return n === cur ? String(n) : String(Math.abs(n - cur));
       };
     }
@@ -835,7 +837,19 @@
             // vim's own spellings, so :set nu! and :set rnu? work as they read
             relativenumber: { aliases: ['rnu'], set: cmOption('relative',
               function () { return !!relNums; },
-              function (on) { relNums = !!on; if (ve) ve.setOption('lineNumberFormatter', numberFormatter()); }) },
+              function (on) {
+                relNums = !!on;
+                if (!ve) return;
+                ve.setOption('lineNumberFormatter', numberFormatter());
+                // the gutter is drawn once: without this the numbers freeze
+                // at the line the cursor was on when the option was set
+                if (relNums && !relWatching && ve.on) {
+                  relWatching = true;
+                  ve.on('cursorActivity', function () {
+                    if (relNums && ve) ve.setOption('lineNumberFormatter', numberFormatter());
+                  });
+                }
+              }) },
             cursorline: { aliases: ['cul'], set: cmOption('cursorline',
               function () { return !!curLine; },
               function (on) { curLine = !!on; if (ve) ve.setOption('styleActiveLine', curLine); }) },
