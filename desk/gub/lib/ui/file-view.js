@@ -477,6 +477,13 @@
       }
       if (info.kind === 'missing') return renderMissing();
       if (info.kind === 'boom') return renderBoom();
+      // a directory answers with its children and no kind at all, so every
+      // field below is absent and the render falls through to "binary
+      // content" -- a listing mislabelled as bytes. Say what it is instead.
+      if (!info.kind && Array.isArray(info.children)) {
+        return renderUnviewable('that is a directory', (info.path || '') +
+          ' holds ' + info.children.length + ' entries. A directory is spelled with its trailing slash.');
+      }
       await renderFile();
     })().finally(function () {
       // the first load has settled -- rendered, missing, boomed or errored.
@@ -1115,6 +1122,11 @@
     }).then(function (got) {
       if (!got.ok) return null;
       var info = got.info;
+      // a directory answers with children and no kind, which none of the
+      // tests below reject: primed as a file it would mount as one, and the
+      // caller would never reach the branch that lists it. Not a file, no
+      // prime -- the caller fetches and finds out what it is.
+      if (info && !info.kind && Array.isArray(info.children)) return null;
       if (!info || !info.texty || info.jammed || info.kind === 'missing' || info.kind === 'boom') return { url: url, info: info, text: null, sandboxed: null };
       return shared(url + sep + 'raw=1', function () {
         return fetch(url + sep + 'raw=1').then(function (r) {
