@@ -247,6 +247,8 @@ class Gmux extends HTMLElement {
     'focus-sibling': { group: 'Move', label: 'focus this pane\u2019s sibling', run: (g) => g.sibling() },
     'climb':         { group: 'Move', label: 'climb \u2014 to what holds this pane', run: (g) => g.climb() },
     'descend':       { group: 'Move', label: 'descend \u2014 into this pane', run: (g) => g.descend() },
+    'focus-content': { group: 'Move', label: 'into the content \u2014 put the keyboard back in this pane',
+                       run: (g) => g.focusContent() },
     'focus-nth':     { group: 'Move', label: 'focus the nth pane', fixed: '1\u20139' },
     'focus-move':    { group: 'Move', label: 'focus the pane that way', fixed: '\u2190\u2191\u2193\u2192' },
     'mark':          { group: 'Move', label: 'mark \u2014 this pane: the one a swap trades, or a move relocates',
@@ -275,6 +277,7 @@ class Gmux extends HTMLElement {
     'x': 'close-pane', 'n': 'nest', 'N': 'promote', 'M': 'move-tabs',
     't': 'new-tab', 'w': 'close-tab', '<': 'prev-tab', '>': 'next-tab', ',': 'back', '.': 'forward',
     'o': 'focus-next', 'Tab': 'focus-sibling', '[': 'climb', ']': 'descend',
+    'i': 'focus-content',
     'm': 'mark', ' ': 'swap', 'Escape': 'escape',
     'f': 'flip', 'r': 'rotate', 'c': 'minimize', 'e': 'expand', 'E': 'expand', 'z': 'full-screen',
     'T': 'bar-full', 'b': 'bar-tabs', 'R': 'refresh',
@@ -512,6 +515,13 @@ class Gmux extends HTMLElement {
       setTimeout(() => {
         const a = document.activeElement;
         if (a && a !== document.body && a !== this && dom.contains(a)) return;
+        // a drag that selected text ends in a mouseup too, and focusing
+        // anything collapses the selection the instant it is made — the
+        // text is highlighted and gone. A click leaves a collapsed
+        // selection and still lands the keyboard, which is the point of
+        // this; shift is excluded above for the same reason.
+        const sel = window.getSelection && window.getSelection();
+        if (sel && !sel.isCollapsed && sel.anchorNode && dom.contains(sel.anchorNode)) return;
         this.focusContent(id);
       }, 0);
     });
