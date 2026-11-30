@@ -1,0 +1,9 @@
+{
+  "verbs": [
+    {
+      "name": "git",
+      "args": "<command>",
+      "about": "run git in the repo you are standing in: status, add, commit -m \"msg\", push, pull"
+    }
+  ]
+}

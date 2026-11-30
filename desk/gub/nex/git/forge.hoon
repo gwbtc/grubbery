@@ -32,6 +32,9 @@
 ::  against the dir opened: the forge root (repo selector left, a tab per
 ::  repo right) and a repo (tree, file, and the status/history/run/settings
 ::  panes). One definition each.
+::  the verbs this app offers the : prompt, for completion. The handler in
+::  ./tools is the authority on what it accepts; this is the catalogue.
+/&  forge-verbs   forge/verb.json
 /&  forge-layout  forge/layout.json
 /&  repo-layout   forge/repo-layout.json
 /&  forge-reader-html  forge/docs-reader.html
@@ -87,6 +90,10 @@
           ::  for every repo here, a nexus of its own under /github
           [%fall %| /github [`[`[/ %github] ~ %.n ~] ~]]
           [%over %& [/ %'weir.json'] [[/ %json] weir-json]]
+          ::  /verb.json: the typed commands this app offers, listed for
+          ::  completion. A pane walks up to the nearest one of these and
+          ::  calls handle_verb in the ./tools beside it.
+          [%over %& [/ %'verb.json'] [[/ %json] (need (de:json:html q.q.forge-verbs))]]
           [%over %& [/ %'icon.svg'] [[/ %mime] icon]]
           [%over %& [/ %'index.html'] [[/ %mime] forge-html]]
           [%over %& [/ %'app.js'] [[/ %mime] forge-js]]
