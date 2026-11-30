@@ -4774,6 +4774,14 @@ function setup(root, opts) {
       if (scrollOf.has(el)) { const y = scrollOf.get(el); requestAnimationFrame(() => { el.scrollTop = y; }); }
       return el;
     };
+    // the viewer a node's content is being held by, if one is mounted. The
+    // pool is keyed by what the content shows, so this finds the element
+    // already on screen rather than making one the way +contentFor would.
+    const liveFv = (n) => {
+      const list = pool.get(poolKey(n)) || [];
+      const el = list.find((e) => claimed.has(e)) || list[0];
+      return el && el._fv;
+    };
     const destroyEl = (el) => {
       try { if (el._live) el._live(); } catch (_) {}
       try { if (el._gone) el._gone(); } catch (_) {}
@@ -4972,6 +4980,20 @@ function setup(root, opts) {
         menu.appendChild(x);
       };
       const tab = node.tab || { entries: [], cursor: -1 };
+      // the pane's own trim, the desktop toggle's twin. A phone has the least
+      // room for it and had no way to drop it. The state is the moment's
+      // (?chrome=0), so it is linkable and survives a reload, exactly as on
+      // the desktop — hence navTo rather than reaching into the element.
+      const here = node.kind === 'leaf' ? node.path : srcOf(node);
+      row(psChromeOn(here || '') ? 'hide chrome' : 'show chrome', !!here,
+          () => navTo(psSetChrome(here, !psChromeOn(here))));
+      // wrap belongs to the viewer, not the moment: the pane holding this
+      // moment is asked directly. Called with nothing it answers the query,
+      // which is how the label knows which way it reads.
+      const fv = liveFv(node);
+      const wrapped = fv && fv.option ? fv.option('wrap') : null;
+      row(wrapped ? 'stop wrapping lines' : 'wrap long lines', wrapped != null,
+          () => { try { fv.option('wrap', !wrapped); } catch (_) {} });
       row('history', tab.entries.length > 1, () => openHist(node));
       row('go to root', seat !== '.', () => goTo('.'));
       menu.__for = anchor;
