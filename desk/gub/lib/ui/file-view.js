@@ -298,18 +298,67 @@
     var exTable = null;
     // the one way wrap changes, shared by the button, the w key and
     // :set wrap. Assigned by setupWrap; called with no value it answers the
-    // query, so :set wrap? reports the real state.
+    // query, so :set wrap? reports the real state. The rest follow the same
+    // shape: assigned where the thing they drive is set up, a call with no
+    // value is the query.
     var wrapOption = function () { return false; };
+    var numsOption = function () { return false; };
+    var relNums = false, curLine = false, colorCol = '';
+    // relativenumber, as CodeMirror words it: the gutter asks for each
+    // line's label, so "relative" is a formatter, not a mode.
+    function numberFormatter() {
+      if (!relNums) return function (n) { return String(n); };
+      return function (n) {
+        var cur = ve && ve.cm ? ve.cm.getCursor().line + 1 : n;
+        return n === cur ? String(n) : String(Math.abs(n - cur));
+      };
+    }
+    // the editor's own trimmings, straight onto CodeMirror. No state of
+    // their own beyond what the editor holds, so they read it back from it.
+    function cmOption(key, read, write) {
+      return function (on) {
+        if (on === undefined) return read();
+        write(on);
+        return read();
+      };
+    }
+    // the pane's last working directory, for :cd -
+    var cdBack = '';
     function baseEx() {
       var host = opts.host || {};
+      var cwd = function () { return host.cwd ? host.cwd() : ''; };
+      // slash is absolute, @ is a name, a dot is from the file you are
+      // looking at — and a bare name is from the working directory when one
+      // is set, which is the whole point of setting one. With no :cd the
+      // old reading stands and a bare name is from here.
       var target = function (args) {
         var p = (args[0] || '').trim();
-        return !p ? here : /^(\/|@|\.\.?\/)/.test(p) ? p : './' + p;
+        if (!p) return here;
+        if (/^(\/|@|\.\.?\/)/.test(p)) return p;
+        var base = cwd();
+        return base ? (base.replace(/\/+$/, '') + '/' + p) : './' + p;
+      };
+      // :cd <path> sets it, :cd alone goes to the root the way vim's goes
+      // home, :cd - returns to the one before. :lcd is vim's window-local
+      // spelling and a pane is a window, so they are the same command here.
+      var chdir = function (args) {
+        if (!host.setCwd) { say('this pane has no working directory'); return; }
+        var p = (args[0] || '').trim();
+        var was = cwd();
+        if (p === '-') { if (!cdBack) { say('no previous directory'); return; } p = cdBack; }
+        else if (!p) p = '/';
+        cdBack = was;
+        // a ./ or ../ spelling goes to the host as written: this viewer is
+        // addressed by url and does not know its own place in the namespace
+        host.setCwd(p);
       };
       return {
         q: function () { if (host.close) host.close(); },
         e: function (args) { if (args[0] && host.open) host.open(target(args)); },
         chrome: function () { editorAlone(chrome); },
+        cd: chdir,
+        lcd: chdir,
+        pwd: function () { say(cwd() || 'no working directory — a bare name opens from this file'); },
         mime: function () { say('mime type: ' + (mimeInput.value || mite)); },
         sp: function (args) { if (host.splitDown) host.splitDown(args[0] ? target(args) : null); },
         vs: function (args) { if (host.splitRight) host.splitRight(args[0] ? target(args) : null); }
@@ -720,6 +769,13 @@
         try { localStorage.setItem(numsKey, nums ? '1' : '0'); } catch (_) {}
         applyNums();
       });
+      numsOption = function (on) {
+        if (on === undefined) return nums;
+        nums = !!on;
+        try { localStorage.setItem(numsKey, nums ? '1' : '0'); } catch (_) {}
+        applyNums();
+        return nums;
+      };
       applyNums();
     }
 
@@ -773,7 +829,27 @@
           lineWrapping: root.classList.contains('wrap'),
           onChange: function () { syncSaveBtn(); if (live) scheduleLive(); },
           ex: exTable,
-          opt: { wrap: function (on) { return wrapOption(on); } }
+          opt: {
+            wrap: function (on) { return wrapOption(on); },
+            number: { aliases: ['nu'], set: function (on) { return numsOption(on); } },
+            // vim's own spellings, so :set nu! and :set rnu? work as they read
+            relativenumber: { aliases: ['rnu'], set: cmOption('relative',
+              function () { return !!relNums; },
+              function (on) { relNums = !!on; if (ve) ve.setOption('lineNumberFormatter', numberFormatter()); }) },
+            cursorline: { aliases: ['cul'], set: cmOption('cursorline',
+              function () { return !!curLine; },
+              function (on) { curLine = !!on; if (ve) ve.setOption('styleActiveLine', curLine); }) },
+            // a value, not a flag: vim parses `colorcolumn=80` once the
+            // option says it takes a string. Empty clears the rule.
+            colorcolumn: { type: 'string', def: '', aliases: ['cc'], set: function (v) {
+              if (v === undefined) return colorCol;
+              colorCol = String(v || '');
+              var cols = colorCol.split(',').map(function (n) { return parseInt(n, 10); })
+                .filter(function (n) { return n > 0; }).map(function (n) { return { column: n }; });
+              if (ve) ve.setOption('rulers', cols.length ? cols : false);
+              return colorCol;
+            } }
+          }
         });
         // CodeMirror measures its viewport once, at mount. A pane that was
         // hidden or unsized then -- an inactive tab, a split still settling --

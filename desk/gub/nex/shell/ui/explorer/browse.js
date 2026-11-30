@@ -1427,13 +1427,42 @@ function setup(root, opts) {
   // relative to the file's dir, like vim's.
   const exHost = (ps, paneId, ns, route) => {
     const rel = (u) => psRel(ns.replace(/\/[^/]*$/, '') || '/', u);   // absolute, @name and ./ ../ spellings all resolve here
+    // the pane's working directory (:cd), which a bare name in :e opens
+    // from. It lives on the moment, so it is linkable, it survives a
+    // reload and a split carries it — the same place ?chrome= lives.
+    const cwd = () => { const c = psArgs(ps.pathOf(paneId) || '').cd; return c ? String(c) : ''; };
+    const setCwd = (p) => {
+      const spell = String(p || '/');
+      // a relative spelling moves the working directory from where it
+      // already is, the way a shell's cd does — not from the file on screen.
+      // With no working directory yet there is nowhere to move from, so the
+      // file's own directory is where it starts.
+      const from = cwd() || (ns.replace(/\/[^/]*$/, '') || '/');
+      // only a slash and a name are absolute. Everything else moves from
+      // where you are: `..` up, `hatchery.desk` down into it — a shell's
+      // reading, and the one a bare name already gets in :e.
+      // A name is left as written: @forge/repos is already portable, which
+      // is the whole point of it, and resolving it here would freeze it.
+      const abs = /^[/@]/.test(spell)
+        ? (psNs(spell).replace(/\/+$/, '') || '/')
+        : (psNs(psRel(from, './' + spell.replace(/^\.\//, ''))).replace(/\/+$/, '') || '/');
+      ps.replaceMoment(paneId, psSetArg(ps.pathOf(paneId) || '', 'cd', abs));
+    };
     // sticky here too: vim's :e carries a SET chrome state along, and leaves
     // a default pane's next moment bare rather than stamping the setting on it
     const keepChrome = (t) => { const c = psArgs(ps.pathOf(paneId) || '').chrome; return c == null ? t : psSetChrome(t, c !== '0'); };
-    return { open: (u) => route(keepChrome(rel(u)), null, null),
+    // and the working directory, for the same reason and more so: a :cd that
+    // lasted one :e would be no working directory at all. Set once, it rides
+    // every open the pane makes until it is changed or cleared.
+    const keepCwd = (t) => { const c = cwd(); return c ? psSetArg(t, 'cd', c) : t; };
+    const keep = (t) => keepCwd(keepChrome(t));
+    return { open: (u) => route(keep(rel(u)), null, null),
+             cwd, setCwd,
              close: () => ps.closeActiveTab(paneId),
-             splitRight: (u) => ps.splitRight(paneId, u ? psNs(rel(u)) : undefined),
-             splitDown: (u) => ps.splitDown(paneId, u ? psNs(rel(u)) : undefined) };
+             // a pane split off this one starts where this one works: the
+             // directory travels, the rest of the moment's args do not
+             splitRight: (u) => ps.splitRight(paneId, u ? keepCwd(psNs(rel(u))) : undefined),
+             splitDown: (u) => ps.splitDown(paneId, u ? keepCwd(psNs(rel(u))) : undefined) };
   };
   const TREE_JS = PREFIX + '/apps/shell/ui/explorer/tree-viewer.js';           // the explorer's own tree, a stock viewer
   // a pane's waiting state: `text` over an optional `sub` line (what is being

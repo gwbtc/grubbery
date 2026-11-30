@@ -34,6 +34,13 @@
   var CM_JS = '/grubbery/ball/apps/shell/ui/explorer/cm.js';
   var CM_CSS = '/grubbery/ball/apps/shell/ui/explorer/cm.css';
   var CONFIG_URL = '/grubbery/ball/apps/shell/ui/explorer/vim-editor.json';
+  // your own settings, as a file of ex commands. Sourcing a vimrc in vim is
+  // running each of its lines as an ex command, so that is what this does:
+  // every line goes through the same dispatcher a typed ":" does, and a
+  // :set defined anywhere is configurable here without being taught about.
+  // Vimscript is not in scope -- a line that is not a command it knows is
+  // skipped and counted, not an error.
+  var VIMRC_URL = '/grubbery/ball/apps/shell/explorer/vimrc';
 
   var cssLoaded = false;
   function loadCSS(href) {
@@ -74,6 +81,32 @@
           try { Vim.setOption(k, cfg.options[k]); } catch (_) {}
         });
       });
+  }
+
+  // fetched once for the page; every editor replays it against its own cm
+  var vimrcReady = null;
+  function loadVimrc() {
+    if (!vimrcReady) {
+      vimrcReady = fetch(VIMRC_URL).then(function (r) { return r.ok ? r.text() : ''; })
+        .catch(function () { return ''; })
+        .then(function (text) {
+          return String(text).split('\n').map(function (l) { return l.trim(); })
+            .filter(function (l) { return l && l[0] !== '"'; });   // vim comments start with "
+        });
+    }
+    return vimrcReady;
+  }
+  // run the file against one editor. A line vim cannot parse throws; the
+  // count comes back so a host can say how much it skipped rather than
+  // leaving the difference a mystery.
+  function sourceVimrc(cm) {
+    return loadVimrc().then(function (lines) {
+      var skipped = [];
+      lines.forEach(function (line) {
+        try { CodeMirror.Vim.handleEx(cm, line); } catch (e) { skipped.push(line); }
+      });
+      return skipped;
+    });
   }
 
   var cmReady = null;
@@ -215,13 +248,19 @@
   // no value is the query and returns the current state.
   var OPT = {};
   var optDefined = {};
-  function defineOpt(name, cm, fn) {
+  // A handler is the setter itself for a boolean, or { type, def, aliases,
+  // set } for anything that carries a value: `colorcolumn=80` is a string
+  // option, and vim parses the `=` itself once the option says it takes one.
+  function defineOpt(name, cm, spec) {
+    var how = typeof spec === 'function' ? { set: spec } : (spec || {});
     OPT[name] = OPT[name] || [];
-    OPT[name].push([cm, fn]);
+    OPT[name].push([cm, how.set]);
     if (optDefined[name]) return;
     optDefined[name] = true;
     try {
-      CodeMirror.Vim.defineOption(name, false, 'boolean', [], function (value, cm2) {
+      CodeMirror.Vim.defineOption(name, how.def === undefined ? false : how.def,
+                                  how.type || 'boolean', how.aliases || [],
+                                  function (value, cm2) {
         if (!cm2) return;
         var hit = OPT[name].filter(function (p) { return p[0] === cm2; })[0];
         if (!hit) return;
@@ -264,6 +303,11 @@
       handle.cm = cm;
       Object.keys(opts.ex || {}).forEach(function (n) { defineEx(n, cm, opts.ex[n]); });
       Object.keys(opts.opt || {}).forEach(function (n) { defineOpt(n, cm, opts.opt[n]); });
+      // after the commands exist, never before: the file is written in them
+      handle.vimrc = sourceVimrc(cm).then(function (skipped) {
+        if (skipped.length && opts.onVimrc) opts.onVimrc(skipped);
+        return skipped;
+      });
       if (opts.onChange) cm.on('change', function () { opts.onChange(cm.getValue()); });
       if (opts.autofocus) cm.focus();
       cm.on('keydown', function (cm, e) {
@@ -293,6 +337,9 @@
       setReadOnly: function (b) { if (handle.cm) handle.cm.setOption('readOnly', !!b); },
       setLineWrapping: function (b) { if (handle.cm) handle.cm.setOption('lineWrapping', !!b); },
       setLineNumbers: function (b) { if (handle.cm) handle.cm.setOption('lineNumbers', !!b); },
+      // the rest of CodeMirror's options, for the ones a :set drives
+      // directly: styleActiveLine, rulers, lineNumberFormatter
+      setOption: function (k, v) { if (handle.cm) handle.cm.setOption(k, v); },
       setVim: function (b) { if (handle.cm) handle.cm.setOption('keyMap', b ? 'vim' : 'default'); },
       getCursor: function () { return handle.cm ? handle.cm.getCursor() : null; },
       setCursor: function (c) { if (handle.cm && c) handle.cm.setCursor(c); },

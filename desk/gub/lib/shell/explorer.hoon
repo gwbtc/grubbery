@@ -66,6 +66,19 @@
 ::  cm.getSearchCursor to actually find matches — without it the search
 ::  resolves and runs but silently finds nothing.
 /&  cm-search-js   /lib/cm/searchcursor.js
+::  the matchbrackets addon: % jumps between a pair through
+::  findMatchingBracket, and the bracket text objects (ci( ca[ ci{ …) walk
+::  to their delimiters through scanForBracket. vim asks CodeMirror for
+::  both and does nothing at all when they are absent.
+/&  cm-match-js    /lib/cm/matchbrackets.js
+::  the xml-fold addon: the tag text objects (cit, cat) find their tag
+::  through findEnclosingTag, the same way.
+/&  cm-fold-js     /lib/cm/xml-fold.js
+::  the active-line and rulers addons: :set cursorline and :set
+::  colorcolumn=80 are CodeMirror options these define. Its own stylesheet
+::  already colors both.
+/&  cm-active-js   /lib/cm/active-line.js
+/&  cm-rulers-js   /lib/cm/rulers.js
 /&  cm-vim     /lib/cm/vim.min.js
 /&  cm-m-js    /lib/cm/javascript.min.js
 /&  cm-m-css   /lib/cm/css.min.js
@@ -102,8 +115,9 @@
   ::
   =/  cm-bundle=mime
     %-  ~(shared bundle:nw js)
-    :~  cm-js  cm-dialog-js  cm-search-js  cm-vim  cm-m-js
-        cm-m-css  cm-m-xml  cm-m-md  cm-m-html  cm-m-hoon
+    :~  cm-js  cm-dialog-js  cm-search-js  cm-match-js  cm-fold-js
+        cm-active-js  cm-rulers-js
+        cm-vim  cm-m-js  cm-m-css  cm-m-xml  cm-m-md  cm-m-html  cm-m-hoon
     ==
   ::  its styling: codemirror's own, the dialog addon's for the "/" search
   ::  and ":" ex-command bars at the bottom of the editor, and the themes a
@@ -127,10 +141,25 @@
 ++  rows
   ^-  (list row:loader)
   =/  b  bundles
+  =/  vimrc-seed=wain
+    :~  '" vim settings for the explorer, as the ex commands that set them.'
+        '" A line it cannot parse is skipped, so a terminal vimrc can be pasted in.'
+        ''
+        'set wrap'
+        'set number'
+        '" set relativenumber'
+        '" set cursorline'
+        '" set colorcolumn=80'
+    ==
   :~  ::  /explorer/sessions: gmux workspaces as the ship's record, one json
       ::  grub each (see +session-loop and browse.js sessions)
       [%fall %| /explorer empty-dir:loader]
       [%fall %| /explorer/sessions empty-dir:loader]
+      ::  /explorer/vimrc: your settings, as the ex commands that set them.
+      ::  Every editor sources it at mount. Seeded with the defaults spelled
+      ::  out, so the file says what it can hold; anything vim cannot parse
+      ::  is skipped, which is most of a vimrc written for a terminal.
+      [%fall %& [/explorer %vimrc] [[/ %txt] vimrc-seed]]
       ::  /explorer/snaps: pictures of a session for tools. A tool writes
       ::  <id>.json {session, moment}; the page attached to that session
       ::  (the only thing that can see it) renders the pane showing that
