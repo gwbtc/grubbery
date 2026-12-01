@@ -53,11 +53,21 @@
   =/  rest=@t    (get-str 'args' '')
   =/  moment=@t  (get-str 'moment' '')
   ?:  =('' verb)  (pure:m [%error 'no verb'])
+  ::  A moment standing at a fold carries the trailing slash that spells one,
+  ::  and +stap does not take it. Drop it: a verb is told WHERE it was typed,
+  ::  and a place is the same place whether a fold or a grub sits at it.
+  =/  place=@t
+    =/  t=tape  (trip moment)
+    =/  n=@ud  (lent t)
+    ?:  =(0 n)  moment
+    ?.  =('/' (rear t))  moment
+    ?:  =(1 n)  '/'
+    (crip (scag (dec n) t))
   ::  the moment, as a path. A verb that needs to know where it stands says
   ::  so itself; one that does not never looks.
   =/  at=(unit path)
-    ?:  =('' moment)  ~
-    =/  got=(each path @t)  (parse-path:tools moment)
+    ?:  =('' place)  ~
+    =/  got=(each path @t)  (parse-path:tools place)
     ?:(?=(%| -.got) ~ `p.got)
   ?+    verb  (pure:m [%error (cat 3 'no verb ' verb)])
       %git
@@ -67,6 +77,10 @@
       (pure:m [%error 'not inside a repo — git runs where a .git_repo is'])
     ?:  =('' rest)
       (pure:m [%error 'git needs a command, e.g. status'])
+    ::  a read answers from the data nexus; everything that CHANGES the
+    ::  repo goes through its serial queue.
+    ?:  =('status' (first-word:git-run rest))
+      (git-status:git-run u.repo)
     (run-git:git-run u.repo rest)
   ==
 --

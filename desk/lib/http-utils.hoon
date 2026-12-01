@@ -303,6 +303,25 @@
       ['x-content-type-options' 'nosniff']
       ['x-grubbery-serve' 'sandboxed']
   ==
+::  +tagged: a response that says which bytes these are, so the next
+::  request for them can be answered without sending them again.
+::
+::  `no-cache` stays: it does not mean "do not keep this", it means "ask
+::  before reusing it". The etag is what makes that ask cheap — the
+::  browser sends it back and a match is a 304 with no body at all.
+::
+++  tagged
+  |=  [pay=simple-payload:http tag=@t]
+  ^-  simple-payload:http
+  ::  a payload is [[status headers] data]; the etag joins the headers and
+  ::  nothing else about the response moves
+  [[-.-.pay [['etag' tag] +.-.pay]] +.pay]
+::  +not-modified: the bytes you already have are the bytes there are.
+::
+++  not-modified
+  |=  tag=@t
+  ^-  simple-payload:http
+  [[304 ~[['etag' tag] ['cache-control' 'no-cache']]] ~]
 ::
 ++  cross-origin-forbidden
   |=  [mode=(unit @t) site=(unit @t)]

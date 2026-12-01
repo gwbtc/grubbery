@@ -2608,9 +2608,14 @@
   ::  a culled path is gone, however much of it born still holds
   !(~(gone-file pk:nexus peak) rail key.u.got)
 ::
-++  peek-grub-now
+::  +lobe-now: the lobe of the grub at a rail, now — without fetching
+::  what it names. A lobe IS the content, hashed, so it changes when and
+::  only when the bytes do: it answers "which version of this is here"
+::  for a reader that may already hold that version.
+::
+++  lobe-now
   |=  =rail:tarball
-  ^-  (unit sang:tarball)
+  ^-  (unit jobe:nexus)
   =/  node=(unit [fold=hist:nexus file=(map @ta hist:nexus)])
     (~(get of born) path.rail)
   ?~  node  ~
@@ -2624,7 +2629,14 @@
   ::  as its content now it made the cull never take for a reader
   ?:  (~(gone-file pk:nexus peak) rail key.u.got)  ~
   =/  =pace:hist:nexus  pace.val.u.got
-  (peek-grub path.rail lobe.pace)
+  `lobe.pace
+::
+++  peek-grub-now
+  |=  =rail:tarball
+  ^-  (unit sang:tarball)
+  =/  lob=(unit jobe:nexus)  (lobe-now rail)
+  ?~  lob  ~
+  (peek-grub path.rail u.lob)
 ::  Peek the current ball at a fold (born lookup + peek-ball).
 ::
 ++  peek-ball-now
@@ -8211,13 +8223,40 @@
     ::  its content, and says so rather than 404ing as if it never was.
     =/  cas=(unit @ud)  (case-arg args)
     =/  as=(unit [anchor=path cas=@ud])  (asof-arg args)
+    ::  which bytes these are, decided before any of them are fetched. The
+    ::  lobe names the content; the rest of the tag names what else the
+    ::  response depends on — which conversion was asked for, and whether
+    ::  this grub may be served runnable, since a weir can change that
+    ::  without the grub moving at all.
+    =/  lob=(unit jobe:nexus)
+      ?^  as  (asof-jobe u.as api-path %.y)
+      ?~  cas  (lobe-now dir name)
+      (jobe-at-case [%& [dir name]] u.cas)
+    =/  eyre-lane=lane:tarball  [%& /sys/eyre %'main.server-state']
+    =/  file-rail=rail:tarball  [dir name]
+    =/  eyre-privileged=?
+      ?|  !?=([~ %|] (allowed-quiet %poke file-rail `eyre-lane))
+          !?=([~ %|] (allowed-quiet %make file-rail `eyre-lane))
+      ==
+    =/  blot-param=(unit @t)  (get-key:kv:html-utils 'blot' args)
+    =/  tag=(unit @t)
+      ?~  lob  ~
+      :-  ~
+      %+  rap  3
+      ^-  (list @t)
+      :~  '"'  (crip (scow %uv u.lob))
+          '.'  (fall blot-param '')
+          '.'  ?:(eyre-privileged 'p' 's')
+          '"'
+      ==
+    ::  the reader already holds these bytes: say so and send none of them
+    ?:  ?&  ?=(^ tag)
+            =(tag (get-header:http 'if-none-match' header-list.request.req))
+        ==
+      (ok-payload (not-modified:http-utils u.tag))
     =/  content=(unit sang:tarball)
-      ?^  as
-        =/  jb  (asof-jobe u.as api-path %.y)
-        ?~(jb ~ (peek-grub dir u.jb))
-      ?~  cas  (peek-grub-now dir name)
-      =/  jb  (jobe-at-case [%& [dir name]] u.cas)
-      ?~(jb ~ (peek-grub dir u.jb))
+      ?~  lob  ~
+      (peek-grub dir u.lob)
     ?~  content
       ?^  as  (err 410 'that file was not there in that version')
       ?~  cas  (gone 'Not found')
@@ -8239,8 +8278,9 @@
       ==
     =/  =sage:tarball  [p.u.content (need-vase:tarball u.content)]
     ::  optional ?blot= conversion, then blot->mime, all synchronous via
-    ::  get-tube (resolved from the grub's own governing code nexus)
-    =/  blot-param=(unit @t)  (get-key:kv:html-utils 'blot' args)
+    ::  get-tube (resolved from the grub's own governing code nexus).
+    ::  +blot-param is read above, where the etag is built: which
+    ::  conversion was asked for is part of which bytes come back.
     =/  target=blot:tarball
       ?~  blot-param  p.sage
       =/  tp=path  (stab u.blot-param)
@@ -8257,19 +8297,19 @@
     ::  Otherwise downgrade to inert text/plain (+ nosniff vs MIME sniffing).
     ::  The gate is pure +allowed, no /sys special-case; a grub with no
     ::  restricting weir passes (privilege is the absence of a weir).
-    =/  eyre-lane=lane:tarball  [%& /sys/eyre %'main.server-state']
-    =/  file-rail=rail:tarball  [dir name]
-    =/  eyre-privileged=?
-      ?|  !?=([~ %|] (allowed-quiet %poke file-rail `eyre-lane))
-          !?=([~ %|] (allowed-quiet %make file-rail `eyre-lane))
-      ==
+    ::  +eyre-privileged is decided above, where the etag is built: which
+    ::  of these two shapes a reader got is part of what it holds.
+    =/  stamp
+      |=  =simple-payload:http  ^-  simple-payload:http
+      ?~(tag simple-payload (tagged:http-utils simple-payload u.tag))
     =/  serve-mime
       |=  =mime  ^-  (unit (list card:agent:gall))
-      ?:  |(eyre-privileged !(runnable-mime:http-utils p.mime))  (ok-mime mime)
+      ?:  |(eyre-privileged !(runnable-mime:http-utils p.mime))
+        (ok-payload (stamp (mime-response:http-utils mime)))
       ::  and say so: a reader (the explorer, loading a declared pane's
       ::  script) can then tell "sandboxed, served inert" from "missing"
       ::  or "broken", which look the same from the browser's side
-      (ok-payload (inert-response:http-utils q.mime))
+      (ok-payload (stamp (inert-response:http-utils q.mime)))
     ?:  =([/ %mime] p.cs)
       (serve-mime !<(mime q.cs))
     =/  mres=(each vase tang)

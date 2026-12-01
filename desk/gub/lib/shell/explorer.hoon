@@ -235,6 +235,10 @@
   ::  (see +handle-session)
   ?:  ?=([%grubbery %explorer %session ~] site)
     (handle-session eyre-id req)
+  ::  /grubbery/explorer/views: the declarations governing MANY
+  ::  directories at once (see +handle-views)
+  ?:  ?=([%grubbery %explorer %views ~] site)
+    (handle-views eyre-id req)
   ::  /grubbery/explorer: the sessions page; /grubbery/explorer/s/<name>:
   ::  that session's panes. The same page serves both and reads the url;
   ::  it fetches its data from /grubbery/ball. No other spelling is a
@@ -738,6 +742,58 @@
   =/  held=(unit @t)  (jstr (fall (jget p.r 'client') ~) 'id')
   ?:  &(?=(^ mine) !=(mine held))  (send-json eyre-id 409 p.r)
   (send-json eyre-id 200 p.r)
+::  +handle-views: the declarations governing many directories, answered
+::  together.
+::
+::  +find-views answers for one directory, and a workspace opens dozens at
+::  once — every pane, and every directory on the way down to what it
+::  shows. Asked one at a time that is dozens of round trips for work the
+::  ship does in a single event, and a browser holds only a handful of
+::  connections open at once, so most of each request's life is spent
+::  waiting for a free one rather than waiting for the ship.
+::
+::  POST {from, dirs:[path, ...]} -> {path: <the same json ?view=1 gives>}.
+::  Keyed by the spelling asked for, so a caller matches answers to
+::  questions without re-deriving anything.
+::
+++  handle-views
+  |=  [eyre-id=@ta req=inbound-request:eyre]
+  =/  m  (fiber:fiber:nexus ,~)
+  ^-  form:m
+  =/  bad
+    |=  [code=@ud why=@t]
+    (send-json eyre-id code (pairs:enjs:format ~[['error' s+why]]))
+  ?.  =('POST' method.request.req)
+    (bad 405 'POST a {from, dirs} body')
+  =/  jon=(unit json)
+    ?~  body.request.req  ~
+    (de:json:html q.u.body.request.req)
+  ?.  ?=([~ %o *] jon)  (bad 400 'json object body required')
+  ::  the scope root the climb stops at, as ?from= names it for one dir
+  =/  from=path
+    =/  f=(unit @t)  (jstr u.jon 'from')
+    ?~(f / (fall (mole |.((stab u.f))) /))
+  =/  dirs=(list @t)
+    =/  d=(unit json)  (~(get by p.u.jon) 'dirs')
+    ?.  ?=([~ %a *] d)  ~
+    %+  murn  p.u.d
+    |=(j=json ?.(?=([%s *] j) ~ `p.j))
+  =|  acc=(list [@t json])
+  |-  ^-  form:m
+  ?~  dirs
+    (send-json eyre-id 200 [%o (malt acc)])
+  ::  a directory is spelled with its trailing slash and +stab does not
+  ::  take one; the single-directory route never meets this because the
+  ::  url parser has already split the slash off as `slashed`
+  =/  pax=path
+    =/  t=tape  (trip i.dirs)
+    =/  n=@ud  (lent t)
+    =/  bare=@t
+      ?:  (lte n 1)  i.dirs
+      ?.(=('/' (rear t)) i.dirs (crip (scag (dec n) t)))
+    (fall (mole |.((stab bare))) /)
+  ;<  decls=(list [at=path decl=json])  bind:m  (find-views from pax)
+  $(dirs t.dirs, acc [[i.dirs (views-json decls)] acc])
 ++  valid-session-name
   |=  n=@t
   ^-  ?

@@ -66,17 +66,45 @@ function setup(root, opts) {
   // tab, for the tab's own directory, so a path finds its declarations
   // wherever the sidebar is rooted, above it or inside it. Nothing
   // registers: carrying the file is declaring.
+  //
+  // Asked for a DIRECTORY AT A TIME but answered in batches. A workspace
+  // opens dozens of directories as its panes mount -- each pane, and every
+  // directory on the way down to what it shows -- and the climb for each is
+  // one request. A browser keeps only a handful of connections to one host,
+  // so dozens of them spend most of their life queued rather than being
+  // answered, and the ship does the work of one event per request besides.
+  // So the asks made close together go to /explorer/views as one list and
+  // come back as one answer. Callers are unchanged: each still asks about
+  // its own directory and awaits its own reply.
+  const VIEWS_API = PREFIX.replace(/\/ball$/, '/explorer') + '/views';
+  const VIEW_BATCH_MS = 16;                                 // one frame: a burst, not a delay you can see
   const viewCache = {};   // dir -> Promise<decl|null>
+  let viewBatch = null;   // { ns: [...], pend: Map(dir -> resolve) } while one is forming
+  const viewNs = (dir) => (dir.startsWith(PREFIX) ? (dir.slice(PREFIX.length) || '/') : dir);
+  async function flushViews(b) {
+    let out = null;
+    try {
+      const r = await fetch(VIEWS_API, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, cache: 'no-store',
+        body: JSON.stringify({ from: SCOPE || '/', dirs: b.ns })
+      });
+      if (r.ok) out = await r.json();
+    } catch (e) { /* no views: the plain explorer */ }
+    for (const [dir, settle] of b.pend) {
+      const v = out && out[viewNs(dir)];
+      settle(v && typeof v.at === 'string' && Array.isArray(v.rules) ? v : null);
+    }
+  }
   function viewFor(dir) {
     if (MOUNT) return Promise.resolve(null);
-    if (!viewCache[dir]) viewCache[dir] = (async () => {
-      try {
-        const r = await fetch(dir + '?view=1&from=' + encodeURIComponent(SCOPE || '/'), { cache: 'no-store' });
-        const v = r.ok ? await r.json() : null;
-        if (v && typeof v.at === 'string' && Array.isArray(v.rules)) return v;
-      } catch (e) { /* no views: the plain explorer */ }
-      return null;
-    })();
+    if (viewCache[dir]) return viewCache[dir];
+    if (!viewBatch) {
+      const b = viewBatch = { ns: [], pend: new Map() };
+      setTimeout(() => { viewBatch = null; flushViews(b); }, VIEW_BATCH_MS);
+    }
+    const b = viewBatch;
+    b.ns.push(viewNs(dir));
+    viewCache[dir] = new Promise((settle) => b.pend.set(dir, settle));
     return viewCache[dir];
   }
   // explorer.json: the settings this page opens with. Every default lives
@@ -1227,28 +1255,150 @@ function setup(root, opts) {
     if (!base) base = '/';
     return base + (query ? '?' + query : '');
   };
+  // ---- verbs the NAMESPACE declares ----
+  // Beside the pane's own verbs are the ones the app you are standing in
+  // offers: `:git status` in a repo, and whatever else an app names. An app
+  // declares them in verb.json at its root and answers them through
+  // handle_verb in the tools nexus beside it — root by convention, so a
+  // verb is found the same way whatever app declares it.
+  //
+  // The walk up from the moment stops at the first verb.json, and that
+  // directory IS the app root.
+  //
+  // What is remembered per directory is the PROMISE, not the answer. Two
+  // walks start together -- Tab completing a verb and Enter running it --
+  // and a cache filled only once a walk finishes lets the second repeat
+  // every step of the first. Sharing the promise collapses them, and
+  // memoizing each ancestor on the way up means a walk from anywhere under
+  // a directory already walked costs nothing.
+  const psVerbApps = new Map();                                           // dir → Promise<{root, verbs} | null>
+  function psVerbApp(ns) {
+    const dir = (ns || '/').replace(/\/+$/, '') || '/';
+    const got = psVerbApps.get(dir);
+    if (got) return got;
+    const walk = (async () => {
+      let doc = null;
+      try {
+        const r = await fetch(PREFIX + (dir === '/' ? '' : dir) + '/verb.json', { cache: 'no-store' });
+        if (r.ok) doc = await r.json();
+      } catch (_) {}
+      if (doc) return { root: dir, verbs: Array.isArray(doc.verbs) ? doc.verbs : [] };
+      if (dir === '/') return null;
+      return psVerbApp(dir.replace(/\/[^/]*$/, '') || '/');
+    })();
+    psVerbApps.set(dir, walk);
+    return walk;
+  }
+  // call one: pick the id, poke the tools nexus, then read the run back.
+  // The run grub KEEPS its answer after it finishes, so reading it is the
+  // whole protocol — nothing to subscribe to first, and nothing missed
+  // when the tool answers inside the poke that started it.
+  async function psRunVerb(app, verb, argString, moment) {
+    const id = 'verb-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    const body = { cmd: 'call', id, name: 'handle_verb', arguments: { verb, args: argString, moment } };
+    const r = await fetch('/grubbery/api/poke' + app.root + '/tools/main.sig?blot=/json',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error('tools: ' + await r.text().catch(() => String(r.status)));
+    const run = app.root + '/tools/runs/' + id;
+    // bounded, and it says where the answer will land rather than reading
+    // forever: a read answers in the first event, a queued command can
+    // outlive any window worth waiting in a prompt.
+    for (let i = 0; i < 40; i++) {
+      await new Promise((ok) => setTimeout(ok, i < 5 ? 120 : 500));
+      let st = null;
+      try { const g = await fetch(PREFIX + run, { cache: 'no-store' }); if (g.ok) st = await g.json(); } catch (_) {}
+      if (st && st.step === 'done' && st.update) return st.update;
+    }
+    throw new Error('still running — read ' + run);
+  }
+
   // ---- the pane's command line ----
   // `:` on a pane opens a one-line prompt at its foot, the way vim's `:`
   // does inside the editor, and runs the same verbs: the pane's own (:e
-  // :vs :sp :q :chrome :set) here, and whatever the content answers (:w :mime,
-  // the dirty-aware :q) through its handle's commands(). One grammar for
-  // every pane, whatever it shows; the gmux prefix stays for WHERE the
-  // pane is, `:` is for WHAT it shows.
+  // :vs :sp :q :chrome :set) here, whatever the content answers (:w :mime,
+  // the dirty-aware :q) through its handle's commands(), and whatever the
+  // app you are standing in declares. One grammar for every pane, whatever
+  // it shows; the gmux prefix stays for WHERE the pane is, `:` is for WHAT
+  // it shows.
   function paneCmdline(ps) {
     const edit = (el) => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
-    // one line, hidden when idle, and ONE way it goes away: losing focus.
-    // Enter runs after the blur has hidden it; Esc just blurs.
+    // ONE prompt, many answers. The prompt is the thing you are typing on and
+    // there is only ever one of those, so it travels to the pane you are in --
+    // vim has one `:` line, not one per window. What a command SAID belongs to
+    // the pane that asked, and stays there: carrying it along would make a
+    // command in one pane silently move another pane's answer onto it.
+    //
+    // So each pane grows its own foot, holding its own answer, and the single
+    // prompt is seated into the foot of whichever pane is current.
     const line = document.createElement('div'); line.className = 'ps-cmdline'; line.hidden = true;
     const colon = document.createElement('span'); colon.textContent = ':';
     const inp = document.createElement('input'); inp.spellcheck = false; inp.autocomplete = 'off';
     const hint = document.createElement('span'); hint.className = 'hint';
     line.append(colon, inp, hint);
-    const open = () => { const p = ps.cursor; if (!p || !p.dom) return; p.dom.appendChild(line); line.hidden = false; inp.value = ''; hint.textContent = ''; cycle = null; walking = null; inp.focus(); };
-    inp.addEventListener('blur', () => { line.hidden = true; const pane = line.closest('.ps-pane'); if (pane) { try { ps.focusContent(pane.dataset.paneId); } catch (_) {} } });
+    // ---- what a verb said ----
+    // The toast is one line that goes away by itself, which a command's
+    // output is not: `git status` is as long as the tree is dirty. So a
+    // panel above the prompt, scrollable, replaced by whatever you run next.
+    const feet = new WeakMap();                                           // pane dom → its foot
+    const footFor = (dom) => {
+      let f = feet.get(dom);
+      if (f) return f;
+      const foot = document.createElement('div'); foot.className = 'ps-foot';
+      const out = document.createElement('div'); out.className = 'ps-out'; out.hidden = true; out.tabIndex = -1;
+      const head = document.createElement('div'); head.className = 'oh';
+      const cmd = document.createElement('span'); cmd.className = 'cmd';
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.title = 'close (Esc)';
+      head.append(cmd, x);
+      const body = document.createElement('pre'); body.className = 'ob';
+      out.append(head, body);
+      foot.appendChild(out);
+      f = { foot, out, cmd, body };
+      // closing the answer hands the keyboard back to whatever still wants it:
+      // the prompt if it is open in THIS pane, the pane's content if not
+      const close = () => {
+        out.hidden = true;
+        if (line.parentNode === foot && !line.hidden) { inp.focus(); return; }
+        if (dom.dataset && dom.dataset.paneId) { try { ps.focusContent(dom.dataset.paneId); } catch (_) {} }
+      };
+      f.close = close;
+      x.addEventListener('click', close);
+      out.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape' || e.key === 'q' || e.key === 'Enter') { close(); e.preventDefault(); }
+      });
+      feet.set(dom, f);
+      dom.appendChild(foot);
+      return f;
+    };
+    // the foot the prompt is currently sitting in, if any
+    const activeFoot = () => { const p = line.parentNode; return p && feet.get(p.parentNode); };
+    // seating the prompt moves only the prompt. appendChild on a node already
+    // there still detaches and reattaches it, which blurs whatever inside had
+    // focus -- and the prompt's blur is what puts the prompt away -- so it is
+    // moved only when it is genuinely somewhere else.
+    const seat = (dom) => { const f = footFor(dom); if (line.parentNode !== f.foot) f.foot.appendChild(line); return f; };
+    const output = (p, cmd, text, err) => {
+      if (!p || !p.dom) return;
+      const f = footFor(p.dom);
+      f.cmd.textContent = cmd;
+      f.body.textContent = text;
+      f.out.classList.toggle('err', !!err);
+      f.out.hidden = false;
+      f.body.scrollTop = 0;
+      // the prompt keeps the keyboard while it is open HERE, so the next
+      // command is typed straight away; the answer takes it only when there is
+      // no prompt on it, and then arrows scroll it and Esc closes it
+      if (line.parentNode !== f.foot || line.hidden) f.out.focus();
+    };
+    const open = () => { const p = ps.cursor; if (!p || !p.dom) return; seat(p.dom); line.hidden = false; inp.value = ''; hint.textContent = ''; cycle = null; walking = null; inp.focus(); };
+    inp.addEventListener('blur', () => { line.hidden = true; const f = activeFoot(); const pane = line.closest('.ps-pane'); if (pane && (!f || f.out.hidden)) { try { ps.focusContent(pane.dataset.paneId); } catch (_) {} } });
     inp.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Enter') { const l = inp.value; const p = ps.cursor; if (p) ps.tabHistAdd(p.id, l); inp.blur(); run(l); e.preventDefault(); }
-      else if (e.key === 'Escape') { inp.blur(); e.preventDefault(); }
+      // Enter runs and clears, leaving the prompt where it was: a new command
+      // replaces the last answer rather than piling a second panel on it
+      if (e.key === 'Enter') { const l = inp.value; const p = ps.cursor; if (p) ps.tabHistAdd(p.id, l); inp.value = ''; hint.textContent = ''; cycle = null; walking = null; run(l); e.preventDefault(); }
+      // Esc puts away this pane's answer first, the prompt second
+      else if (e.key === 'Escape') { const f = activeFoot(); if (f && !f.out.hidden) f.close(); else inp.blur(); e.preventDefault(); }
       else if (e.key === 'Tab') { e.preventDefault(); complete(e.shiftKey ? -1 : 1); }
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); walk(e.key === 'ArrowUp' ? -1 : 1); }
       else { cycle = null; walking = null; hint.textContent = ''; }
@@ -1305,9 +1455,15 @@ function setup(root, opts) {
       }
       const v = inp.value, m = /^(\S+\s+)?(\S*)$/.exec(v); if (!m) return;
       const head = m[1] || '', word = m[2] || '';
-      // on the first word it is a verb, not a path
+      // on the first word it is a verb, not a path — the pane's own and
+      // whatever the app you are standing in declares, which is the whole
+      // job verb.json has: this list, and nothing about what runs
       if (!head) {
-        const names = Object.keys(table(p)).sort().filter((n) => n.startsWith(word)).map((n) => ({ name: n, dir: false }));
+        const own = Object.keys(table(p));
+        const app = await appOf(p);
+        if (inp.value !== v) return;                                      // typed on while the catalogue came
+        const all = app ? own.concat(app.verbs.map((x) => x && x.name).filter((n) => n && !own.includes(n))) : own;
+        const names = all.sort().filter((n) => n.startsWith(word)).map((n) => ({ name: n, dir: false }));
         if (!names.length) { hint.textContent = 'no command'; return; }
         if (names.length === 1) { inp.value = names[0].name + ' '; hint.textContent = ''; return; }
         let pre = names[0].name; for (const c of names) { let k = 0; while (k < pre.length && c.name[k] === pre[k]) k++; pre = pre.slice(0, k); }
@@ -1412,12 +1568,42 @@ function setup(root, opts) {
       };
     };
     const table = (p) => verbs(p.id);
+    // the moment a pane stands at, as a real path: a declared verb is told
+    // where it was typed, and an @name is not somewhere a tool can read
+    const momentOf = async (p) => {
+      const ns = psNs(ps.pathOf(p.id) || '/');
+      try { return await psResolve(ns); } catch (_) { return ns; }
+    };
+    // the app whose verbs this pane can speak, or null where none declares any
+    const appOf = async (p) => psVerbApp(await momentOf(p));
+    // a verb the pane's own table does not answer: the app you are standing
+    // in may declare it. Its catalogue is what says whether it does — an
+    // undeclared name is a typo, and firing a tool call at one would answer
+    // a misspelling with a timeout instead of "not a command".
+    const nexusVerb = async (p, verb, argString) => {
+      const label = ':' + verb + (argString ? ' ' + argString : '');
+      // the panel goes up BEFORE the lookup, not after: finding which app
+      // declares a verb means reading up the tree, and a prompt that answers
+      // nothing at all while that happens reads as a command that did nothing
+      output(p, label, 'looking up ' + verb + '…', false);
+      const moment = await momentOf(p);
+      const app = await psVerbApp(moment);
+      const known = app && app.verbs.some((v) => v && v.name === verb);
+      if (!known) { output(p, label, 'not a command: ' + verb, true); return; }
+      output(p, label, 'running…', false);
+      try {
+        const up = await psRunVerb(app, verb, argString, moment);
+        if (up.type === 'error') output(p, label, String(up.message || 'failed'), true);
+        else if (up.type === 'text') output(p, label, String(up.text || ''), false);
+        else output(p, label, up.type + ' answer (' + (up.media_type || '?') + ') — not shown here', true);
+      } catch (e) { output(p, label, String((e && e.message) || e), true); }
+    };
     const run = (lineText) => {
       const m = String(lineText || '').trim().match(/^([a-z]+)(!?)\s*(.*)$/i);
       if (!m) return;
       const p = ps.cursor; if (!p) return;
       const fn = table(p)[m[1]];
-      if (!fn) { toast('not a command: ' + m[1], true); return; }
+      if (!fn) { nexusVerb(p, m[1], (m[2] ? '!' : '') + (m[3] || '')); return; }
       const args = m[3] ? m[3].split(/\s+/) : [];
       if (m[2]) args.unshift('!');
       try { fn(args, { argString: (m[2] ? '!' : '') + (m[3] || '') }); } catch (e) { toast(String(e), true); }
@@ -1840,11 +2026,25 @@ function setup(root, opts) {
         // at now: the same bar, saying this path HAS a past, without
         // claiming you are standing in it
         // the pane's command line: `:` on any pane's content opens it
+        // the pane's foot: the answer, then the prompt under it. The prompt
+        // holds the floor; the answer grows upward off it and scrolls itself
+        '.ps-foot{position:absolute;left:0;right:0;bottom:0;z-index:6;display:flex;flex-direction:column;min-height:0}' +
         '.ps-cmdline{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:center;gap:4px;padding:3px 12px;border-top:1px solid #d0d7de;background:#fff;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#24292f}' +
+        '.ps-foot>.ps-cmdline{position:static;flex:none}' +
         '.ps-cmdline[hidden]{display:none}' +
         '.ps-cmdline input{flex:1;border:none;outline:none;background:transparent;font:inherit;color:inherit;padding:0}' +
         // what Tab could complete to: a quiet row of names after the input
         '.ps-cmdline .hint{flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8b949e;font-size:11px}' +
+        // what a verb answered: the pane's foot, dark, and as tall as it
+        // needs up to half the pane. It scrolls; the pane behind it does not.
+        '.ps-out{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;max-height:min(60vh,420px);background:#0d1117;color:#c9d1d9;border-top:1px solid #30363d;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;outline:none}' +
+        '.ps-out[hidden]{display:none}' +
+        '.ps-out .oh{flex:none;display:flex;align-items:center;gap:8px;padding:4px 12px;border-bottom:1px solid #21262d;color:#8b949e}' +
+        '.ps-out .oh .cmd{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#58a6ff}' +
+        '.ps-out .oh button{flex:none;border:none;background:transparent;color:#8b949e;font:inherit;font-size:14px;line-height:1;cursor:pointer;padding:0 2px}' +
+        '.ps-out .oh button:hover{color:#c9d1d9}' +
+        '.ps-out .ob{flex:1;min-height:0;margin:0;padding:8px 12px;overflow:auto;white-space:pre;color:inherit}' +
+        '.ps-out.err .ob{color:#ff7b72}' +
         '.ps-past.now{background:#f2f8f3;border-bottom-color:#b7cfbc;color:#3d5a45}' +
         '.ps-past.now button{border-color:#b7cfbc;color:#3d5a45}' +
         '.ps-past.now button:hover{background:#eaf3ec}' +
@@ -5623,6 +5823,7 @@ const VERB_HELP = [
   ['w', 'save \u2014 needs a file; with a changed mime type, saves that too'],
   ['mime <type>', 'set the mime type \u2014 needs a file; bare :mime says what it is'],
   ['chrome', 'the pane\u2019s own chrome, or none of it \u2014 in a file, the editor alone'],
+  ['\u2026 and the app\u2019s own', 'an app declares its verbs in verb.json at its root \u2014 :git status in a repo. Tab lists whichever the moment offers; the answer opens at the pane\u2019s foot, Esc closes it'],
 ];
 
 // +prefsModal: one panel for everything about how this explorer behaves --
