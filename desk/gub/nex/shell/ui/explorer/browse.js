@@ -66,45 +66,17 @@ function setup(root, opts) {
   // tab, for the tab's own directory, so a path finds its declarations
   // wherever the sidebar is rooted, above it or inside it. Nothing
   // registers: carrying the file is declaring.
-  //
-  // Asked for a DIRECTORY AT A TIME but answered in batches. A workspace
-  // opens dozens of directories as its panes mount -- each pane, and every
-  // directory on the way down to what it shows -- and the climb for each is
-  // one request. A browser keeps only a handful of connections to one host,
-  // so dozens of them spend most of their life queued rather than being
-  // answered, and the ship does the work of one event per request besides.
-  // So the asks made close together go to /explorer/views as one list and
-  // come back as one answer. Callers are unchanged: each still asks about
-  // its own directory and awaits its own reply.
-  const VIEWS_API = PREFIX.replace(/\/ball$/, '/explorer') + '/views';
-  const VIEW_BATCH_MS = 16;                                 // one frame: a burst, not a delay you can see
   const viewCache = {};   // dir -> Promise<decl|null>
-  let viewBatch = null;   // { ns: [...], pend: Map(dir -> resolve) } while one is forming
-  const viewNs = (dir) => (dir.startsWith(PREFIX) ? (dir.slice(PREFIX.length) || '/') : dir);
-  async function flushViews(b) {
-    let out = null;
-    try {
-      const r = await fetch(VIEWS_API, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, cache: 'no-store',
-        body: JSON.stringify({ from: SCOPE || '/', dirs: b.ns })
-      });
-      if (r.ok) out = await r.json();
-    } catch (e) { /* no views: the plain explorer */ }
-    for (const [dir, settle] of b.pend) {
-      const v = out && out[viewNs(dir)];
-      settle(v && typeof v.at === 'string' && Array.isArray(v.rules) ? v : null);
-    }
-  }
   function viewFor(dir) {
     if (MOUNT) return Promise.resolve(null);
-    if (viewCache[dir]) return viewCache[dir];
-    if (!viewBatch) {
-      const b = viewBatch = { ns: [], pend: new Map() };
-      setTimeout(() => { viewBatch = null; flushViews(b); }, VIEW_BATCH_MS);
-    }
-    const b = viewBatch;
-    b.ns.push(viewNs(dir));
-    viewCache[dir] = new Promise((settle) => b.pend.set(dir, settle));
+    if (!viewCache[dir]) viewCache[dir] = (async () => {
+      try {
+        const r = await fetch(dir + '?view=1&from=' + encodeURIComponent(SCOPE || '/'), { cache: 'no-store' });
+        const v = r.ok ? await r.json() : null;
+        if (v && typeof v.at === 'string' && Array.isArray(v.rules)) return v;
+      } catch (e) { /* no views: the plain explorer */ }
+      return null;
+    })();
     return viewCache[dir];
   }
   // explorer.json: the settings this page opens with. Every default lives
@@ -3276,7 +3248,12 @@ function setup(root, opts) {
     const idOf = () => psPaneId(el);
     const route = (href, kind, mods, name) => {
       const bare = (typeof href === 'string' && href.startsWith(PREFIX)) ? (href.slice(PREFIX.length) || '/') : href;
-      let h = psCarry(psMoment(psRel(ns, bare)));                           // relative to this moment, as spelled
+      // './x' from a pane showing a FILE means x beside that file, not x
+      // under it: a file is not a directory, and resolving against it
+      // builds a path through a name nothing lives under. A directory
+      // moment resolves from itself, as spelled.
+      const from = psIsDir(ns) ? ns : (ns.replace(/\/[^/]*$/, '') || '/');
+      let h = psCarry(psMoment(psRel(from, bare)));                         // relative to this moment, as spelled
       if (kind === 'dir') { const m = psSplit(h); if (!/\/$/.test(m.path)) h = m.path + '/' + (m.query ? '?' + m.query : ''); }   // a directory is spelled with its slash
       if (mods && (mods.meta || mods.ctrl)) { ps.open(h, 'beside'); return; }   // ⌘-click → new pane
       ps.openFrom(idOf(), h, name);

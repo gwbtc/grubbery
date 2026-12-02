@@ -897,7 +897,19 @@
     ::  tree files keep whatever blot the checkout gave them
     ::  (over-as tubes the text through it)
     ;<  cur=view:nexus  bind:m  (peek:io road ~)
-    =/  src-mime=mime  [/text/plain (as-octs:mimes:html p.u.text)]
+    ::  a mime grub's media type belongs to the FILE, not to this save.
+    ::  Stamping text/plain over it makes a .js the browser refuses to
+    ::  import as a module, and a page whose pane script will not import
+    ::  renders as though the file were not there at all. So an existing
+    ::  type is kept; text/plain is what a file with no type to keep gets,
+    ::  and what the tube below reads the text as on its way to another
+    ::  blot.
+    =/  keep-type=mite
+      ?.  ?=([%file *] cur)  /text/plain
+      ?.  =([/ %mime] p.sang.cur)  /text/plain
+      =/  got  (mule |.(!<(mime (need-vase:tarball sang.cur))))
+      ?:(?=(%| -.got) /text/plain p.p.got)
+    =/  src-mime=mime  [keep-type (as-octs:mimes:html p.u.text)]
     ;<  ~  bind:m
       ?:  ?&(?=([%file *] cur) !=([/ %mime] p.sang.cur))
         ?:  =([/ %hoon] p.sang.cur)

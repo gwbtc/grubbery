@@ -58,10 +58,12 @@
       |=  dynamic=(map @t tool:nex-tools)
       ^-  json
       [%a (turn ~(val by dynamic) tool-schema)]
-    ::  +rise-tool: a crashed tool run reports the crash as its result
-    ::  instead of dying, so the caller always sees a %done.
+    ::  +record-crash: a tool run that crashed writes the crash as its
+    ::  result instead of dying, so the caller always sees a %done.
+    ::  Called on every entry; does nothing when there is no crash to
+    ::  record.
     ::
-    ++  rise-tool
+    ++  record-crash
       |=  =prod:fiber:nexus
       =/  m  (fiber:fiber:nexus ,~)
       ^-  form:m
@@ -211,7 +213,7 @@
       ::
       [[%runs ~] @]
     ?:  =(%'weir.json' name.rail)  stay:m
-    ;<  ~  bind:m  (rise-tool prod)
+    ;<  ~  bind:m  (record-crash prod)
     ;<  st=tool-state:nex-tools  bind:m
       (get-state-as:io ,tool-state:nex-tools)
     ?:  =(%done step.st)  stay:m
