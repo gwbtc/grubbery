@@ -149,6 +149,7 @@
       [%bind-self =binding:eyre]
       [%unbind =binding:eyre]
       [%send eyre-id=@ta =eyre-update]
+      [%set-response url=@t entry=(unit cache-entry:eyre)]
   ==
 ::
 +$  eyre-update
@@ -171,6 +172,11 @@
       ::  it as ~.
       conns=(map @ta binding:eyre)
   ==
+::  $eyre-pages: which grub owns each url grubbery has put in eyre's
+::  cache, and a hash of the entry so an unchanged page is not resent.
+::  Stored as a grub at /sys/eyre/main.eyre_pages.
+::
++$  eyre-pages  (map @t [owner=rail:tarball hash=@uv])
 ::  Timer service state.
 ::  Stored as a grub at /sys/behn/main.behn-state.
 ::

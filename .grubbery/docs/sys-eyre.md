@@ -3,8 +3,9 @@
 Eyre delivers an HTTP request to the Gall agent. The service under
 `/sys/eyre` turns that into a poke to a grub, and turns the grub's answer,
 another poke, back into the facts Eyre expects. A nexus serves HTTP by
-binding a URL prefix to one of its grubs and answering pokes on it; it never
-sees an Eyre card. What the service holds is one grub of bindings and a
+binding a URL prefix to one of its grubs and answering pokes on it, or by
+putting a finished page in Eyre's cache; it never sees an Eyre card. What
+the service holds is one grub of bindings, one grub of cached pages, and a
 table of open connections, and everything else is routing.
 
 ## The service's tree
@@ -18,6 +19,11 @@ and a `requests` directory for the kernel's own request fibers.
 
 The state is the binding table, URL prefix to handler grub, and the
 connections in flight, Eyre's request id to the binding that took it.
+
+A second grub, `main.eyre_pages`, records which grub owns each URL the
+kernel has put in Eyre's cache, with a hash of the page. Its mark is
+`/mar/eyre/pages.hoon`. The kernel writes it the first time a page is
+cached; it is a separate grub so `$server-state` needs no migration.
 
 ```live
 /desk/lib/nexus.hoon@f1d4c77d9ca3745156c78fb5e99648e8ee4e4290 150-157
@@ -139,6 +145,59 @@ it open, which is how a stream is served.
 ```live
 /desk/app/grubbery.hoon@f1d4c77d9ca3745156c78fb5e99648e8ee4e4290 7181-7193
 ```
+
+## Caching a page
+
+A grub can hand Eyre a finished page instead of answering each request.
+`%set-response` names a URL and a `cache-entry:eyre`; Eyre then serves
+that URL from Vere's cache, with no event and no fiber. A `~` entry
+clears it. The owner is the poking grub, as with `%bind-self`, and
+`+set-response-self` is the call from a fiber.
+
+The kernel refuses a URL, and nacks the poke with the reason, when:
+
+1. it does not parse as a plain path: `/blog/` and `/blog?x=1` are
+   refused;
+2. its first segment is `~`, `~_~` or `_~_`, which Eyre reserves;
+3. another grub owns it in `main.eyre_pages`;
+4. Eyre's cache holds a live entry for it that the ledger does not, so
+   another agent cached it;
+5. it sits at or below a path bound in Eyre by someone else.
+
+The cache answers before bindings do, so rule 5 keeps a page from
+covering another app's route. Two exceptions keep it usable. A binding at
+`/` claims `/` and nothing below it; otherwise Landscape's binding there
+would refuse every page. A grubbery binding is the sender's own when its
+handler grub sits in the sender's directory: a nexus's root files may
+publish under the route its `main.sig` binds, and its deeper grubs may
+not.
+
+On success the kernel records the owner and hash and passes the task to
+Eyre. A page whose owner and hash are unchanged is acked and not resent,
+so an agent reload, which restarts every fiber, does not rewrite every
+page.
+
+`+set-response-self` never crashes. A veto means the app is still jailed,
+and the reload after approval publishes again. A nack is logged, so a
+refused URL leaves the grub's content and process intact. Its wire is
+fixed, like `+bind-http-self`'s, because a nonce needs entropy that a
+jailed app cannot get.
+
+Culling a grub clears its pages: `+cull` drops every ledger entry the
+culled lane owns and sends Eyre `~` for each URL, so Eyre falls through to
+its bindings again. A subtree cull clears every page below it.
+
+> [!note] Wart: the cache key is the whole URL, and not the host
+> `/blog`, `/blog/` and `/blog?x=1` are three keys, and only the first
+> was cached. The host is not part of the key either, so a page answers
+> on every domain the ship serves. Only GET is cached.
+
+> [!note] Wart: the ledger can disagree with Eyre
+> The unchanged-page check trusts the ledger. If Eyre loses an entry the
+> ledger still records, the owner's next identical publish is skipped,
+> and the page stays missing until its content changes. Rule 5 is also
+> checked only when a page is published: an app that binds a path later
+> does not take it back from a page already live there.
 
 ## Cancel
 
