@@ -95,6 +95,31 @@ asks again.
 /desk/gub/nex/github.hoon@f1d4c77d9ca3745156c78fb5e99648e8ee4e4290 536-554
 ```
 
+## Pages without a fiber
+
+A page that changes only when a grub changes need not be served per
+request. The grub's fiber renders its content and calls
+`+set-response-self` with a URL and the page, then stays inert. Eyre
+serves the page from Vere's cache with no event. Writing the grub
+restarts the fiber, which publishes again; culling the grub clears the
+page. The kernel refuses URLs that Eyre reserves, that fall under
+someone else's binding, or that another grub owns (see
+[/sys/eyre](#sys-eyre.md)).
+
+```hoon
+++  on-file
+  |=  [=rail:tarball =blot:tarball]
+  ^-  spool:fiber:nexus
+  |=  =prod:fiber:nexus
+  =/  m  (fiber:fiber:nexus ,~)
+  ^-  process:fiber:nexus
+  ;<  =vase  bind:m  get-state:io
+  ;<  ~  bind:m
+    %+  set-response-self:io  '/hello'
+    `[| %payload [200 ['content-type' 'text/plain']~] `(as-octs:mimes:html !<(@t vase))]
+  stay:m
+```
+
 ## Streams
 
 A response can be held open: send a header, then data chunks as events
