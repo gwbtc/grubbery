@@ -4857,9 +4857,11 @@
       =/  fold-cas=(unit cass:clay)
         (top:hist:nexus fold.u.fil.existing)
       ?~  fold-cas  $(force %.y)
-      ::  a directory that is gone has no versions at all -- tested
-      ::  by the line above. There is no "latest version is empty"
-      ::  any more: a version always references content.
+      ::  a culled directory is gone, however much of it born still
+      ::  holds: retention keeps a gained path's record past its death,
+      ::  so born's top is not the question. The make lands as the next
+      ::  version of the history already recorded here.
+      ?:  (~(gone-fold pk:nexus peak) dest-path u.fold-cas)  $(force %.y)
       ~|("make failed: directory {(spud dest-path)} already exists" !!)
     ::  reload=%.y: a recompile reloads the directories it governs, always.
     ::  The walk below covers only the MADE subtree, and a namespace's
@@ -4910,6 +4912,9 @@
       =/  latest=(unit [key=cass:clay val=entry:hist:nexus])
         (ram:hon:hist:nexus u.sk)
       ?~  latest  $(force %.y)
+      ::  a culled file is gone, however much of it born still holds.
+      ::  Same as the directory above: born's top outlives a death.
+      ?:  (~(gone-file pk:nexus peak) dest-rail key.u.latest)  $(force %.y)
       ~|("make failed: file {(spud (snoc path.dest-rail name.dest-rail))} already exists" !!)
     ::  Convert mark if blot override is set
     =/  =bask:tarball

@@ -47,7 +47,6 @@
     (pure:m [%error (crip "repo '{(trip repo-name)}' already exists")])
   ;<  ~  bind:m
     (make:io [%& %| repo-path] &+`bole:tarball`[`[`[/git %repo] ~ %.n ~] ~])
-  ;<  ~  bind:m  (gain:io [%& %| repo-path] %.y)
   =/  config=json
     %-  pairs:enjs:format
     :~  ['repo' s+remote]

@@ -803,7 +803,6 @@
   ?:  live  (respond rail eyre-id 409 'a repo by that name already exists')
   ;<  ~  bind:m
     (make:io dir-road &+`bole:tarball`[`[`[/git %repo] ~ %.n ~] ~])
-  ;<  ~  bind:m  (gain:io dir-road %.y)
   ::  stamp forge-level defaults (identity + account) into the new repo;
   ::  the create form's account wins if supplied, else the default.
   ;<  defs=(unit json)  bind:m
