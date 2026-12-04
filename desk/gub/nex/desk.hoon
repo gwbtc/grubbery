@@ -153,7 +153,6 @@
       ::  source.json: watch remote source, sync code on updates
       ::
       [~ %'source.json']
-    ;<  ~  bind:m  (rise-wait:io prod "%desk config: failed")
     |-
     =*  restart  $
     ;<  src-json=json  bind:m  (get-state-as:io ,json)
@@ -241,7 +240,6 @@
       ::  grants (peek on /desk/code + version.json for each open group).
       ::
       [~ %'share.usergroups']
-    ;<  ~  bind:m  (rise-wait:io prod "%desk share: failed")
     |-
     ;<  cur=(set path)  bind:m  (get-state-as:io ,(set path))
     ;<  =sage:tarball  bind:m  take-poke:io
@@ -262,12 +260,11 @@
     ;<  ~  bind:m  (replace:io new)
     $
       ::  asks.sig: (re)compute the desk-level ask.json from the
-      ::  children's weir.json asks. Recomputes once at rise (so a reload
+      ::  children's weir.json asks. Recomputes once on load (so a reload
       ::  refreshes it) and on every poke — the UI button pokes this.
       ::  apply-bill calls the same +aggregate-asks after each sync.
       ::
       [~ %'asks.sig']
-    ;<  ~  bind:m  (rise-wait:io prod "%desk asks: failed")
     |-
     ;<  ~  bind:m  (aggregate-asks rail)
     ;<  =sage:tarball  bind:m  take-poke:io
@@ -278,7 +275,6 @@
       ::  to clear back to live. State is the checked-out N.
       ::
       [~ %'checkout.desk_snap']
-    ;<  ~  bind:m  (rise-wait:io prod "%desk checkout: failed")
     |-
     ;<  =sage:tarball  bind:m  take-poke:io
     =/  jon=json  !<(json q.sage)
@@ -325,7 +321,6 @@
       ::  main.sig: HTTP endpoint for desk management UI
       ::
       [~ %'main.sig']
-    ;<  ~  bind:m  (rise-wait:io prod "%desk /main: failed")
     ::  repair a neck-less /desk/code before anything reads it
     ;<  ~  bind:m  (ensure-code-nexus rail)
     ;<  here=rail:tarball  bind:m  get-here-abs:io
@@ -372,7 +367,6 @@
       ::  /requests/*: individual HTTP request handlers
       ::
       [[%requests ~] @]
-    ;<  ~  bind:m  (rise-wait:io prod "%desk /requests: failed")
     =/  eyre-id=@ta  name.rail
     ;<  [src=@p req=inbound-request:eyre]  bind:m  (get-state-as:io ,[src=@p inbound-request:eyre])
     ;<  here=rail:tarball  bind:m  get-here-abs:io
@@ -411,7 +405,6 @@
       [~ @]
     =/  nam=@ta  name.rail
     ?.  =('version.' (end [3 8] nam))  stay:m
-    ;<  ~  bind:m  (rise-wait:io prod "%desk version: failed")
     ;<  init=wave:nexus  bind:m
       (keep:io /self (nex-road:io rail [%& / nam]) ~)
     |-
@@ -528,7 +521,7 @@
   (weld /sys/ames/ships/[(scot %p target)]/root source-path)
 ::  resolve-source: a source string as the path it names NOW. `@name/...`
 ::  resolves the name through /sys/link, waiting for the link when it is
-::  not there yet (a desk may rise before the app it follows); any other
+::  not there yet (a desk may load before the app it follows); any other
 ::  spelling is +parse-path.
 ::
 ++  resolve-source
@@ -627,10 +620,10 @@
   ::  its desk page, and its route still hung — it came back only when the
   ::  desk nexus was reloaded by hand so the repair below could run. Then
   ::  reproduced on a test ship: with the neck absent, a sync left the
-  ::  instance banged; a rise fixed it in one pass.
+  ::  instance banged; a reload fixed it in one pass.
   ::
   ::  +ensure-code-nexus IS that repair, and it was only ever called on
-  ::  rise — which a subscriber does not do by itself. Call it here too,
+  ::  load — which a subscriber does not do by itself. Call it here too,
   ::  where a release actually arrives. On a healthy desk it is one peek
   ::  that returns at once (the neck already matches), so this costs a
   ::  sync nothing; on a wedged one it fixes the neck and restarts the
@@ -824,7 +817,7 @@
 ::  /desk/code was created as a plain directory (by an older kernel, or by
 ::  hand) keeps a neck-less code dir forever: the .hoon files land with the
 ::  right blots, nothing compiles them, apply-bill finds no built nexus, and
-::  the app never rises. Reloads do not fix it, and neither does a pull —
+::  the app never loads. Reloads do not fix it, and neither does a pull —
 ::  +sync-dir deliberately PRESERVES the destination's neck so an overwrite
 ::  cannot strip what on-load established.
 ::
@@ -833,8 +826,8 @@
 ::  banged with "no code nexus at <desk>/desk/code/nex/<app>". Seen on a
 ::  real subscriber (2026-09-15) with lattice and auspex wedged that way.
 ::
-::  So assert it on every rise AND after every sync (+sync-release calls
-::  this once the mirror has landed, because a subscriber never rises on
+::  So assert it on every load AND after every sync (+sync-release calls
+::  this once the mirror has landed, because a subscriber never reloads on
 ::  its own): read the dir, and if its neck is not
 ::  [/ %code], re-fold the SAME contents under the right one. Contents are
 ::  untouched (this is the neck-only case of what +sync-dir does with a
@@ -868,7 +861,7 @@
   ::  app has no button at all. Nobody unaided finds the explorer's
   ::  "Reload nexus".
   ::
-  ::  So reload what the bill declares, right here, on the same rise that
+  ::  So reload what the bill declares, right here, on the same load that
   ::  fixed the neck. Runs ONLY on the repair path (a healthy desk returned
   ::  above), so this is not a reload storm: it is the one restart the
   ::  affected instances never got.

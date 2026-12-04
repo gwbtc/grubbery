@@ -269,7 +269,6 @@
       ::  /sys/eyre/requests/*: ball API request fibers
       ::
       [[%sys %eyre %requests ~] @]
-    ;<  ~  bind:m  (rise-wait:io prod "%eyre /requests: failed")
     =/  eyre-id=@ta  name.rail
     ;<  [src=@p req=inbound-request:eyre]  bind:m  (get-state-as:io ,[src=@p inbound-request:eyre])
     =/  [site=path args=quay:eyre]  (parse-url:http-utils url.request.req)

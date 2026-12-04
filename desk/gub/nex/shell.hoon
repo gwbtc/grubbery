@@ -272,7 +272,6 @@
           ::  its API, the permissions page and its API, the peers panes,
           ::  and the notifications inbox page.
           [[%ui ~] %'http.sig']
-        ;<  ~  bind:m  (rise-wait:io prod "%shell http: failed")
         ;<  ~  bind:m  (bind-http:io [~ /apps/grubbery])
         ;<  ~  bind:m  (bind-http:io [~ /grubbery/tiles])
         ;<  ~  bind:m  (bind-http:io [~ /grubbery/inbox])
@@ -285,19 +284,16 @@
           ::  lib/shell/explorer runs the session's poke loop
           ::
           [[%explorer %sessions ~] @]
-        ;<  ~  bind:m  (rise-wait:io prod "%shell explorer session: failed, poke to restart")
         session-loop:explorer
           ::  notifications/main.sig: the bus's poke loop (register, notify,
           ::  ack, clear); lib/shell/notifications does the work
           ::
           [[%notifications ~] %'main.sig']
-        ;<  ~  bind:m  (rise-wait:io prod "%shell notifications: failed")
         serve:notifications
           ::  contacts/main.sig: the people record's poke loop (set, del,
           ::  profile); lib/shell/contacts does the work
           ::
           [[%contacts ~] %'main.sig']
-        ;<  ~  bind:m  (rise-wait:io prod "%shell contacts: failed")
         serve:contacts
           ::  usergroups.sig: register once, then hold every shell grant
           ::  current — the base /public grant on public.json plus the
@@ -307,7 +303,6 @@
           ::  the public group's weir changing (desk grants), or a poke.
           ::
           [~ %'usergroups.sig']
-        ;<  ~  bind:m  (rise-wait:io prod "%shell groups: failed")
         ;<  ~  bind:m  (carry-links rail)
         ;<  *  bind:m
           (keep:io /share (nex-road:io rail [%& /permit %'link.json']) ~)
@@ -341,7 +336,6 @@
           ::  from a request fiber or a tool under this shell.
           ::
           [~ %'groups.sig']
-        ;<  ~  bind:m  (rise-wait:io prod "%shell groups.sig: failed")
         ;<  here=rail:tarball  bind:m  get-here-abs:io
         |-
         ;<  [=from:fiber:nexus =sage:tarball]  bind:m  take-poke-from:io
@@ -354,7 +348,6 @@
           ::  them and refresh the caches if anything new appeared.
           ::
           [~ %'sweep.sig']
-        ;<  ~  bind:m  (rise-wait:io prod "%shell sweep: failed")
         ::  a sweep on every nexus reload too: a follower this version
         ::  adds (the desk share listener) must appear on a ship that
         ::  already has desks, not wait for the next poke
@@ -379,7 +372,6 @@
           ::  wakes at each edge of the window and at any change to it.
           ::
           [~ %'update-window.sig']
-        ;<  ~  bind:m  (rise-wait:io prod "%shell update window: failed")
         =/  file=road:tarball  (nex-road:io rail [%& /permit %'update-window.json'])
         ;<  *  bind:m  (keep:io /window file ~)
         |-
@@ -404,7 +396,6 @@
           ::  manual POST /desks/sync-defaults does the same on demand.
           ::
           [~ %'bootstrap.sig']
-        ;<  ~  bind:m  (rise-wait:io prod "%shell bootstrap: failed")
         ;<  ~  bind:m  ensure-polls
         ::  every nexus reload: each %boot entry's repo and desk, made if missing,
         ::  and its source re-pointed at the forge as it stands now. A
@@ -427,7 +418,6 @@
           ::  this loop.
           ::
           [~ %'peers.json']
-        ;<  ~  bind:m  (rise-wait:io prod "%shell peers: failed")
         |-
         ;<  =sage:tarball  bind:m  take-poke:io
         =/  cmd=json  (fall (mole |.(!<(json q.sage))) *json)
@@ -456,7 +446,6 @@
           ::  hearing the change.
           ::
           [[%sync @ ~] %'share.sig']
-        ;<  ~  bind:m  (rise-wait:io prod "%shell share-listener: failed")
         =/  desk=@ta  i.t.path.rail
         =/  road=road:tarball  [%& %& /apps/shell/desks/[desk] %'share.usergroups']
         ;<  *  bind:m  (keep:io /share road ~)
@@ -474,7 +463,6 @@
           ::  reconcile /sys/link and the asks. Holds no state, writes nothing.
           ::
           [[%sync *] @]
-        ;<  ~  bind:m  (rise-wait:io prod "%shell follow: failed")
         =/  ap=(unit path)  (app-path-of rail)
         ?~  ap  (pure:m ~)
         ;<  ~  bind:m  drop-stale-subs
@@ -546,7 +534,6 @@
           ::  unreachable, only this fiber waits.
           ::
           [[%peers ~] @]
-        ;<  ~  bind:m  (rise-wait:io prod "%shell mirror: failed")
         =/  s=@t  (mirror-ship name.rail)
         ?~  (slaw %p s)  (pure:m ~)
         ::  only the shell's own place: a peer whose storefront is still
@@ -560,7 +547,6 @@
         $
           ::
           [[%ui %requests ~] @]
-        ;<  ~  bind:m  (rise-wait:io prod "%shell request: failed")
         =/  eyre-id=@ta  name.rail
         ;<  [src=@p req=inbound-request:eyre]  bind:m  (get-state-as:io ,[src=@p inbound-request:eyre])
         ;<  our=@p  bind:m  get-our:io

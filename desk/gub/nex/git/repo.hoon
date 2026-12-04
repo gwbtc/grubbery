@@ -16,6 +16,7 @@
 /<  git-repo  /lib/git/repository.hoon
 /<  git-transport  /lib/git/transport.hoon
 /<  git-act  /lib/git/action.hoon
+/<  gh  /lib/sur/github.hoon  ::  the shapes @github's transport takes
 /&  man  ../../man/git/repo/readme.md
 =<  ^-  nexus:nexus
     |%
@@ -59,7 +60,7 @@
           ::  operations must not interleave.
           ::
           [~ %'run.git-action']
-        ;<  ~  bind:m  (rise-queue prod)
+        ;<  ~  bind:m  (clear-crashed-job prod)
         |-
         ::  take-poke-FROM: the queue remembers who asked, so it can answer
         ::  them when the command is actually finished. The %pack the poker
@@ -128,7 +129,6 @@
           ::  changes. 0 = off (park until the interval is set).
           ::
           [~ %'poll.json']
-        ;<  ~  bind:m  (rise-wait:io prod "%git/repo poll: failed")
         ::  pull once here, before the poll loop: a freshly-seeded repo
         ::  checks out immediately instead of waiting a full poll interval.
         ;<  boot-run-rd=road:tarball  bind:m
@@ -615,13 +615,16 @@
   =/  m  (fiber:fiber:nexus ,outcome:git-act)
   ^-  form:m
   (request 'checkout' ~[['head' s+value] ['force' b+force]])
-::  +rise-queue: the queue fiber restarting after a crash. A command that
-::  crashed mid-run (a GitHub API error in +gh-request, a bad path in the
-::  data nexus) never reached the log, and `active` still names it, so the
-::  UI shows a job that runs forever. Close it out as an %error with the
-::  crash tang, then wait for the restart poke like any other fiber.
+::  +clear-crashed-job: close out a command that died mid-run. One that
+::  crashed (a GitHub API error in +gh-request, a bad path in the data
+::  nexus) never reached the log, and `active` still names it, so the UI
+::  shows a job that runs forever. Log it as an %error with the crash tang.
 ::
-++  rise-queue
+::  Dead as written: it does nothing unless `prod` carries a tang, and
+::  every caller passes ~ because nothing auto-restarts a fiber any more
+::  (see the +prod note in /lib/nexus). Kept until prod goes.
+::
+++  clear-crashed-job
   |=  =prod:fiber:nexus
   =/  m  (fiber:fiber:nexus ,~)
   ^-  form:m
@@ -635,7 +638,7 @@
     =/  msg=@t  (crip "crashed: {(trip (render-tang:build u.prod))}")
     =/  entry=done:git-act  [id.job raw.job [%error msg] now]
     (replace:io st(active ~, log [entry log.st]))
-  (rise-wait:io prod "%git/repo run: failed")
+  (pure:m ~)
 ::  +op-add: stage changes. Empty paths = add all; else selective. The
 ::  data nexus counts what the add changed in the index and says so.
 ::
@@ -1502,7 +1505,7 @@
   ;<  gh-nexus=path  bind:m  gh-root
   ::  the repo's configured account rides along; '' = first connected
   ;<  cfg=repo-config  bind:m  read-config
-  =/  xr
+  =/  xr=transfer-request:gh
     ?-  -.req
       %discovery       [%discovery account.cfg repo.req]
       %pack            [%pack account.cfg repo.req body.req]
@@ -1512,7 +1515,12 @@
   ;<  id=@ta  bind:m  gh-call-id
   =/  grub=road:tarball  [%& %& (weld gh-nexus /xfer) id]
   ;<  *  bind:m  (keep:io /ghx grub ~)
-  ;<  ~  bind:m  (poke:io [%& %& gh-nexus %'main.sig'] [[/ %noun] [%xfer id xr]])
+  ::  poked under @github's own mark, so the kernel refuses a malformed ask
+  ::  there instead of handing the dispatcher a noun to guess at
+  ::
+  ;<  ~  bind:m
+    %+  poke:io  [%& %& gh-nexus %'main.sig']
+    [[/github %transfer-ask] `transfer-ask:gh`[id xr]]
   ::  A DEADLINE. This wait used to be unbounded, and an unbounded wait here
   ::  stops the ship's whole install path.
   ::

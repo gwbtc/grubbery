@@ -89,7 +89,6 @@
           ::  the github proxy: token custody, REST calls and git transport
           ::  for every repo here, a nexus of its own under /github
           [%fall %| /github [`[`[/ %github] ~ %.n ~] ~]]
-          [%over %& [/ %'weir.json'] [[/ %json] weir-json]]
           ::  /verb.json: the typed commands this app offers, listed for
           ::  completion. A pane walks up to the nearest one of these and
           ::  calls handle_verb in the ./tools beside it.
@@ -131,12 +130,10 @@
       ?+    rail  stay:m
           ::
           [~ %'main.sig']
-        ;<  ~  bind:m  (rise-wait:io prod "%forge main: failed")
         ;<  ~  bind:m  (bind-http:io [~ /grubbery/forge])
         http-dispatch:io
           ::
           [[%requests ~] @]
-        ;<  ~  bind:m  (rise-wait:io prod "%forge request: failed")
         =/  eyre-id=@ta  name.rail
         ;<  [src=@p req=inbound-request:eyre]  bind:m
           (get-state-as:io ,[src=@p inbound-request:eyre])
@@ -358,43 +355,6 @@
           ==
       ==
   ==
-::  +weir-json: the roads the forge reaches, declared for the shell. The
-::  forge is the developer's hands: it clones and pushes through the
-::  github proxy, deploys trees into desks and into the kernel, and seeds
-::  each repo's clanker with a weir on the working tree. Every road a
-::  repo instance or a repo clanker needs is reached from here.
-::
-++  weir-json
-  ^-  json
-  =/  line  |=([r=@t w=@t] `json`(pairs:enjs:format ~[['road' s+r] ['why' s+w]]))
-  %-  pairs:enjs:format
-  :~  :-  'poke'
-      :-  %a
-      :~  (line '/sys/bowl.sig' 'time, identity, entropy: every fiber op')
-          (line '/sys/eyre/' 'bind /grubbery/forge and send page responses')
-          (line '/sys/behn/' 'poll timers on each repo, and tool timeouts')
-          (line '/sys/iris/' 'fetch and push packs over HTTP, through the github proxy or direct')
-          (line '/sys/clay/main.clay-state' 'deploy a tree into a Clay desk (the kernel)')
-          (line '/sys/scry/main.sig' 'read Clay to compare a deploy against what it holds')
-          (line '/sys/dill/main.sig' 'read the build log after a kernel deploy')
-          (line '@github/main.sig' 'call GitHub (pull requests, pushes) through the proxy')
-          (line '@clanker/main.sig' 'make and keep each repo\'s clanker, with its roads')
-          (line '/' 'a repo\'s own git queue and its desk: pokes land where its config points')
-      ==
-      :-  'peek'
-      :-  %a
-      :~  (line '/sys/link/' 'find the github proxy and the clanker collection by name')
-          (line '/sys/dill/logs.dill-told' 'the build log a deploy waits on')
-          (line '/' 'read any tree a repo deploys to or a clanker reads from')
-      ==
-      :-  'make'
-      :-  %a
-      :~  (line '/' 'write a deployed tree into a desk, and a clanker\'s files into the collection')
-      ==
-  ==
-::  +recommended-repos: the house catalog — one-click clones surfaced on the
-::  landing page. Names here become <name>.git_repo instances; do-add
-::  handles the rest exactly as if typed into the create form.
 ++  recommended-repos
   ^-  json
   =/  entry

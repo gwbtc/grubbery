@@ -182,7 +182,6 @@
       ::  the kernel's own change-tracking reaches the pure on-load as
       ::  data, and it stays on the request protocol (see the header).
       ?:  ?=([~ %'watch.sig'] rail)
-        ;<  ~  bind:m  (rise-wait:io prod "%git/data watch: failed")
         ;<  *  bind:m  (keep:io /tree [%| 0 %| /tree] ~)
         |-  ^-  form:m
         ;<  *  bind:m  (take-news:io /tree)

@@ -169,7 +169,6 @@
       ::  spawns a run grub; a %cull poke drops a finished run.
       ::
       [~ %'main.sig']
-    ;<  ~  bind:m  (rise-wait:io prod "%tools /main: failed")
     |-
     ;<  [=from:fiber:nexus =sage:tarball]  bind:m  take-poke-from:io
     ::  every command is a [/ %json] poke keyed by a "cmd" field —

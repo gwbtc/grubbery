@@ -4475,6 +4475,15 @@ function setup(root, opts) {
     // the workspace keeps, so it is rebuilt here when missing
     let s = $('status');
     if (!s) { s = document.createElement('div'); s.id = 'status'; root.appendChild(s); }
+    // an error sits for six seconds, and a workspace stacks one toast per pane
+    // over the same spot, so a click takes one away now. The element arrives
+    // either from the component's markup or from the line above, so the
+    // handler is bound on first use rather than where it is built
+    if (!s.dataset.dismissable) {
+      s.dataset.dismissable = '1';
+      s.title = 'dismiss';
+      s.addEventListener('click', () => { clearTimeout(toastTimer); s.style.display = 'none'; });
+    }
     s.textContent = msg;
     s.className = err ? 'err' : '';
     s.style.display = 'block';
@@ -6304,7 +6313,7 @@ namespace-explorer #bang { margin: 12px 20px; padding: 10px 14px; background: #f
 namespace-explorer #bang:hover { background: #ffebe9; }
 namespace-explorer .dload { display: inline-block; animation: dpulse 1.1s ease-in-out infinite; }
 @keyframes dpulse { 50% { opacity: .2; } }
-namespace-explorer > #status { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: #24292f; color: #fff; font-size: 12px; padding: 7px 16px; border-radius: 8px; box-shadow: 0 8px 24px rgba(31,35,40,.25); display: none; max-width: 70vw; white-space: pre-wrap; z-index: 50; }
+namespace-explorer > #status { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: #24292f; color: #fff; font-size: 12px; padding: 7px 16px; border-radius: 8px; box-shadow: 0 8px 24px rgba(31,35,40,.25); display: none; max-width: 70vw; white-space: pre-wrap; z-index: 50; cursor: pointer; }
 namespace-explorer > #status.err { background: #cf222e; }
 
 namespace-explorer file-table { margin: 0 20px; --ft-header-top: auto; }

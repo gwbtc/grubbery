@@ -74,7 +74,6 @@
   ^-  form:m
   (send-darts dart ~)
 ::
-::
 ++  trace
   |=  =tang
   =/  m  (fiber ,~)
@@ -136,6 +135,7 @@
   ~|  %real-input-to-oneshot-step
   ?>  =(~ in)
   [~ q:(f state) %done ~]
+::
 ++  find-in-here
   |=  [=here:nexus target=(unit neck:tarball)]
   ^-  (unit @ud)
@@ -616,6 +616,27 @@
   ^-  form:m
   ;<  =view:nexus  bind:m  (peek road ~)
   (pure:m !?=(?(%none %miss %veto) -.view))
+::
+::  +file-entries: the [name sang] of every file a directory view holds.
+::  Empty for a view that is not a ball, and for a directory with no files.
+::
+++  file-entries
+  |=  =view:nexus
+  ^-  (list [@ta sang:tarball])
+  ?.  ?=([%ball *] view)  ~
+  ?~  fil.ball.view  ~
+  %+  turn  ~(tap by contents.u.fil.ball.view)
+  |=  [nam=@ta ent=[=sang:tarball *]]
+  [nam sang.ent]
+::  +count-files: how many files a directory view holds, 0 for a view that
+::  is not a ball
+::
+++  count-files
+  |=  =view:nexus
+  ^-  @ud
+  ?.  ?=([%ball *] view)  0
+  ?~  fil.ball.view  0
+  ~(wyt by contents.u.fil.ball.view)
 ::
 ::  +ensure-fold: a directory with at least this layout. Nothing there:
 ::  made as the bole says. A directory there: every child directory the

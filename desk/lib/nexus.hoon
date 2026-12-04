@@ -337,13 +337,13 @@
   ::
   ::    It carried a crash tang into a restarting fiber, for the single
   ::    purpose of letting that fiber wait for a poke instead of
-  ::    re-running (+rise-wait / +rise-later). Nothing auto-restarts any
+  ::    re-running. Nothing auto-restarts any
   ::    more: a crash or a %fail BANGS the grub, and it is rebuilt only
   ::    when a later take needs it -- so the trigger is already an
   ::    external event and there is nothing to defend against.
   ::
-  ::    Every caller now passes ~, so every +rise-wait is the clean-start
-  ::    path. The type stays only because removing it rewrites ~92 call
+  ::    Every caller now passes ~,
+  ::    The type stays only because removing it rewrites ~92 call
   ::    sites across ~28 nexuses for zero change in behaviour; that churn
   ::    belongs in its own commit, not in the one that changed what a
   ::    crash means. When it goes, +spool stops needing to be
@@ -397,7 +397,7 @@
       |=  input
       ^-  output
       [~ q.state %done value]
-    :: the default for a grub with no handler: wait on rise, CRASH on
+    :: the default for a grub with no handler: wait on start, CRASH on
     :: any real input. the failing input nacks its poke; the crashed
     :: process then nacks further pokes immediately; a prod restarts
     :: it to wait again, crashing on the next input. pokes into
@@ -813,6 +813,7 @@
     ?~  node  ~
     (~(get by file.u.node) name.here)
   ::  record a file's top cass; a rail only ever rises
+  ::
   ++  put-file
     |=  [here=rail:tarball =cass:clay]
     ^-  ^peak
