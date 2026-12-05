@@ -5358,22 +5358,38 @@
   ^+  this
   =/  sok=hist:nexus  (fall (get-born here) *hist:nexus)
   =/  top=(unit cass:clay)  (top:hist:nexus sok)
-  ::  a rail with no versions yet has nothing to be replaced: both of
-  ::  si:record's lookups miss on an empty hist, so any cass does here
-  =/  file-cass=cass:clay  (fall top [0 now.bowl])
-  ::  provided cass, else next from the top -- and for the FIRST version
-  ::  at this rail, above its peak, so [rail cass] never rebinds
+  =/  mark=(unit cass:clay)  (~(get-file pk:nexus peak) here)
+  ::  peak is the high-water mark. A rail whose peak stands above born's
+  ::  top holds NOTHING now, however much of it born still remembers.
+  =/  dead=?  ?&(?=(^ top) (~(gone-file pk:nexus peak) here u.top))
+  ::  a rail with no versions yet -- or one that is gone -- has nothing
+  ::  to be replaced: both of si:record's lookups miss, so any cass does.
+  ::  Without the gone case a create is deduped against the leaf the cull
+  ::  left behind, writes nothing, and the rail can never come back.
+  =/  file-cass=cass:clay  ?:(|(?=(~ top) dead) [0 now.bowl] u.top)
+  ::  provided cass, else the next above the HIGH-WATER MARK -- the
+  ::  greater of born's top and peak -- so a new version always rises
+  ::  past any death and [rail cass] never rebinds
   =/  new-cass=cass:clay
     ?^  cas  u.cas
-    ?^  top  (~(next-cass bo:nexus now.bowl born) u.top)
-    =/  mark=(unit cass:clay)  (~(get-file pk:nexus peak) here)
-    ?~(mark [0 now.bowl] (~(next-cass bo:nexus now.bowl born) u.mark))
+    =/  high=(unit cass:clay)
+      ?~  top  mark
+      ?~  mark  top
+      ?:((gth ud.u.mark ud.u.top) mark top)
+    ?~(high [0 now.bowl] (~(next-cass bo:nexus now.bowl born) u.high))
   =/  resolved  (resolve-built path.here %mar p.bask)
   =/  marc-ckey=@uv   ?~(resolved 0v0 ckey.u.resolved)
   =/  marc-ns=path     ?~(resolved / namespace.u.resolved)
   =/  raw=*  q.bask
-  ::  the leaf at the current top, for the vale cache below
-  =/  prev-leaf=(unit leaf:nexus)  ?~(top ~ (hist-leaf sok u.top))
+  ::  the leaf at the current top, for the vale cache below -- the LIVE
+  ::  one. A culled path is gone however much of it born still holds, so
+  ::  its top leaf is not what is here now: deduping a write against it
+  ::  compares new content to a corpse, finds them equal, writes nothing,
+  ::  and the path stays dead however many times it is created.
+  =/  prev-leaf=(unit leaf:nexus)
+    ?~  top  ~
+    ?:  (~(gone-file pk:nexus peak) here u.top)  ~
+    (hist-leaf sok u.top)
   ::  A version is filled once. A caller naming a cass that already holds
   ::  a leaf may only re-record the SAME thing — content, blot, marc, ns
   ::  and gain, the five si:record dedupes on — in which case nothing is
@@ -7460,11 +7476,11 @@
   |=  [method=@tas endpoint=@tas]
   ^-  (unit jump:nexus)
   ?+    [method endpoint]  ~
-      [%'GET' ?(%peek %keep %born %build %bang %queue %procs)]  `%peek
+      [%'GET' ?(%peek %keep %born %peak %build %bang %queue %procs)]  `%peek
       [%'POST' %poke]                `%poke
       [%'POST' %load]                `%make
       [%'PUT' ?(%make %sand)]        `%make
-      [%'DELETE' ?(%cull %sand)]     `%make
+      [%'DELETE' ?(%cull %sand %lose)]  `%make
   ==
 ::  +api-lane: which lane does an api path address?
 ::
@@ -7815,6 +7831,50 @@
       %-  emit-cards
       %+  give-simple-payload:app:server  eyre-id
       [[200 ~] `(as-octs:mimes:html 'Deleted')]
+    ::  DELETE /grubbery/api/lose/<path> -- drop remembered versions at a
+    ::  path, grub or directory. ?from= and ?to= bound the run by NUMBER
+    ::  (inclusive, open-ended when absent), so with neither it drops
+    ::  everything droppable. THE LIVE TOP IS NEVER DROPPED -- that is
+    ::  +cull's job -- so this prunes what born remembers and nothing
+    ::  else. Like a cull it applies to `this` in this event.
+    ::
+    ?:  ?&  =(%'DELETE' method.request.req)
+            ?=([%grubbery %api %lose *] site)
+        ==
+      =/  raw=path  t.t.t.site
+      ?~  raw
+        %-  emit-cards
+        %+  give-simple-payload:app:server  eyre-id
+        [[400 ~] `(as-octs:mimes:html 'Path required')]
+      =/  dest=(unit lane:tarball)  (api-lane raw)
+      ?~  dest
+        %-  emit-cards
+        %+  give-simple-payload:app:server  eyre-id
+        [[400 ~] `(as-octs:mimes:html 'Path required')]
+      =/  args=quay:eyre  +:(parse-url:http-utils url.request.req)
+      =/  numb=(unit @ud)
+        |^  (bind (get-key:kv:html-utils 'from' args) parse)
+        ++  parse  |=(t=@t `@ud`(rash t dem))
+        --
+      =/  tonu=(unit @ud)
+        |^  (bind (get-key:kv:html-utils 'to' args) parse)
+        ++  parse  |=(t=@t `@ud`(rash t dem))
+        --
+      =/  =lose:nexus  [%numb numb tonu]
+      =/  res=(each _this tang)
+        %-  mule  |.
+        ?-  -.u.dest
+          %&  (drop-hist p.u.dest lose)
+          %|  (drop-fold-hist p.u.dest lose)
+        ==
+      ?:  ?=(%| -.res)
+        %-  emit-cards
+        %+  give-simple-payload:app:server  eyre-id
+        [[500 ~] `(as-octs:mimes:html 'lose failed')]
+      =.  this  p.res
+      %-  emit-cards
+      %+  give-simple-payload:app:server  eyre-id
+      [[200 ~] `(as-octs:mimes:html 'Dropped')]
     ::  ARCHITECTURAL RULE: a request enters the namespace (materializes
     ::  as a grub in /sys/eyre/requests, spawning a fiber) ONLY if it
     ::  needs a general-purpose ASYNCHRONOUS script to handle it — one
@@ -7941,6 +8001,7 @@
         %born
       ?:(=('1' (fall (get-key:kv:html-utils 'ghosts' args) '')) %ghost %born)
     ::
+        %peak   %peak
         %build  %build
         %bang   %bang
         %queue  %queue
@@ -8194,6 +8255,32 @@
         ['tags' [%a (turn ~(tap in tags.val) |=(t=@t s+t))]]
         ['firm' b+?=(%firm -.pace.val)]
         ['broken' b+broken]
+    ==
+  ::
+      [%'GET' %peak]
+    ::  the HIGH-WATER cass of this directory and of every grub in it:
+    ::  the number each has ever reached, whether or not it is still
+    ::  here. Read WITH born -- a peak standing above born's top is a
+    ::  path that no longer exists, and its date is when it stopped.
+    ::  Without this the only way to tell a deleted path from one that
+    ::  never was is to infer it, which is how a name ends up wedged.
+    =/  node=(unit [fold=(unit cass:clay) file=(map @ta cass:clay)])
+      (~(get of peak) api-path)
+    ?~  node  (err 404 'no peak at that path')
+    =/  cass-json
+      |=  =cass:clay  ^-  json
+      %-  pairs:enjs:format
+      :~  ['ud' (numb:enjs:format ud.cass)]
+          ['da' s+(scot %da da.cass)]
+      ==
+    %-  ok-json
+    %-  pairs:enjs:format
+    :~  ['fold' ?~(fold.u.node ~ (cass-json u.fold.u.node))]
+        :-  'file'
+        %-  pairs:enjs:format
+        %+  turn  ~(tap by file.u.node)
+        |=  [nam=@ta =cass:clay]
+        [nam (cass-json cass)]
     ==
   ::
       [%'GET' %ghost]
