@@ -108,3 +108,21 @@ document.getElementById('ack-all').onclick = function() {
 };
 
 fetchInbox();
+
+//  the one gesture: a permission request Chrome will honour. push.js keeps
+//  the subscription current on every page load after this, silently, so the
+//  button is only here for a device that has never said yes.
+(function () {
+  var btn = document.getElementById('enable-push');
+  if (!btn) return;
+  var push = window.grubberyPush;
+  if (!push || !push.supported() || Notification.permission === 'granted') return;
+  btn.hidden = false;
+  btn.onclick = async function () {
+    btn.disabled = true;
+    var res = await push.enable();
+    if (res === 'granted') { btn.hidden = true; return; }
+    btn.disabled = false;
+    btn.textContent = res === 'denied' ? 'Blocked in browser' : 'Could not enable';
+  };
+})();

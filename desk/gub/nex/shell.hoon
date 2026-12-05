@@ -17,6 +17,7 @@
 ::  the permissions page, the peers panes, and the notifications inbox
 /<  feather-icons  /lib/feather-icons.hoon
 /<  app-js         shell/ui/app.js
+/<  push-js        shell/ui/push.js
 /<  app-css        shell/ui/style.css
 /<  permits-html   shell/ui/permits.html
 /<  home-html      shell/ui/home.html
@@ -84,6 +85,7 @@
           [%fall %& [/ui %'http.sig'] [[/ %sig] ~]]
           [%fall %| /ui/requests empty-dir:loader]
           [%over %& [/ui %'app.js'] [[/ %mime] app-js]]
+          [%over %& [/ui %'push.js'] [[/ %mime] push-js]]
           [%over %& [/ui %'style.css'] [[/ %mime] app-css]]
           [%over %& [/ui %'permits.html'] [[/ %mime] permits-html]]
           [%fall %| /ui/peers empty-dir:loader]
@@ -904,10 +906,15 @@
           =/  =mime  !<(mime (need-vase:tarball sang.u.icon-file))
           ;<  ~  bind:m  (send-simple:http-res:io eyre-id (mime-response:http-utils mime))
           (pure:m ~)
-        ::  static assets: the shell's javascript and stylesheet
-        ?:  |(?=([%'app.js' ~] suffix) ?=([%'style.css' ~] suffix))
+        ::  static assets: the shell's javascript and stylesheet. push.js is
+        ::  served from here and referenced absolutely by every shell page,
+        ::  because a device's subscription is per origin, not per page
+        ?:  ?|  ?=([%'app.js' ~] suffix)
+                ?=([%'push.js' ~] suffix)
+                ?=([%'style.css' ~] suffix)
+            ==
           =/  fname=@ta  ?>(?=([@ ~] suffix) i.suffix)
-          =/  ctype=@t   ?:(?=([%'app.js' ~] suffix) 'text/javascript' 'text/css')
+          =/  ctype=@t   ?:(?=([%'style.css' ~] suffix) 'text/css' 'text/javascript')
           ;<  fv=view:nexus  bind:m
             (peek:io (nex-road:io rail [%& /ui fname]) `[/ %mime])
           ?.  ?=([%file *] fv)
