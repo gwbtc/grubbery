@@ -20,227 +20,325 @@
 ::  Tools run under THIS nexus's weir. Contained by a host nexus, it is
 ::  bounded by the host's weir — so where you mount it IS the sandbox.
 ::
-/<  nex-tools   /lib/tools.hoon
-/&  standard    ../man/tools/standard.md
-=>  |%
-    ::  +list-json: serialize a tool map into a protocol-neutral schema
-    ::  array (name/description/parameters/required). The host reshapes
-    ::  this into whatever wire format it speaks. Built fresh on each
-    ::  %list poke from a live scan — not a stored cache.
-    ::
-    ++  param-type-json
-      |=  type=parameter-type:nex-tools
-      ^-  @t
-      ?-  type
-        %string   'string'
-        %number   'number'
-        %boolean  'boolean'
-        %array    'array'
-        %object   'object'
+::  what a tool is, and how to find one in a code ball
+::
+/<  tools  /lib/tools.hoon  ::  the tool and tool-state types, and the naming rules that map a tool's name to its source
+::  the manual
+::
+/&  standard  ../man/tools/standard.md  ::  served at /standard.md
+=<  ^-  nexus:nexus
+    |%
+    ++  on-load
+      |=  =ball:tarball
+      ^-  bole:tarball
+      %+  spin:loader  ball
+      :~  (manifest:loader 0)
+          ::  running a tool: a poke opens a run, and the run's own process
+          ::  executes the handler and overwrites itself with the result
+          ::
+          [%fall %& [/ %'main.sig'] [[/ %sig] ~]]                ::  supervisor: takes the call and cull pokes
+          [%fall %| /runs empty-dir:loader]                      ::  one grub per execution, %tool-state, read by the caller
+          ::  where the tools are: this instance's own code nexus, seeded by
+          ::  the host with a bundle. The only place they come from -- there
+          ::  is no fallback to root /code, so what the host seeded is what
+          ::  this instance can run
+          ::
+          [%fall %| /code [`[`[/ %code] ~ %.n ~] ~]]             ::  compiled tools; discovery is reading it
+          ::  the manual
+          ::
+          [%over %& [/ %'standard.md'] [[/ %mime] standard]]     ::  how to write a tool
       ==
-    ++  tool-schema
-      |=  =tool:nex-tools
-      ^-  json
-      =/  properties=(map @t json)
-        %-  ~(run by parameters:tool)
-        |=  param=parameter-def:nex-tools
-        %-  pairs:enjs:format
-        :~  ['type' s+(param-type-json type.param)]
-            ['description' s+description.param]
-        ==
-      %-  pairs:enjs:format
-      :~  ['name' s+name:tool]
-          ['description' s+description:tool]
-          ['parameters' [%o properties]]
-          ['required' [%a (turn required:tool |=(f=@t s+f))]]
-      ==
-    ++  list-json
-      |=  dynamic=(map @t tool:nex-tools)
-      ^-  json
-      [%a (turn ~(val by dynamic) tool-schema)]
-    ::  +record-crash: a tool run that crashed writes the crash as its
-    ::  result instead of dying, so the caller always sees a %done.
-    ::  Called on every entry; does nothing when there is no crash to
-    ::  record.
     ::
-    ++  record-crash
+    ++  on-file
+      |=  [here=rail:tarball =blot:tarball]
+      ^-  spool:fiber:nexus
       |=  =prod:fiber:nexus
       =/  m  (fiber:fiber:nexus ,~)
-      ^-  form:m
-      ?~  prod  (pure:m ~)
-      %-  (slog leaf+"%tools run crashed" u.prod)
-      ;<  st=tool-state:nex-tools  bind:m
-        (get-state-as:io ,tool-state:nex-tools)
-      ?:  =(%done step.st)  (pure:m ~)
-      =/  err-msg=@t  (render-tang:build u.prod)
-      =/  result-data=json
-        (pairs:enjs:format ~[['type' s+'error'] ['message' s+(crip "crash\0a{(trip err-msg)}")]])
-      (replace:io `tool-state:nex-tools`[tool.st args.st %done data.st `result-data])
-    ::  +get-dynamic-tools: every compiled tool in this instance's own
-    ::  seeded /code/lib/tools — nothing else.
-    ::
-    ::  +scan-own: scan this instance's OWN /code/lib/tools (relative),
-    ::  compiling each tool where its seeded deps resolve.
-    ::
-    ++  scan-own
-      |=  =rail:tarball
-      =/  m  (fiber:fiber:nexus ,(map @t tool:nex-tools))
-      ^-  form:m
-      ;<  src-view=view:nexus  bind:m
-        (peek:io (nex-road:io rail [%| /code/lib/tools]) ~)
-      ?.  ?=([%ball *] src-view)  (pure:m ~)
-      =/  pairs=(list [sub=path file=@ta])  (ball-code-files:nex-tools ~ ball.src-view)
-      =/  result=(map @t tool:nex-tools)  ~
-      |-
-      ?~  pairs  (pure:m result)
-      =/  [sub=path file=@ta]  i.pairs
-      ;<  res=built:nexus  bind:m
-        %-  get-code-full:io
-        (nex-road:io rail [%& (weld /code/lib/tools sub) (strip-hoon:nex-tools file)])
-      ?.  ?=(%vase -.res)  $(pairs t.pairs)
-      =/  got=(each tool:nex-tools tang)  (mule |.(!<(tool:nex-tools vase.res)))
-      ?.  ?=(%& -.got)  $(pairs t.pairs)
-      $(pairs t.pairs, result (~(put by result) (derive-name:nex-tools sub file) p.got))
-    ++  get-dynamic-tools
-      |=  =rail:tarball
-      =/  m  (fiber:fiber:nexus ,(map @t tool:nex-tools))
-      ^-  form:m
-      ::  a tools instance knows exactly one set of tools: its own seeded
-      ::  /code. No fallback to root /code — what the host seeded is what
-      ::  you get; falling back is a /code-level mar/nex affordance, not
-      ::  this engine's. Scanning /apps for app-shipped tools is mcp's.
-      (scan-own rail)
-    ::  +await-tool: look up a compiled tool handler by name in this
-    ::  instance's own seeded /code. No fallback anywhere: a tool that
-    ::  fails to build reports its build tang as the run's error, never a
-    ::  lookup elsewhere. A name is never a path: a /-prefixed name was
-    ::  formerly accepted as a source path, compiling and running whatever
-    ::  it named with this instance's authority; that branch is now
-    ::  removed. A tool that lives elsewhere is reached by call_tool.
-    ::
-    ++  await-tool
-      |=  [=rail:tarball tool-name=@t]
-      =/  m  (fiber:fiber:nexus ,(each tool:nex-tools tang))
-      ^-  form:m
-      =/  road=(each road:tarball tang)
-        ?:  =('/' (end 3 tool-name))
-          [%| ~[leaf+"tool names are not paths: {(trip tool-name)}"]]
-        =/  [sub=path arm=@ta]  (name-to-place:nex-tools tool-name)
-        [%& (nex-road:io rail [%& (weld /code/lib/tools sub) arm])]
-      ?:  ?=(%| -.road)  (pure:m road)
-      ;<  res=built:nexus  bind:m  (get-code-full:io p.road)
-      ?-    -.res
-          %tang
-        (pure:m [%| [leaf+"tool {(trip tool-name)} failed to build:" tang.res]])
-          %mime
-        (pure:m [%| ~[leaf+"tool {(trip tool-name)} is not hoon source"]])
-          %vase
-        =/  got=(each tool:nex-tools tang)  (mule |.(!<(tool:nex-tools vase.res)))
-        ?:  ?=(%& -.got)  (pure:m [%& p.got])
-        (pure:m [%| [leaf+"tool {(trip tool-name)} is not a tool:" p.got]])
+      ^-  process:fiber:nexus
+      =/  fc  ~(. fc [here blot])   ::  the on-file core, bound to this grub
+      ?+    here  stay:m
+        ::  main.sig - the supervisor
+        ::
+        ::    data: none. A sig holds no content; the pokes it takes are its
+        ::    only input, and each is one $command
+        ::
+        ::      - list:  what tools are here
+        ::      - call:  run one, under an id the caller chose
+        ::      - cull:  forget a run the caller has read
+        ::
+        ::    process: runs the command and loops. A call opens the run as a
+        ::    file under runs/ and stops there -- that file's own process is
+        ::    what executes the handler, so nothing runs here
+        ::
+          [~ %'main.sig']
+        ::  take one poke, run the command it names, come back for the next
+        ::
+        |-
+        ;<  [=from:fiber:nexus =sage:tarball]  bind:m  take-poke-from:io
+        ::  one mark, json, keyed by a "cmd" field: a queued poke has to
+        ::  stay hydrate-valid, and json is a mark that already exists
+        ::
+        ?.  =([/ %json] p.sage)
+          ~&  >>>  [%tools-poke-not-json from=from mark=p.sage]
+          $
+        ::  soft: a poke we cannot read must not take the supervisor down
+        ::  with it, since a crashed fiber nacks every later poke
+        ::
+        =/  cmd  (mule |.((parse-command !<(json q.sage))))
+        ?:  ?=(%| -.cmd)
+          ~&  >>>  [%tools-bad-poke from=from mark=p.sage]
+          ((slog p.cmd) $)
+        ;<  ~  bind:m
+          ?-    -.p.cmd
+            %list  (answer-tools:fc from)
+            %call  (open-run:fc +.p.cmd)
+            ::
+              %cull
+            ;<  err=(unit tang)  bind:m
+              (cull-soft:io %| (lent path.here) %& /runs id.p.cmd)
+            ?~(err (pure:m ~) (trace:io u.err))
+          ==
+        $
+        ::  runs/<id> - one tool execution, under the id the caller chose
+        ::
+        ::    data: a %tool-state grub
+        ::
+        ::      - tool:    which tool to run
+        ::      - args:    what it was called with
+        ::      - step:    where the handler has got to. %done is the only
+        ::                 reserved one: it means answered, and this process
+        ::                 stops at it. Anything else is the handler's own,
+        ::                 so a multi-step tool names its own stages and
+        ::                 parks between them. A run opens at %start
+        ::      - data:    a handler's own scratch, kept across its steps
+        ::      - update:  the result, once there is one
+        ::
+        ::    process: compiles that tool out of this instance's /code, runs
+        ::    its handler, and overwrites the file at %done with the result.
+        ::    A tool that errors or will not build is a result like any
+        ::    other. A handler that CRASHES is not: the grub bangs, the tang
+        ::    lands beside the value, and nothing here writes %done -- it is
+        ::    the caller's keep that learns of it
+        ::
+          [[%runs ~] @]
+        ;<  st=tool-state:tools  bind:m  (get-state-as:io ,tool-state:tools)
+        :: if already done, do nothing
+        ::
+        ?:  =(%done step.st)  stay:m
+        ::  the tool this run names, compiled out of our own /code
+        ::
+        ;<  got=(each tool:tools tang)  bind:m  (build-tool:fc tool.st)
+        ::  a tool that will not build is answered with its build tang: the
+        ::  caller gets a result either way, never silence
+        ::
+        ;<  ~  bind:m
+          =/  m  (fiber:fiber:nexus ,~)
+          ?:  ?=(%| -.got)
+            :: if compilation fails, persist the error
+            ::
+            (finish:fc st (error-json (render-tang:build p.got)))
+          :: run the tool process and persist its result
+          ::
+          ;<  result=tool-result:tools  bind:m  handler.p.got
+          (finish:fc st (result-json result))
+        stay:m
       ==
     --
-^-  nexus:nexus
 |%
-++  on-load
-  |=  =ball:tarball
-  ^-  bole:tarball
-  ::  no link.json / weir.json: a tools instance is a nested execution
-  ::  engine, not an installable app. It is not discoverable, and its reach
-  ::  is the weir its HOST sets on it at mount — never self-declared.
-  %+  spin:loader  ball
-  :~  (manifest:loader 0)
-      [%over %& [/ %'standard.md'] [[/ %mime] standard]]
-      [%fall %& [/ %'main.sig'] [[/ %sig] ~]]
-      [%fall %| /runs empty-dir:loader]
-      ::  /code: this instance's own code nexus (seeded by the host with
-      ::  a tool bundle). The only place tools come from — no fallback.
-      [%fall %| /code [`[`[/ %code] ~ %.n ~] ~]]
-  ==
+::  $command: what a poke on main.sig asks for.
 ::
-++  on-file
-  |=  [=rail:tarball =blot:tarball]
-  ^-  spool:fiber:nexus
-  |=  =prod:fiber:nexus
-  =/  m  (fiber:fiber:nexus ,~)
-  ^-  process:fiber:nexus
-  ?+    rail  stay:m
-      ::  supervisor: accept calls. a %call poke {id, name, arguments}
-      ::  spawns a run grub; a %cull poke drops a finished run.
-      ::
-      [~ %'main.sig']
-    |-
-    ;<  [=from:fiber:nexus =sage:tarball]  bind:m  take-poke-from:io
-    ::  every command is a [/ %json] poke keyed by a "cmd" field —
-    ::  reusing the json mark (no per-command marks to define, so the
-    ::  queued poke stays hydrate-valid).
-    ?.  =([/ %json] p.sage)
-      ~&  >>>  ["%tools /main: non-json poke" p.sage]
-      $
-    =/  jon=json  !<(json q.sage)
-    =/  cmd=@t  (~(dog jo:json-utils jon) /cmd so:dejs:format)
-    ?:  =('list' cmd)
-      ::  live listing: scan our own /code (relative, self-locating) and
-      ::  poke the schema array straight back to whoever asked — a plain
-      ::  request/response, no grub written anywhere.
-      ;<  dynamic=(map @t tool:nex-tools)  bind:m  (get-dynamic-tools rail)
-      =/  reply=road:tarball  [%| p.from [%& q.from]]
-      ;<  ~  bind:m  (poke:io reply [[/ %json] (list-json dynamic)])
-      $
-    ?:  =('cull' cmd)
-      =/  cid=@t  (~(dog jo:json-utils jon) /id so:dejs:format)
-      ;<  *  bind:m  (cull-soft:io (nex-road:io rail [%& /runs `@ta`cid]))
-      $
-    ?.  =('call' cmd)
-      ~&  >>>  ["%tools /main: unknown cmd" cmd]
-      $
-    =/  id=@t   (~(dog jo:json-utils jon) /id so:dejs:format)
-    =/  nam=@t  (~(dog jo:json-utils jon) /name so:dejs:format)
-    =/  args=(map @t json)
-      =/  a=(unit json)  (~(get jo:json-utils jon) /arguments)
-      ?~  a  ~
-      ?.  ?=([%o *] u.a)  ~
-      p.u.a
-    =/  ts=tool-state:nex-tools  [nam args %start ~ ~]
-    =/  run-road=road:tarball  (nex-road:io rail [%& /runs `@ta`id])
-    ;<  exists=?  bind:m  (peek-exists:io run-road)
-    ?:  exists  $
-    ;<  ~  bind:m  (make:io run-road |+[[[/ %tool-state] ts] ~])
-    $
-      ::  /runs/{id}: a tool execution grub. Reads its tool-state, looks
-      ::  up the handler from the code namespace, runs it, writes %done.
-      ::
-      [[%runs ~] @]
-    ?:  =(%'weir.json' name.rail)  stay:m
-    ;<  ~  bind:m  (record-crash prod)
-    ;<  st=tool-state:nex-tools  bind:m
-      (get-state-as:io ,tool-state:nex-tools)
-    ?:  =(%done step.st)  stay:m
-    ;<  got=(each tool:nex-tools tang)  bind:m  (await-tool rail tool.st)
-    ?:  ?=(%| -.got)
-      =/  err-msg=@t  (render-tang:build p.got)
-      =/  result-data=json
-        (pairs:enjs:format ~[['type' s+'error'] ['message' s+err-msg]])
-      ;<  ~  bind:m
-        (replace:io `tool-state:nex-tools`[tool.st args.st %done data.st `result-data])
-      stay:m
-    =/  tl=tool:nex-tools  p.got
-    ;<  result=tool-result:nex-tools  bind:m  handler.tl
-    =/  result-json=json
-      ?-  -.result
-        %text   (pairs:enjs:format ~[['type' s+'text'] ['text' s+text.result]])
-        %error  (pairs:enjs:format ~[['type' s+'error'] ['message' s+message.result]])
-        %mime
-      =/  media-type=@t  (mite-to-cord:nex-tools p.mime.result)
-      =/  b64=@t  (en:base64:mimes:html q.mime.result)
-      %-  pairs:enjs:format
-      :~  ['type' s+'mime']
-          ['media_type' s+media-type]
-          ['data' s+b64]
-      ==
-      ==
-    ;<  ~  bind:m
-      (replace:io `tool-state:nex-tools`[tool.st args.st %done data.st `result-json])
-    stay:m
++$  command
+  $%  [%list ~]
+      [%cull id=@t]
+      [%call id=@t name=@t args=(map @t json)]
   ==
+::  +parse-command: the command a poke asks for. Crashes on anything else,
+::  naming what it wanted.
+::
+++  parse-command
+  |=  jon=json
+  ^-  command
+  =/  jo  ~(. jo:json-utils jon)
+  ?+    (get-string:jo 'cmd')  ~|(%tools-unknown-cmd !!)
+      %list  [%list ~]
+      %cull  [%cull (get-string:jo 'id')]
+      %call
+    :^    %call
+        (get-string:jo 'id')
+      (get-string:jo 'name')
+    =/  a=(unit json)  (get-field:jo 'arguments')
+    ?.  ?=([~ %o *] a)  ~
+    p.u.a
+  ==
+::  +error-json: a failure as a result. The shape a caller reads either
+::  way, so a tool that could not be built reports like one that ran and
+::  failed.
+::
+++  error-json
+  |=  message=@t
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['type' s+'error']
+      ['message' s+message]
+  ==
+::  +result-json: what a handler answered, as the json a caller reads.
+::  Mime comes back base64 with its media type beside it, since json
+::  carries no bytes.
+::
+++  result-json
+  |=  =tool-result:tools
+  ^-  json
+  ?-    -.tool-result
+    %error  (error-json message.tool-result)
+    ::
+      %text
+    %-  pairs:enjs:format
+    :~  ['type' s+'text']
+        ['text' s+text.tool-result]
+    ==
+    ::
+      %mime
+    %-  pairs:enjs:format
+    :~  ['type' s+'mime']
+        ['media_type' s+(mite-to-cord:tools p.mime.tool-result)]
+        ['data' s+(en:base64:mimes:html q.mime.tool-result)]
+    ==
+  ==
+::  +tool-schema: one tool as a protocol-neutral schema entry. The host
+::  reshapes this into whatever wire format it speaks.
+::
+++  tool-schema
+  |=  =tool:tools
+  ^-  json
+  %-  pairs:enjs:format
+  :~  ['name' s+name.tool]
+      ['description' s+description.tool]
+      ['required' [%a (turn required.tool |=(f=@t s+f))]]
+      :-  'parameters'
+      :-  %o
+      %-  ~(run by parameters.tool)
+      |=  param=parameter-def:tools
+      %-  pairs:enjs:format
+      :~  ['type' s+`@t`type.param]
+          ['description' s+description.param]
+      ==
+  ==
+::  +fc: the fibers that reach this instance's own grubs.
+::
+::  Sampled on the rail the process is running at, so +walk builds every
+::  road from where the fiber actually sits. An instance is mounted by its
+::  host at a path it does not know, and these roads are the same whether
+::  main.sig or a run is asking.
+::
+++  fc
+  |_  [here=rail:tarball =blot:tarball]
+  ::  +walk: a road to one of this instance's own grubs
+  ::
+  ++  walk
+    |=  =lane:tarball
+    ^-  road:tarball
+    [%| (lent path.here) lane]
+  ::  +answer-tools: the schemas of every tool this instance holds, poked
+  ::  straight back to whoever asked.
+  ::
+  ::  A plain request and response: nothing is written anywhere, and the
+  ::  listing is a live scan rather than a cache, so a tool the host seeded
+  ::  a moment ago is in it.
+  ::
+  ++  answer-tools
+    |=  =from:fiber:nexus
+    =/  m  (fiber:fiber:nexus ,~)
+    ^-  form:m
+    :: collect tools from our namespace
+    ::
+    ;<  tools=(map @t tool:tools)  bind:m  scan-tools
+    :: reply to the requesting grub with a list of tools
+    :: XX: this approach is deprecated: this /tools nexus may be
+    ::     sandboxed such that while the poking grub may be allowed
+    ::     to poke /tools, /tools may not be allowed to poke the poking grub
+    ::
+    %+  poke:io  (from-road:fiber:nexus from)
+    [[/ %json] [%a (turn ~(val by tools) tool-schema)]]
+  ::  +open-run: start a tool running, as a grub under runs/ at %start. Its
+  ::  own process picks it up from there; nothing executes here.
+  ::
+  ::  An id already taken is left alone rather than refused: the id is the
+  ::  caller's, and a repeated poke is the caller asking again for the run
+  ::  it already has, not a second run.
+  ::
+  ++  open-run
+    |=  [id=@t name=@t args=(map @t json)]
+    =/  m  (fiber:fiber:nexus ,~)
+    ^-  form:m
+    =/  road=road:tarball  (walk [%& /runs `@ta`id])
+    ;<  exists=?  bind:m  (peek-exists:io road)
+    ?:  exists  (pure:m ~)
+    =/  st=tool-state:tools  [name args %start ~ ~]
+    (make:io road |+[[[/ %tool-state] st] ~])
+  ::  +finish: the run, answered. Overwrites itself at %done with the
+  ::  result, which is the write the caller is waiting on.
+  ::
+  ++  finish
+    |=  [st=tool-state:tools result=json]
+    =/  m  (fiber:fiber:nexus ,~)
+    ^-  form:m
+    (replace:io `tool-state:tools`[tool.st args.st %done data.st `result])
+  ::  +scan-tools: every tool compiled out of this instance's own seeded
+  ::  /code/lib/tools, by name.
+  ::
+  ::  An instance knows exactly one set of tools: its own. There is no
+  ::  fallback to root /code -- what the host seeded is what you get.
+  ::  Falling back would be a /code-level affordance, not this engine's,
+  ::  and scanning /apps for app-shipped tools is mcp's.
+  ::
+  ::  A file that will not build, or builds to something that is not a
+  ::  tool, is skipped: one bad tool must not hide the rest.
+  ::
+  ++  scan-tools
+    =/  m  (fiber:fiber:nexus ,(map @t tool:tools))
+    ^-  form:m
+    ;<  src=view:nexus  bind:m  (peek:io (walk [%| /code/lib/tools]) ~)
+    ?.  ?=([%ball *] src)  (pure:m ~)
+    =/  pairs=(list [sub=path file=@ta])  (ball-code-files:tools ~ ball.src)
+    =/  result=(map @t tool:tools)  ~
+    |-
+    ?~  pairs  (pure:m result)
+    =/  [sub=path file=@ta]  i.pairs
+    ;<  res=built:nexus  bind:m
+      %-  get-code-full:io
+      (walk [%& (weld /code/lib/tools sub) (strip-hoon:tools file)])
+    ?.  ?=(%vase -.res)  $(pairs t.pairs)
+    =/  got=(each tool:tools tang)  (mule |.(!<(tool:tools vase.res)))
+    ?.  ?=(%& -.got)  $(pairs t.pairs)
+    $(pairs t.pairs, result (~(put by result) (derive-name:tools sub file) p.got))
+  ::  +build-tool: the compiled handler a tool name refers to, out of this
+  ::  instance's own seeded /code, or the tang saying why it would not
+  ::  build. There is no fallback: a tool that fails to build reports that,
+  ::  rather than a lookup somewhere else.
+  ::
+  ::  A name is never a path. A /-prefixed name would be a source road,
+  ::  compiling and running whatever it named with this instance's
+  ::  authority, so it is refused. A tool that lives elsewhere is reached
+  ::  by call_tool.
+  ::
+  ++  build-tool
+    |=  tool-name=@t
+    =/  m  (fiber:fiber:nexus ,(each tool:tools tang))
+    ^-  form:m
+    ?:  =('/' (end 3 tool-name))
+      (pure:m [%| ~[leaf+"tool names are not paths: {(trip tool-name)}"]])
+    =/  [sub=path arm=@ta]  (name-to-place:tools tool-name)
+    ;<  res=built:nexus  bind:m
+      (get-code-full:io (walk [%& (weld /code/lib/tools sub) arm]))
+    ?-    -.res
+        %tang
+      (pure:m [%| [leaf+"tool {(trip tool-name)} failed to build:" tang.res]])
+        %mime
+      (pure:m [%| ~[leaf+"tool {(trip tool-name)} is not hoon source"]])
+        %vase
+      =/  got=(each tool:tools tang)  (mule |.(!<(tool:tools vase.res)))
+      ?:  ?=(%& -.got)  (pure:m [%& p.got])
+      (pure:m [%| [leaf+"tool {(trip tool-name)} is not a tool:" p.got]])
+    ==
+  --
 --

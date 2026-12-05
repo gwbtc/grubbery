@@ -277,6 +277,17 @@
   +$  bend  (pair @ud rail:tarball)   :: fiber-relative: steps up + target grub
   +$  from  bend
   +$  road  (each rail:tarball bend)
+  ::  +from-road: where a poke came from, as a road the io can act on.
+  ::
+  ::  A fiber bend targets a grub, so it holds a bare rail; a road:tarball
+  ::  reaches anything, so the rail becomes a lane and the pair becomes the
+  ::  relative side of a road. Two tags, no computation -- written out at
+  ::  the call site it reads as arithmetic on a type nobody remembers.
+  ::
+  ++  from-road
+    |=  =from
+    ^-  road:tarball
+    [%| p.from [%& q.from]]
   ::
   +$  intake
     $%  [%poke =from =sage:tarball] :: command for a running process (from is relative)

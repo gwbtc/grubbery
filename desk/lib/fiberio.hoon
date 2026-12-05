@@ -683,8 +683,6 @@
       [%done ~]
     [%fail %cull-failed >road< u.err.u.in]
   ==
-::  Like +cull but logs and continues on error instead of crashing.
-::  Use for best-effort cleanup where the target may already be gone.
 ::
 ++  cull-soft
   |=  =road:tarball
@@ -696,9 +694,6 @@
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
-      ::  soft: a vetoed cull returns the veto as an error, it does
-      ::  NOT crash the caller (that is what +cull is for) — the
-      ::  poke-soft precedent
       [~ %veto *]
     [%done `(veto-error dart.u.in)]
       [~ %gone * *]
