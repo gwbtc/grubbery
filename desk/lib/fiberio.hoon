@@ -64,6 +64,8 @@
   =/  m  (fiber ,~)
   ^-  form:m
   |=  input
+  ~|  [%real-input-to-oneshot-step %send-darts]
+  ?>  =(~ in)
   [darts q.state %done ~]
 ::
 ++  send-dart
@@ -87,6 +89,8 @@
   =/  m  (fiber ,vase)
   ^-  form:m
   |=  input
+  ~|  [%real-input-to-oneshot-step %get-state]
+  ?>  =(~ in)
   [~ q.state %done state]
 ::
 ++  get-state-as
@@ -94,6 +98,8 @@
   =/  m  (fiber ,a)
   ^-  form:m
   |=  input
+  ~|  [%real-input-to-oneshot-step %get-state-as]
+  ?>  =(~ in)
   [~ q.state %done ;;(a q.state)]
 ::
 ++  gut-state-as
@@ -102,6 +108,8 @@
   =/  m  (fiber ,a)
   ^-  form:m
   |=  input
+  ~|  [%real-input-to-oneshot-step %gut-state-as]
+  ?>  =(~ in)
   =/  res  (mule |.(;;(a q.state)))
   ?-  -.res
     %&  [~ q.state %done p.res]
@@ -114,6 +122,8 @@
   ^-  form:m
   |=  input
   ^-  output:m
+  ~|  [%real-input-to-oneshot-step %replace]
+  ?>  =(~ in)
   [~ new %done ~]
 ::
 ++  transform
@@ -122,6 +132,8 @@
   ^-  form:m
   |=  input
   ^-  output:m
+  ~|  [%real-input-to-oneshot-step %transform]
+  ?>  =(~ in)
   [~ q:(f state) %done ~]
 ::
 ++  find-in-here
