@@ -200,6 +200,31 @@ $('auth-user-code').addEventListener('click', async () => {
   setTimeout(() => { $('auth-copied').innerHTML = '&nbsp;'; }, 1500);
 });
 
+// a token obtained elsewhere, filed without the device flow. The server
+// puts it to GitHub before keeping it, so the failure shown here is
+// GitHub's answer rather than a guess about the string's shape.
+$('paste').addEventListener('click', () => {
+  $('token-input').value = '';
+  $('tok-state').innerHTML = '&nbsp;';
+  $('tok-modal').hidden = false;
+  $('token-input').focus();
+});
+$('tok-modal').addEventListener('click', (e) => { if (e.target === $('tok-modal')) $('tok-modal').hidden = true; });
+$('token-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('tok-save').click(); });
+$('tok-save').addEventListener('click', async () => {
+  const token = $('token-input').value.trim();
+  if (!token) { $('tok-state').textContent = 'nothing pasted'; return; }
+  $('tok-state').textContent = 'checking with GitHub…';
+  try {
+    const d = await (await jpost('/api/set-token', { token })).json();
+    $('token-input').value = '';
+    $('tok-modal').hidden = true;
+    refresh();
+  } catch (err) {
+    $('tok-state').textContent = String(err.message || err);
+  }
+});
+
 // client_id: display-only row; the pencil opens a modal. Empty save
 // restores the Grubbery default.
 let cidIsDefault = true;

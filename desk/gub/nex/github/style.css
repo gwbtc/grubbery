@@ -162,6 +162,7 @@ button.code:hover { background: #eef0f3; border-color: #c9cfd6; }
 #modal-close { position: absolute; top: 10px; right: 10px; }
 #cid-modal input { width: 280px; text-align: center; font-family: "SF Mono", Menlo, monospace; font-size: 12px; }
 #cid-modal .primary { min-width: 120px; }
+#tok-modal .primary { min-width: 120px; }
 
 /* run: primary-tinted icon button */
 button.icon.run { color: white; background: #1f883d; border-color: #1f883d; width: 32px; height: 32px; }

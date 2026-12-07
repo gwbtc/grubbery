@@ -22,6 +22,7 @@
       <span id="conn-dot" class="dot"></span>
       <span id="conn-label">checking…</span>
       <button id="connect" class="primary">Connect with GitHub</button>
+      <button id="paste">Paste a token</button>
     </div>
     <div class="conn-row" id="cid-row">
       <label>OAuth Client ID</label>
@@ -66,6 +67,15 @@
     <button id="modal-close" class="icon" title="close">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
     </button>
+  </div>
+</div>
+<div id="tok-modal" class="modal" hidden>
+  <div class="modal-card">
+    <h2>Paste a token</h2>
+    <p class="muted">For a token you already hold, instead of the device flow.<br>It is checked against GitHub and filed under whichever account it names.</p>
+    <input id="token-input" type="password" size="28" placeholder="gho_…" autocomplete="off" spellcheck="false">
+    <button id="tok-save" class="primary">Save token</button>
+    <p id="tok-state" class="muted">&nbsp;</p>
   </div>
 </div>
 <div id="cid-modal" class="modal" hidden>

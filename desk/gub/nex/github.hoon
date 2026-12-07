@@ -142,6 +142,7 @@
             [%api %activity ~]    (activity:fc name.rail)
             [%api %call ~]        (call:fc name.rail args)
             [%api %config ~]      (config:fc name.rail req)
+            [%api %set-token ~]   (set-token:fc name.rail req)
             [%api %token ~]       (token:fc name.rail args)
             [%api %disconnect ~]  (disconnect:fc name.rail req)
             [%api %auth-start ~]  (auth-start:fc name.rail)
@@ -664,7 +665,8 @@
     stay:m
   ::  the credential, then the flow's own grub: the page watches this one
   ::
-  ;<  ~  bind:m  (store-token login token)
+  ;<  ~  bind:m
+    (store-token (cord-to-road:tarball './config.json') login token)
   ;<  ~  bind:m
     (replace:io (pairs:enjs:format ~[['status' s+'done'] ['login' s+login]]))
   stay:m
@@ -682,13 +684,19 @@
   %-  pure:m
   (~(get-string jo:json-utils (fall (de:json:html q.octs.res) *json)) 'login')
 ::  +store-token: keep a token under its login, merging into whatever the
-::  credential already holds so other accounts survive
+::  credential already holds so other accounts survive.
+::
+::  The credential's road is passed in rather than built here. It used to
+::  be './config.json', which is relative to whichever fiber is running:
+::  right for the auth.json fiber at the nexus root, and wrong for anything
+::  deeper, which wrote a second credential beside the caller instead. A
+::  request fiber doing that lands a %json grub in /requests, where every
+::  grub is asserted to be an %http-request, and bangs the directory.
 ::
 ++  store-token
-  |=  [login=@t token=@t]
+  |=  [road=road:tarball login=@t token=@t]
   =/  m  (fiber:fiber:nexus ,~)
   ^-  form:m
-  =/  road=road:tarball  (cord-to-road:tarball './config.json')
   ;<  cur=(unit json)  bind:m  (peek-as:io road ,json)
   =/  om=(map @t json)
     ?~  cur  ~
@@ -897,6 +905,38 @@
     ;<  ~  bind:m
       (over:io (walk [%& / %'config.json']) [[/ %json] `json`[%o om]])
     (reply eyre-id 200 'ok')
+  ::  +set-token: POST /api/set-token {token} -- file a token obtained
+  ::  elsewhere, without running the device flow. For a token already in
+  ::  hand: one minted on github.com, or one this ship had before a flow
+  ::  somewhere else replaced it.
+  ::
+  ::  The token is put to GitHub before it is kept. Two reasons. It names
+  ::  its own account, and tokens are filed per login, so a token that
+  ::  cannot say whose it is cannot be stored at all. And a token that
+  ::  does not work must not be written: a stored dead token is exactly
+  ::  the state the status page already reports as connected, and adding
+  ::  a second way to reach it would be the bug twice.
+  ::
+  ++  set-token
+    |=  [eyre-id=@ta req=inbound-request:eyre]
+    =/  m  (fiber:fiber:nexus ,~)
+    ^-  form:m
+    =/  jon=(unit json)  (post-json req)
+    ?~  jon  (reply eyre-id 400 'json body required')
+    ?.  ?=([%o *] u.jon)  (reply eyre-id 400 'object required')
+    =/  token=@t  (~(dug jo:json-utils u.jon) /token so:dejs:format '')
+    ?:  =('' token)  (reply eyre-id 400 'token required')
+    ;<  login=@t  bind:m  (account-login token)
+    ?:  =('' login)
+      (reply eyre-id 400 'github would not name an account for that token')
+    ;<  ~  bind:m
+      (store-token (walk [%& / %'config.json']) login token)
+    ::  the flow's own grub says who is connected, and the page reads it
+    ::  there. A token filed by hand leaves it saying the same thing.
+    ;<  ~  bind:m
+      %+  over:io  (walk [%& / %'auth.json'])
+      [[/ %json] (pairs:enjs:format ~[['status' s+'done'] ['login' s+login]])]
+    (send-json eyre-id (pairs:enjs:format ~[['login' s+login]]))
   ::  +token: GET /api/token?account= -- the token the page shows for an
   ::  account. Own-ship only, like every route here.
   ::
