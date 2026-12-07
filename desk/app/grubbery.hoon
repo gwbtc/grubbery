@@ -4412,7 +4412,10 @@
   =/  old-skip=(qeu take:fiber:nexus)  ?~(old ~ skip.u.old)
   =/  merged-skip=(qeu take:fiber:nexus)
     (~(gas to old-skip) ~(tap to old-next))
-  =.  this  (store-proc here [&+process ~ merged-skip])
+  ::  a restarting process takes ~ first: step one reads state or sends
+  ::  darts, it never consumes an input
+  =/  kick=(qeu take:fiber:nexus)  (~(put to *(qeu take:fiber:nexus)) [~ ~])
+  =.  this  (store-proc here [&+process kick merged-skip])
   (enqu-take here ~ ~)
 ::
 ++  default-spool
