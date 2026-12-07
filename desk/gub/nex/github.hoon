@@ -87,14 +87,7 @@
       |=  =prod:fiber:nexus
       =/  m  (fiber:fiber:nexus ,~)
       ^-  process:fiber:nexus
-      =/  fc  ~(. fc [rail blot])   ::  the on-file core, bound to this grub
-      ::  one case per grub that runs a process. Every other grub in the
-      ::  nexus -- the page, the json, the icon -- lands here too and is
-      ::  inert, which is what stay is: no process, waiting for input.
-      ::
-      ::  A case that reads its file asserts the mark first: that is the
-      ::  file's type, and the cast below it is only sound because of it.
-      ::
+      =/  fc  ~(. fc [rail blot])   ::  the on-file core
       ?+    rail  stay:m
         ::  main.sig - the dispatcher
         ::
