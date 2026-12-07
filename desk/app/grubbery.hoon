@@ -461,6 +461,22 @@
       =^  cards  state
         abet:(set-weir:hc /apps ~)
       [cards this]
+      ::  Make grubbery the ship's home page: take eyre's / from whoever
+      ::  holds it (%docket, on a ship with Landscape) for the shell,
+      ::  which sends / to its launcher. A poke and not a default, so a
+      ::  ship that keeps Landscape as its home page keeps it.
+      ::
+        %bind-root
+      =^  cards  state
+        abet:bind-root:hc
+      [cards this]
+      ::  Undo %bind-root: give / back to %docket if it runs.
+      ::
+        %free-root
+      =^  cards  state
+        abet:free-root:hc
+      [cards this]
+      ::
       ::  Read the /apps weir from BOTH sources of truth. get-weir-for
       ::  reads the materialized ball; peek-weir reads the born/silo tree
       ::  entry (what +allowed actually gates on). If they disagree,
@@ -5682,11 +5698,10 @@
   ::  total desk content, so no loom size is enough.
   ::
   ::  Nothing needs a mirror to exist at on-load. /code comes from +sync-gub,
-  ::  which scries the grubbery desk directly, not from this mirror. The only
-  ::  reader is the shell's docket tiles, and it skips %grubbery, %base and
-  ::  %kids. A desk arrives when something asks for it -- the shell when it
-  ::  builds its tile store, or +mount-to-grubbery by hand -- and the clay
-  ::  subscription +sync-clay-desk leaves behind keeps it current from then on.
+  ::  which scries the grubbery desk directly, and the shell's launcher reads
+  ::  each desk's docket straight from clay. A desk arrives here only when
+  ::  someone mounts it with +mount-to-grubbery, and the clay subscription
+  ::  +sync-clay-desk leaves behind keeps it current from then on.
   =.  this  (ensure-dir /sys/clay/desks)
   =/  known=(set desk)  (silt (lss-born /sys/clay/desks))
   =/  clay-rail=rail:tarball  [/sys/clay %'main.clay-state']
@@ -9167,6 +9182,31 @@
     |=  [=binding:eyre *]
     (~(has in set-gone) binding)
   (save-server-state st)
+::  +root-handler: the grub that answers eyre's / after %bind-root: the
+::  shell's router, which sends / to the launcher
+::
+++  root-handler  `rail:tarball`[/apps/shell/ui %'http.sig']
+::  +bind-root: bind / to +root-handler. eyre replaces a binding at the
+::  same path, so this takes / from %docket; +sync-eyre takes it again
+::  on every load, since server-state holds it from here on
+::
+++  bind-root
+  ^+  this
+  ?.  ?=(^ (peek-grub-now root-handler))
+    ~|(%bind-root-no-shell !!)
+  =/  st=server-state:nexus  get-server-state
+  =.  bindings.st  (~(put by bindings.st) [~ /] root-handler)
+  =.  this  (save-server-state st)
+  (emit-card [%pass /eyre-bind %arvo %e %connect [~ /] dap.bowl])
+::  +free-root: forget /, and hand it to %docket as eyre had it before
+::  +bind-root. with no %docket running, / is left unbound
+::
+++  free-root
+  ^+  this
+  =.  this  (drop-bindings ~[[~ /]])
+  ?:  .^(? %gu /(scot %p our.bowl)/docket/(scot %da now.bowl)/$)
+    (emit-card [%pass /eyre-bind %arvo %e %connect [~ /] %docket])
+  (emit-card [%pass /eyre-bind %arvo %e %disconnect [~ /]])
 ::  +drop-bindings-of: forget every eyre binding whose handler is a culled
 ::  grub: a request to its route would be poked at nothing and never
 ::  answered. Lane %| names a subtree, %& one file.

@@ -42,8 +42,6 @@
 /&  contacts-html  shell/ui/contacts/index.html
 /&  contacts-js    shell/ui/contacts/app.js
 /&  contacts-css   shell/ui/contacts/style.css
-::  the picture on the seeded Landscape tile, beside its tile.json
-/&  landscape-icon  shell/tiles/landscape/icon.svg
 ::  tools: the MCP endpoint (lib/shell/mcp), its page at /grubbery/tools
 ::  on the kit (tab-group, modal-dialog), and its tools nexus seeded
 ::  from the tool bundle
@@ -53,7 +51,7 @@
 ::  sessions under /explorer/sessions, snaps under /explorer/snaps
 /<  explorer       /lib/shell/explorer.hoon
 ::  docket: parse a classic desk's desk.docket-0 into a launcher tile,
-::  read straight from the mounted clay mirror (no %docket agent).
+::  read straight from clay (no %docket agent).
 /<  dock           /lib/docket.hoon
 /&  tool-bundle    /lib/tool-bundle/
 /&  tools-icon     shell/ui/tools/icon.svg
@@ -205,12 +203,8 @@
           [%fall %| /peers empty-dir:loader]
           ::  local tiles: the home page's own launcher entries, one subdir
           ::  /tiles/<name>/ holding tile.json (apps declare theirs in their
-          ::  own root's tile.json). %fall: seeded once with Landscape, then
-          ::  the user's, edited from the home page.
+          ::  own root's tile.json), edited from the home page.
           [%fall %| /tiles empty-dir:loader]
-          [%fall %| /tiles/landscape empty-dir:loader]
-          [%over %& [/tiles/landscape %'tile.json'] [[/ %json] landscape-tile]]
-          [%over %& [/tiles/landscape %'icon.svg'] [[/ %mime] landscape-icon]]
           ::  launcher.json: the launcher's own preferences, as an object of
           ::  named flags. Seeded empty; +read-launcher supplies the
           ::  defaults, so a flag nobody has touched is not written down.
@@ -244,7 +238,7 @@
           [%fall %| /contacts/share empty-dir:loader]
           ::  /tools: the tools nexus the MCP endpoint serves (lib/shell/mcp):
           ::  the bundle over whatever tools were added at runtime. Its tile
-          ::  is a local one, like Landscape's.
+          ::  is a local one.
           [%over %| /tools (tools-bole:mcp ball tool-bundle)]
           [%fall %| /tiles/tools empty-dir:loader]
           [%over %& [/tiles/tools %'tile.json'] [[/ %json] tile:mcp]]
@@ -272,15 +266,10 @@
       ?+    rail  stay:m
           ::  ui/http.sig: every route the shell serves. The home page and
           ::  its API, the permissions page and its API, the peers panes,
-          ::  and the notifications inbox page.
+          ::  and the notifications inbox page. Also eyre's /, once the
+          ::  agent's %bind-root poke has handed it here.
           [[%ui ~] %'http.sig']
-        ;<  ~  bind:m  (bind-http:io [~ /apps/grubbery])
-        ;<  ~  bind:m  (bind-http:io [~ /grubbery/tiles])
-        ;<  ~  bind:m  (bind-http:io [~ /grubbery/inbox])
-        ;<  ~  bind:m  (bind-http:io [~ /grubbery/contacts])
-        ;<  ~  bind:m  (bind-http:io [~ /grubbery/tools])
-        ;<  ~  bind:m  (bind-http:io [~ /grubbery/ball])
-        ;<  ~  bind:m  (bind-http:io [~ /grubbery/explorer])
+        ;<  ~  bind:m  bind-routes
         http-dispatch:io
           ::  explorer/sessions/<name>.json: a gmux workspace the ship keeps;
           ::  lib/shell/explorer runs the session's poke loop
@@ -552,6 +541,20 @@
         =/  eyre-id=@ta  name.rail
         ;<  [src=@p req=inbound-request:eyre]  bind:m  (get-state-as:io ,[src=@p inbound-request:eyre])
         ;<  our=@p  bind:m  get-our:io
+        ::  a url outside the shell's routes came in through eyre's /,
+        ::  which the agent's %bind-root poke gave us: / itself is the
+        ::  ship's front door and goes to the launcher, by way of the
+        ::  login page for a stranger; any other url is no one's
+        ?.  (shell-url url.request.req)
+          =/  url=@t  url.request.req
+          ?.  |(=('/' url) =('/?' (end [3 2] url)))
+            ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[404 ~] `(as-octs:mimes:html 'Not Found')])
+            (pure:m ~)
+          =/  to=@t
+            ?:  =(src our)  '/apps/grubbery'
+            '/~/login?redirect=/apps/grubbery'
+          ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[307 ['location' to]~] ~])
+          (pure:m ~)
         ?.  =(src our)
           ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[403 ~] `(as-octs:mimes:html 'Forbidden')])
           (pure:m ~)
@@ -3048,19 +3051,39 @@
       ::  is the source of truth, so a hand edit would just revert on load.
       own=?
   ==
-::
-::  the seed local tile
-++  landscape-tile
-  ^-  json
-  %-  pairs:enjs:format
-  :~  title+s+'Landscape'
-      info+s+'Tlon'
-      color+s+'#1a1a1a'
-      href+s+'/apps/landscape'
-      image+s+'/grubbery/ball/apps/shell/tiles/landscape/icon.svg'
-      kind+s+'utility'
-      own+b+&
+::  +shell-routes: the url prefixes ui/http.sig binds
+++  shell-routes
+  ^-  (list path)
+  :~  /apps/grubbery
+      /grubbery/tiles
+      /grubbery/inbox
+      /grubbery/contacts
+      /grubbery/tools
+      /grubbery/ball
+      /grubbery/explorer
   ==
+::  +bind-routes: bind every one of +shell-routes to the calling grub
+++  bind-routes
+  =/  m  (fiber:fiber:nexus ,~)
+  =/  routes=(list path)  shell-routes
+  |-  ^-  form:m
+  ?~  routes  (pure:m ~)
+  ;<  ~  bind:m  (bind-http:io [~ i.routes])
+  $(routes t.routes)
+::  +shell-url: whether .url falls under one of +shell-routes. read off
+::  the raw text, since +parse-url gives up on a trailing slash and
+::  answers / for it
+++  shell-url
+  |=  url=@t
+  ^-  ?
+  =/  u=tape  (trip url)
+  %+  lien  shell-routes
+  |=  pre=path
+  =/  p=tape  (trip (spat pre))
+  ?.  =(p (scag (lent p) u))  |
+  =/  rest=tape  (slag (lent p) u)
+  |(?=(~ rest) =('/' i.rest) =('?' i.rest))
+::
 ++  contacts-tile
   ^-  json
   %-  pairs:enjs:format
@@ -4551,26 +4574,6 @@
   =/  n=@ud  (lent hx)
   =/  pad=tape  ?:((gte n 6) hx (weld (reap (sub 6 n) '0') hx))
   (crip (weld "#" pad))
-::  +docket-of: parse a mirrored desk.docket-0 grub (held as mime source
-::  text) into a docket. Muled: a malformed or hostile docket source must
-::  not bang the tile build -- it just drops that desk.
-++  docket-of
-  |=  =sang:tarball
-  ^-  (unit docket:dock)
-  ::  the clay mirror reads each file typed (.^ %cr), so desk.docket-0
-  ::  usually lands as a parsed docket-0 grub -- read it straight. Fall
-  ::  back to parsing mime source for a mirror that kept it raw. Both
-  ::  muled: a bad docket drops its desk, never bangs the build.
-  =/  direct=(each docket:dock tang)
-    (mule |.(!<(docket:dock (need-vase:tarball sang))))
-  ?:  ?=(%& -.direct)  `p.direct
-  =/  parsed=(each (unit docket:dock) tang)
-    %-  mule
-    |.  ^-  (unit docket:dock)
-    =/  mim=mime  !<(mime (need-vase:tarball sang))
-    %-  from-clauses:mime:dock
-    !<((list clause:dock) (slap !>(~) (ream q.q.mim)))
-  ?:(?=(%& -.parsed) p.parsed ~)
 ::  +docket-tile: a classic app's docket as a launcher tile. The href is
 ::  /apps/<base>/ for a globbed app, or the %site path verbatim; the kind
 ::  is 'app' (classic Landscape apps are user-facing).
@@ -4584,26 +4587,30 @@
       %glob  (cat 3 (cat 3 '/apps/' base.href.docket) '/')
     ==
   [dk title.docket info.docket (color-hex color.docket) img url 'app' %.n]
-::  +read-docket-tiles: a tile for every mounted clay desk that ships a
-::  desk.docket-0. The desks are mirrored under /sys/clay/desks by the
-::  mount-all sync; grubbery and the kernel desks carry no app docket.
+::  +read-docket-tiles: a tile for every desk that ships a desk.docket-0,
+::  read straight from clay over the /sys/scry service. no desk is
+::  mirrored for this: a whole-desk mirror of every desk ran a pill
+::  boot out of loom (see +sync-clay), and a docket is one small file.
+::  the kernel desks and grubbery's own carry no app docket
 ++  read-docket-tiles
   =/  m  (fiber:fiber:nexus ,(list tile))
   ^-  form:m
-  ;<  =view:nexus  bind:m  (peek-shallow:io [%& %| /sys/clay/desks] ~)
-  ?.  ?=([%ball *] view)  (pure:m ~)
-  =/  desks=(list @ta)  ~(tap in ~(key by dir.ball.view))
+  ;<  raw=*  bind:m  (typed-scry:io * %noun /cd/base)
+  =/  desks=(list desk)
+    =/  got=(each (set desk) tang)  (mule |.(;;((set desk) raw)))
+    ?:(?=(%| -.got) ~ ~(tap in p.got))
   =|  acc=(list tile)
   |-  ^-  form:m
   ?~  desks  (pure:m (flop acc))
-  =/  dk=@ta  i.desks
+  =/  dk=desk  i.desks
   ?:  ?=(?(%grubbery %base %kids) dk)  $(desks t.desks)
-  ;<  dv=view:nexus  bind:m
-    (peek:io [%& %& /sys/clay/desks/[dk] %'desk.docket-0'] ~)
-  ?.  ?=([%file *] dv)  $(desks t.desks)
-  =/  doc=(unit docket:dock)  (docket-of sang.dv)
-  ?~  doc  $(desks t.desks)
-  $(desks t.desks, acc [(docket-tile dk u.doc) acc])
+  ;<  has=?  bind:m  (clay-exists:io dk /desk/docket-0)
+  ?.  has  $(desks t.desks)
+  ::  a docket that does not clam drops its desk, never the build
+  ;<  doc=*  bind:m  (typed-scry:io * %noun /cx/[dk]/desk/docket-0)
+  =/  got=(each docket:dock tang)  (mule |.(;;(docket:dock doc)))
+  ?:  ?=(%| -.got)  $(desks t.desks)
+  $(desks t.desks, acc [(docket-tile dk p.got) acc])
 ::
 ++  read-all-tiles
   =/  m  (fiber:fiber:nexus ,(list [tile root=(unit path) docket=?]))
@@ -4652,6 +4659,10 @@
     ^-  (unit [tile (unit path) ?])
     ?:  |((~(has in local-names) name.t) (~(has in app-names) name.t))  ~
     `[t *(unit path) %.y]
+  ::  Landscape is never on the grid, though /apps/landscape still answers
+  ::  anyone who types it. this drops both the %landscape desk's docket
+  ::  tile and the local tile that shells before this one seeded
+  =.  merged  (skip merged |=([t=tile *] =(%landscape name.t)))
   (pure:m (sort merged |=([a=[tile *] b=[tile *]] (aor name.-.a name.-.b))))
 ::
 ++  tiles-to-json

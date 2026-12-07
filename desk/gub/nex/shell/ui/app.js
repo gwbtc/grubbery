@@ -426,7 +426,8 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     ttl.className = 'tile-title';
     ttl.textContent = t.title || '';
     lbl.appendChild(ttl);
-    if (!t.root) {
+    // a classic app's docket tile has no root either, but it is no pin
+    if (!t.root && t.source !== 'docket') {
       var pin = document.createElement('span');
       pin.className = 'tile-pin';
       pin.title = 'pinned link';
