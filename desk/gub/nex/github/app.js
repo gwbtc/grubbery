@@ -96,10 +96,11 @@ const ICON = {
   copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
   check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
   x: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+  plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
 };
 const DOTS = '••••••••••••••••••••';
 const revealed = new Set();
-let knownAccounts = '';
+let knownAccounts = null;   // null, not '': an empty list still renders its Add row
 function renderAccounts(accounts) {
   accounts = accounts || [];
   const key = accounts.join(',');
@@ -155,6 +156,14 @@ function renderAccounts(accounts) {
     row.append(name, eye, copy, tok, x);
     el.appendChild(row);
   }
+  // an account is added by giving the ship a token that belongs to it.
+  // It sits with the accounts because that is what it changes; the
+  // device flow above gets a token for whoever is at this browser.
+  const add = document.createElement('button');
+  add.className = 'acct-add';
+  add.innerHTML = ICON.plus + '<span>Add account</span>';
+  add.addEventListener('click', openTokenModal);
+  el.appendChild(add);
 }
 function renderModal(a) {
   if ($('modal').hidden) return;
@@ -203,12 +212,12 @@ $('auth-user-code').addEventListener('click', async () => {
 // a token obtained elsewhere, filed without the device flow. The server
 // puts it to GitHub before keeping it, so the failure shown here is
 // GitHub's answer rather than a guess about the string's shape.
-$('paste').addEventListener('click', () => {
+function openTokenModal() {
   $('token-input').value = '';
   $('tok-state').innerHTML = '&nbsp;';
   $('tok-modal').hidden = false;
   $('token-input').focus();
-});
+}
 $('tok-modal').addEventListener('click', (e) => { if (e.target === $('tok-modal')) $('tok-modal').hidden = true; });
 $('token-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('tok-save').click(); });
 $('tok-save').addEventListener('click', async () => {
@@ -216,9 +225,10 @@ $('tok-save').addEventListener('click', async () => {
   if (!token) { $('tok-state').textContent = 'nothing pasted'; return; }
   $('tok-state').textContent = 'checking with GitHub…';
   try {
-    const d = await (await jpost('/api/set-token', { token })).json();
+    await jpost('/api/set-token', { token });
     $('token-input').value = '';
     $('tok-modal').hidden = true;
+    knownAccounts = null;   // a new login means the rows must be rebuilt
     refresh();
   } catch (err) {
     $('tok-state').textContent = String(err.message || err);

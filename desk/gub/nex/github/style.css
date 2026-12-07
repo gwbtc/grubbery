@@ -163,6 +163,17 @@ button.code:hover { background: #eef0f3; border-color: #c9cfd6; }
 #cid-modal input { width: 280px; text-align: center; font-family: "SF Mono", Menlo, monospace; font-size: 12px; }
 #cid-modal .primary { min-width: 120px; }
 #tok-modal .primary { min-width: 120px; }
+#tok-modal input { width: 280px; text-align: center; font-family: "SF Mono", Menlo, monospace; font-size: 12px; }
+
+/* the Add row closes the accounts list, reading as one more row rather
+   than a button parked under it */
+.acct-add {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; margin-top: 4px; padding: 7px 10px;
+  background: transparent; border: 1px dashed #d0d7de; border-radius: 6px;
+  color: #57606a; font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.acct-add:hover { color: #1f2328; border-color: #8c959f; background: #f6f8fa; }
 
 /* run: primary-tinted icon button */
 button.icon.run { color: white; background: #1f883d; border-color: #1f883d; width: 32px; height: 32px; }

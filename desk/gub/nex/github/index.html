@@ -22,7 +22,6 @@
       <span id="conn-dot" class="dot"></span>
       <span id="conn-label">checking…</span>
       <button id="connect" class="primary">Connect with GitHub</button>
-      <button id="paste">Paste a token</button>
     </div>
     <div class="conn-row" id="cid-row">
       <label>OAuth Client ID</label>
@@ -71,8 +70,8 @@
 </div>
 <div id="tok-modal" class="modal" hidden>
   <div class="modal-card">
-    <h2>Paste a token</h2>
-    <p class="muted">For a token you already hold, instead of the device flow.<br>It is checked against GitHub and filed under whichever account it names.</p>
+    <h2>Add an account</h2>
+    <p class="muted">Paste a token belonging to the account.<br>It is checked against GitHub and filed under whichever account it names.</p>
     <input id="token-input" type="password" size="28" placeholder="gho_…" autocomplete="off" spellcheck="false">
     <button id="tok-save" class="primary">Save token</button>
     <p id="tok-state" class="muted">&nbsp;</p>
