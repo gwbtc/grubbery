@@ -2124,6 +2124,37 @@
     ?.  =(wire wire.u.in)  [%skip ~]
     [%done ~]
   ==
+::  +set-response-self: put a page in eyre's cache at .url, owned by THIS
+::  grub, or clear it with ~. Readers get the page from vere's cache
+::  with no event. Culling this grub clears every page it owns.
+::
+::    Never crashes. A veto is a jailed app before its weir opens, and
+::    the approval reload runs this again. A nack is a url the kernel
+::    refused (reserved, under another binding, or another owner's), and
+::    is logged: a refused url must not bang the grub that holds the page.
+::    The wire is fixed for the same reason as +bind-http-self's.
+::
+++  set-response-self
+  |=  [url=@t entry=(unit cache-entry:eyre)]
+  =/  m  (fiber ,~)
+  ^-  form:m
+  =/  =wire  /set-response
+  ;<  ~  bind:m
+    %:  send-dart  %node  wire  server-road  %poke
+      [[/ %eyre-action] `eyre-action:nexus`[%set-response url entry]]
+    ==
+  |=  input
+  :+  ~  q.state
+  ?+  in  [%skip ~]
+      ~  [%wait ~]
+      [~ %veto *]
+    [%done ~]
+      [~ %pack * *]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    ?~  err.u.in  [%done ~]
+    %-  (slog u.err.u.in)
+    [%done ~]
+  ==
 ::  +unbind-http: remove a binding
 ::
 ++  unbind-http

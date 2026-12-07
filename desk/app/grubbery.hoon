@@ -4298,8 +4298,8 @@
     ?:  ?&  =([/sys/eyre %'main.server-state'] dest)
             =([/ %eyre-action] p.sage)
         ==
-      =.  this  (handle-eyre-action here wire.dart q.sage)
-      (enqu-take here ~ ~ %pack wire.dart ~)
+      =^  err=(unit tang)  this  (handle-eyre-action here wire.dart q.sage)
+      (enqu-take here ~ ~ %pack wire.dart err)
     ?:  ?&  =([/sys/push %'main.push-state'] dest)
             =([/ %push-action] p.sage)
         ==
@@ -4971,6 +4971,7 @@
     ::  Remove from pool
     =.  pool  (~(lop of pool) dest-path)
     =.  this  (drop-bindings-of dest)
+    =.  this  (drop-pages-of dest)
     (load-ball-changes dest-path *bole:tarball %.y)
     ::
       %&
@@ -4980,6 +4981,7 @@
     ::  Nack queued pokes for this file
     =.  this  (nack-pool dest-path (~(dip of pool) dest-path) ~[leaf+"culled"])
     =.  this  (drop-bindings-of dest)
+    =.  this  (drop-pages-of dest)
     ::  Bump and remove from pool and ball
     (delete path.dest-rail name.dest-rail)
   ==
@@ -7606,6 +7608,19 @@
   ::  grub's field survives only so stored server-states still nest,
   ::  and a stale copy in there would only mislead a reader.
   (save-file [/sys/eyre %'main.server-state'] [[/ %server-state] st(conns ~)])
+::  +get-eyre-pages: the ledger of pages grubbery has cached in eyre
+::
+++  get-eyre-pages
+  ^-  eyre-pages:nexus
+  =/  old=(unit sang:tarball)  (peek-grub-now [/sys/eyre %'main.eyre_pages'])
+  ?~  old  ~
+  ?:  (is-boom:tarball u.old)  ~
+  !<(eyre-pages:nexus (need-vase:tarball u.old))
+::
+++  save-eyre-pages
+  |=  pages=eyre-pages:nexus
+  ^+  this
+  (save-file [/sys/eyre %'main.eyre_pages'] [[/eyre %pages] pages])
 ::  cancel-http: a client dropped an http subscription — cancel its in-flight
 ::  request. no binding means it was a ball-API request (cull the request
 ::  fiber); a bound request is dropped from conns and its handler told to cancel.
@@ -9127,7 +9142,7 @@
 ++  drop-bindings
   |=  gone=(list binding:eyre)
   ^+  this
-  ?~  gone  this
+  ?:  =(~ gone)  this
   =/  set-gone=(set binding:eyre)  (sy gone)
   =/  orphans=(list @ta)
     %+  murn  ~(tap by conns)
@@ -9169,13 +9184,110 @@
     ==
   (drop-bindings gone)
 ::
+::  +drop-pages-of: clear every page a culled grub put in eyre's cache,
+::  so eyre falls through to its bindings again. Lane %| names a
+::  subtree, %& one file.
+::
+++  drop-pages-of
+  |=  dest=lane:tarball
+  ^+  this
+  =/  pages=eyre-pages:nexus  get-eyre-pages
+  =/  gone=(list @t)
+    %+  murn  ~(tap by pages)
+    |=  [url=@t owner=rail:tarball *]
+    ^-  (unit @t)
+    ?-  -.dest
+      %&  ?:(=(p.dest owner) `url ~)
+      %|  ?:(=(p.dest (scag (lent p.dest) path.owner)) `url ~)
+    ==
+  ?:  =(~ gone)  this
+  =.  this
+    %-  save-eyre-pages
+    %+  roll  gone
+    |=  [url=@t acc=_pages]
+    (~(del by acc) url)
+  %-  emit-cards
+  %+  turn  gone
+  |=  url=@t
+  ^-  card
+  [%pass /eyre-cache %arvo %e %set-response url ~]
+::  +refuse-page: why .sender may not cache a page at .url, or ~ if it
+::  may. .have is the ledger's entry for .url.
+::
+++  refuse-page
+  |=  [sender=rail:tarball url=@t have=(unit [owner=rail:tarball hash=@uv])]
+  ^-  (unit tang)
+  =/  pax=(unit path)  (rush url stap)
+  ?~  pax
+    `~[leaf+"set-response: {(trip url)} is not a plain path"]
+  ::  eyre serves its own pages under these
+  ?:  ?=([?(%'~' %'~_~' %'_~_') *] u.pax)
+    `~[leaf+"set-response: eyre reserves {(trip url)}"]
+  ?:  ?&(?=(^ have) !=(sender owner.u.have))
+    =*  own  owner.u.have
+    `~[leaf+"set-response: {(spud (snoc path.own name.own))} owns {(trip url)}"]
+  ::  a live entry we have no record of was cached by another agent
+  =/  cache=(map @t [aeon=@ud val=(unit cache-entry:eyre)])
+    .^  (map @t [aeon=@ud val=(unit cache-entry:eyre)])
+        %e  /(scot %p our.bowl)/cache/(scot %da now.bowl)
+    ==
+  ?:  ?&  ?=(~ have)
+          ?=([~ [* ^]] (~(get by cache) url))
+      ==
+    `~[leaf+"set-response: another agent has cached {(trip url)}"]
+  ::  the cache answers before bindings do, so a page must not cover
+  ::  anyone else's binding. a binding at / claims only /, or every
+  ::  page would fall under landscape's. a grubbery binding is the
+  ::  sender's own when its handler sits in the sender's directory.
+  =/  ours=(map binding:eyre rail:tarball)  bindings:get-server-state
+  =/  bound=(list [=binding:eyre =duct =action:eyre])
+    .^  (list [=binding:eyre =duct =action:eyre])
+        %e  /(scot %p our.bowl)/bindings/(scot %da now.bowl)
+    ==
+  |-  ^-  (unit tang)
+  ?~  bound  ~
+  =*  bin  binding.i.bound
+  ?.  ?:  =(~ path.bin)  =(~ u.pax)
+      =(path.bin (scag (lent path.bin) u.pax))
+    $(bound t.bound)
+  =/  handler=(unit rail:tarball)  (~(get by ours) bin)
+  ?:  ?&  =([%app dap.bowl] action.i.bound)
+          ?=(^ handler)
+          =(path.u.handler path.sender)
+      ==
+    $(bound t.bound)
+  `~[leaf+"set-response: {(trip url)} falls under the binding {(spud path.bin)}"]
+::  +handle-eyre-action: run an eyre action for .sender. a tang says
+::  why it was refused, and goes back to the sender as a nack.
+::
 ++  handle-eyre-action
   |=  [sender=rail:tarball =wire vaz=vase]
-  ^+  this
+  ^-  [(unit tang) _this]
   =/  act=eyre-action:nexus  !<(eyre-action:nexus vaz)
   ::  the server-state grub is read per branch, not up front. %send
   ::  fires on every header, body chunk and kick, and it needs nothing
   ::  from the grub.
+  ?:  ?=(%set-response -.act)
+    =/  pages=eyre-pages:nexus  get-eyre-pages
+    =/  have=(unit [owner=rail:tarball hash=@uv])  (~(get by pages) url.act)
+    =/  hash=@uv  (sham entry.act)
+    ::  unchanged, as when an agent reload restarts every fiber
+    ?:  ?&  ?=(^ have)
+            =(sender owner.u.have)
+            =(hash hash.u.have)
+        ==
+      [~ this]
+    =/  err=(unit tang)  (refuse-page sender url.act have)
+    ?^  err  [err this]
+    ::  nothing to clear
+    ?:  &(?=(~ have) ?=(~ entry.act))  [~ this]
+    =.  this
+      %-  save-eyre-pages
+      ?~  entry.act  (~(del by pages) url.act)
+      (~(put by pages) url.act [sender hash])
+    :-  ~
+    (emit-card [%pass /eyre-cache %arvo %e %set-response url.act entry.act])
+  :-  ~
   ?-    -.act
       %bind
     ::  NB: avoid dots in binding paths. Eyre parses a dotted final
