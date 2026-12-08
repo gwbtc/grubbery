@@ -3286,12 +3286,19 @@
   |=  dest=fold:tarball
   ^+  this
   =/  sub-ball  (peek-ball-now dest)
-  ?~  fil.sub-ball  ~|("no nexus at destination" !!)
-  ?~  neck.u.fil.sub-ball  ~|("no nexus at destination" !!)
-  ?:  =([/ %code] u.neck.u.fil.sub-ball)
+  =/  nek=(unit neck:tarball)
+    ?~(fil.sub-ball ~ neck.u.fil.sub-ball)
+  ::  nothing to reload. A caller reaches a nexus by a path it recorded,
+  ::  and a deleted app outlives the record, so this is the ordinary way
+  ::  a stale path arrives -- not an error of the asking fiber, which is
+  ::  where the crash landed: a failed %load travels back to its sender.
+  ?~  nek
+    ~&  >>  "reload-nexus: no nexus at {(spud dest)}"
+    this
+  ?:  =([/ %code] u.nek)
     (build-code dest ~)
   =/  nex=(each nexus:nexus tang)
-    (build-nexus dest u.neck.u.fil.sub-ball)
+    (build-nexus dest u.nek)
   ?:  ?=(%| -.nex)
     ~&  >>  "reload-nexus: build error at {(spud dest)}"
     (bang-nexus dest p.nex)
@@ -7799,8 +7806,9 @@
     ::
     ::  +reload-nexus rebuilds the nexus and runs its on-load against
     ::  `this`, so the outcome is settled before the response is written.
-    ::  It crashes on a fold that holds no nexus, so the fold is checked
-    ::  here and answered 404 rather than taking the event down.
+    ::  A fold that holds no nexus is nothing for it to do, so the fold is
+    ::  checked here: the caller asked for a load and deserves a 404,
+    ::  not a 200 over a reload that did not happen.
     ::
     ?:  ?&  =(%'POST' method.request.req)
             ?=([%grubbery %api %load *] site)
