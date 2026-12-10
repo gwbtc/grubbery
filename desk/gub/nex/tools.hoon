@@ -159,13 +159,13 @@
   |=  jon=json
   ^-  command
   =/  jo  ~(. jo:json-utils jon)
-  ?+    (get-string:jo 'cmd')  ~|(%tools-unknown-cmd !!)
+  ?+    (gut-string:jo 'cmd' '')  ~|(%tools-unknown-cmd !!)
       %list  [%list ~]
-      %cull  [%cull (get-string:jo 'id')]
+      %cull  [%cull (gut-string:jo 'id' '')]
       %call
     :^    %call
-        (get-string:jo 'id')
-      (get-string:jo 'name')
+        (gut-string:jo 'id' '')
+      (gut-string:jo 'name' '')
     =/  a=(unit json)  (get-field:jo 'arguments')
     ?.  ?=([~ %o *] a)  ~
     p.u.a

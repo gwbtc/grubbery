@@ -5,16 +5,6 @@
   |*  =(list)
   ^-  (unit _?>(?=(^ list) i.list))
   ?~(list ~ `i.list)
-:: a json number value, %n or a %s-encoded one, or the default. shared by
-:: the key getters in +jo and the index getters in +ja.
-::
-++  num
-  |=  [v=(unit json) d=@ud]
-  ^-  @ud
-  ?~  v  d
-  ?.  ?=(?(%n %s) -.u.v)  d
-  (fall (rush p.u.v dem:ag) d)
-::
 ++  jo
   |_  jon=json
   ++  get
@@ -155,39 +145,93 @@
   ::
   ++  get-string
     |=  k=@t
-    ^-  @t
-    (dug ~[k] so:dejs:format '')
+    ^-  (unit @t)
+    =/  v  (get ~[k])
+    ?.(?=([~ %s *] v) ~ `p.u.v)
+  ::  +get-number: the aura says which number to read it as. json spells
+  ::  one number type and a reader wants a particular one. %n carries the
+  ::  digits as text, so the aura's own parser reads them.
   ::
   ++  get-number
-    |=  [k=@t d=@ud]
-    ^-  @ud
-    (num (get ~[k]) d)
+    |*  [k=@t aura=?(%ud %rs)]
+    =/  v  (get ~[k])
+    ?.  ?=([~ ?(%n %s) *] v)  ~
+    ?-  aura
+      %ud  (rush p.u.v dim:ag)
+      %rs  (rush p.u.v royl-rs:so)
+    ==
   ::
   ++  get-bool
-    |=  [k=@t d=?]
-    ^-  ?
-    (dug ~[k] bo:dejs:format d)
+    |=  k=@t
+    ^-  (unit ?)
+    =/  v  (get ~[k])
+    ?.(?=([~ %b *] v) ~ `p.u.v)
   ::
   ++  get-object
     |=  k=@t
-    ^-  json
-    (gut ~[k] [%o ~])
+    ^-  (unit json)
+    =/  v  (get ~[k])
+    ?.(?=([~ %o *] v) ~ v)
   ::
   ++  get-array
     |=  k=@t
-    ^-  (list json)
+    ^-  (unit (list json))
     =/  v  (get ~[k])
-    ?.(?=([~ %a *] v) ~ p.u.v)
+    ?.(?=([~ %a *] v) ~ `p.u.v)
   ::
   ++  get-strings
     |=  k=@t
-    ^-  (list @t)
-    (murn (get-array k) |=(x=json ?:(?=([%s *] x) `p.x ~)))
+    ^-  (unit (list @t))
+    =/  v  (get-array k)
+    ?~  v  ~
+    `(murn u.v |=(x=json ?:(?=([%s *] x) `p.x ~)))
   ::
   ++  get-values
-    ^-  (list json)
+    ^-  (unit (list json))
     ?.  ?=([%o *] jon)  ~
-    (turn ~(tap by p.jon) |=([* v=json] v))
+    `(turn ~(tap by p.jon) |=([* v=json] v))
+  ::  the same reads with a value to fall back on, for a caller that has
+  ::  an answer for an absent or unreadable field and does not need to
+  ::  tell the two apart. +get-* is the one that says which it was.
+  ::
+  ++  gut-field
+    |=  [k=@t d=json]
+    ^-  json
+    (fall (get-field k) d)
+  ::
+  ++  gut-string
+    |=  [k=@t d=@t]
+    ^-  @t
+    (fall (get-string k) d)
+  ::
+  ++  gut-number
+    |*  [k=@t aura=?(%ud %rs) d=*]
+    (fall (get-number k aura) d)
+  ::
+  ++  gut-bool
+    |=  [k=@t d=?]
+    ^-  ?
+    (fall (get-bool k) d)
+  ::
+  ++  gut-object
+    |=  [k=@t d=json]
+    ^-  json
+    (fall (get-object k) d)
+  ::
+  ++  gut-array
+    |=  [k=@t d=(list json)]
+    ^-  (list json)
+    (fall (get-array k) d)
+  ::
+  ++  gut-strings
+    |=  [k=@t d=(list @t)]
+    ^-  (list @t)
+    (fall (get-strings k) d)
+  ::
+  ++  gut-values
+    |=  d=(list json)
+    ^-  (list json)
+    (fall get-values d)
   --
 :: element access into a (list json) by index. the list is the door's
 :: sample, so a getter takes only the index.
@@ -201,19 +245,42 @@
   ::
   ++  get-string-at
     |=  i=@ud
-    ^-  @t
+    ^-  (unit @t)
     =/  v  (get-field-at i)
-    ?.(?=([~ %s *] v) '' p.u.v)
+    ?.(?=([~ %s *] v) ~ `p.u.v)
   ::
   ++  get-number-at
-    |=  [i=@ud d=@ud]
-    ^-  @ud
-    (num (get-field-at i) d)
+    |*  [i=@ud aura=?(%ud %rs)]
+    =/  v  (get-field-at i)
+    ?.  ?=([~ ?(%n %s) *] v)  ~
+    ?-  aura
+      %ud  (rush p.u.v dim:ag)
+      %rs  (rush p.u.v royl-rs:so)
+    ==
   ::
   ++  get-bool-at
+    |=  i=@ud
+    ^-  (unit ?)
+    =/  v  (get-field-at i)
+    ?.(?=([~ %b *] v) ~ `p.u.v)
+  ::
+  ++  gut-field-at
+    |=  [i=@ud d=json]
+    ^-  json
+    (fall (get-field-at i) d)
+  ::
+  ++  gut-string-at
+    |=  [i=@ud d=@t]
+    ^-  @t
+    (fall (get-string-at i) d)
+  ::
+  ++  gut-number-at
+    |*  [i=@ud aura=?(%ud %rs) d=*]
+    (fall (get-number-at i aura) d)
+  ::
+  ++  gut-bool-at
     |=  [i=@ud d=?]
     ^-  ?
-    =/  v  (get-field-at i)
-    ?.(?=([~ %b *] v) d p.u.v)
+    (fall (get-bool-at i) d)
   --
 --

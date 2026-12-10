@@ -180,7 +180,7 @@
         :: (from GitHub's perspective) you are giving access to
         ::
         ;<  cid=@t  bind:m  read-client-id
-        ?+    (~(get-string jo:json-utils auth) 'status')  stay:m
+        ?+    (~(gut-string jo:json-utils auth) 'status' '')  stay:m
           ::  starting: ask GitHub for a code, show it, then wait for the
           ::  person to approve it
           ::
@@ -580,16 +580,16 @@
   ;<  res=json  bind:m
     %+  www-post  'https://github.com/login/device/code'
     (pairs:enjs:format ~[['client_id' s+cid] ['scope' s+'repo']])
-  =/  device=@t  (~(get-string jo:json-utils res) 'device_code')
+  =/  device=@t  (~(gut-string jo:json-utils res) 'device_code' '')
   ?:  =('' device)  (pure:m ~)
   ;<  now=@da  bind:m  get-time:io
-  =/  expires=@ud  (~(get-number jo:json-utils res) 'expires_in' 900)
+  =/  expires=@ud  (~(gut-number jo:json-utils res) 'expires_in' %ud 900)
   %-  pure:m
   :-  ~
   :*  device
-      (~(get-string jo:json-utils res) 'user_code')
-      (~(get-string jo:json-utils res) 'verification_uri')
-      (~(get-number jo:json-utils res) 'interval' 5)
+      (~(gut-string jo:json-utils res) 'user_code' '')
+      (~(gut-string jo:json-utils res) 'verification_uri' '')
+      (~(gut-number jo:json-utils res) 'interval' %ud 5)
       (add now (mul expires ~s1))
   ==
 ::  +device-prompt: the grub while the person is approving. The page reads
@@ -614,14 +614,14 @@
 ++  resume-code
   |=  held=json
   ^-  (unit device-code)
-  =/  device=@t  (~(get-string jo:json-utils held) 'device_code')
+  =/  device=@t  (~(gut-string jo:json-utils held) 'device_code' '')
   ?:  =('' device)  ~
   :-  ~
   :*  device
-      (~(get-string jo:json-utils held) 'user_code')
-      (~(get-string jo:json-utils held) 'verification_uri')
-      (~(get-number jo:json-utils held) 'interval' 5)
-      (fall (slaw %da (~(get-string jo:json-utils held) 'deadline')) *@da)
+      (~(gut-string jo:json-utils held) 'user_code' '')
+      (~(gut-string jo:json-utils held) 'verification_uri' '')
+      (~(gut-number jo:json-utils held) 'interval' %ud 5)
+      (fall (slaw %da (~(gut-string jo:json-utils held) 'deadline' '')) *@da)
   ==
 ::  +poll-auth: ask GitHub for the token until the person approves, the
 ::  deadline passes, or it refuses. Called from both phases, which is why it
@@ -648,11 +648,11 @@
         ['device_code' s+device.device-code]
         ['grant_type' s+'urn:ietf:params:oauth:grant-type:device_code']
     ==
-  =/  err=@t  (~(get-string jo:json-utils res) 'error')
+  =/  err=@t  (~(gut-string jo:json-utils res) 'error' '')
   ?:  =('authorization_pending' err)  $
   ?:  =('slow_down' err)
     $(device-code device-code(interval (add interval.device-code 5)))
-  =/  token=@t  (~(get-string jo:json-utils res) 'access_token')
+  =/  token=@t  (~(gut-string jo:json-utils res) 'access_token' '')
   ?:  =('' token)
     ;<  ~  bind:m  (replace:io (auth-fail ?:(=('' err) 'no token in response' err)))
     stay:m
@@ -682,7 +682,7 @@
     (fetch [%'GET' (cat 3 api.cfg '/user') (gh-headers token '') ~])
   ?.  =(200 code.res)  (pure:m '')
   %-  pure:m
-  (~(get-string jo:json-utils (fall (de:json:html q.octs.res) *json)) 'login')
+  (~(gut-string jo:json-utils (fall (de:json:html q.octs.res) *json)) 'login' '')
 ::  +store-token: keep a token under its login, merging into whatever the
 ::  credential already holds so other accounts survive.
 ::
@@ -755,7 +755,7 @@
   ;<  ucfg=(unit json)  bind:m  (peek-as:io [%| 1 %& / %'config.json'] ,json)
   =/  cfg=json  (fall ucfg *json)
   ?.  ?=([%o *] cfg)  (pure:m ['https://api.github.com' ~])
-  =/  api=@t  (~(get-string jo:json-utils cfg) 'api')
+  =/  api=@t  (~(gut-string jo:json-utils cfg) 'api' '')
   =.  api  ?:(=('' api) 'https://api.github.com' api)
   =/  accounts=(map @t @t)
     =/  a  (~(get by p.cfg) 'accounts')
@@ -765,7 +765,7 @@
     |=  [k=@t v=json]
     ^-  (unit [@t @t])
     ?.(?=([%s *] v) ~ `[k p.v])
-  =/  legacy=@t  (~(get-string jo:json-utils cfg) 'token')
+  =/  legacy=@t  (~(gut-string jo:json-utils cfg) 'token' '')
   =?  accounts  &(=(~ accounts) !=('' legacy))  (malt ~[['' legacy]])
   (pure:m [api accounts])
 ::  +pick-token: a named account's token, or the FIRST account's
@@ -816,7 +816,7 @@
   =/  j=(unit json)  (mole |.(;;(json (sang-noun:tarball sang))))
   ?~  j  ''
   ?.  ?=(%o -.u.j)  ''
-  (~(get-string jo:json-utils u.j) 'status')
+  (~(gut-string jo:json-utils u.j) 'status' '')
 ::  +fc: the fibers that serve one http request.
 ::
 ::  Sampled on the request grub's own rail, so +walk builds every road from
