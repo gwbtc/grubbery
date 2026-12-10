@@ -312,7 +312,7 @@
         [%born =wire res=(each (list [=cass:clay tags=(set @t)]) tang)] :: hist metadata
 
         [%fell =wire]                 :: subscription canceled (weir change, deletion, etc)
-        [%news =wire =wave] :: subscription wave (initial or update)
+        [%news =wire =wave read=(unit view)] :: versions, and the content when it is ours to read
         [%veto =dart] :: notify that a dart was sandboxed
         [%code =wire res=(each (axal (map @ta built)) built)]  :: code subtree or single artifact
         [%here =wire =here]
@@ -325,7 +325,7 @@
         [%peek =wire =cite]
         [%peep =wire res=(each (list [=cass:clay lobe=jobe]) tang)]
         [%code =wire res=(each (axal (map @ta @uv)) (each @uv tang))]
-        [%news =wire =wave]
+        [%news =wire =wave read=(unit cite)]
         [%kept =wire =kept]
         [%made =wire err=(unit tang)]
         [%gone =wire err=(unit tang)]

@@ -240,6 +240,44 @@
 +$  pipe-3  [bang=(unit tang) proc=(map @ta proc-3)]
 +$  pool-3  (axal pipe-3)
 ::
++|  %frozen-17
+::  %18 gives a queued %news the read it reports -- the cite of the lane
+::  at its new version -- so the content a watcher was told about cannot
+::  be collected before it reads. A %17 news carries versions only. The
+::  chain pend -> take -> proc -> pipe -> pool freezes here; cite is
+::  untouched and stays live.
+::
++$  pend-17
+  $%  [%poke =from =bask:tarball]
+      [%peek =wire =cite]
+      [%peep =wire res=(each (list [=cass:clay lobe=jobe]) tang)]
+      [%code =wire res=(each (axal (map @ta @uv)) (each @uv tang))]
+      [%news =wire =wave]
+      [%kept =wire =kept]
+      [%made =wire err=(unit tang)]
+      [%gone =wire err=(unit tang)]
+      [%pack =wire err=(unit tang)]
+      [%sand =wire err=(unit tang)]
+      [%load =wire err=(unit tang)]
+      [%lost =wire err=(unit tang)]
+      [%gain =wire err=(unit tang)]
+      [%held =wire err=(unit tang)]
+      [%seek =wire res=(each (list [=rail:tarball =cass:clay]) tang)]
+      [%born =wire res=(each (list [=cass:clay tags=(set @t)]) tang)]
+      [%fell =wire]
+      [%veto =dart]
+      [%here =wire =here]
+  ==
++$  ftake-17  [give=(unit give) in=(unit pend-17)]
++$  otake-17  [here=rail:tarball ftake-17]
++$  proc-17
+  $:  process=(each * tang)
+      next=(qeu ftake-17)
+      skip=(qeu ftake-17)
+  ==
++$  pipe-17  [bang=(unit tang) proc=(map @ta proc-17)]
++$  pool-17  (axal pipe-17)
+::
 +|  %versions
 ::  state-0: the full state of the grubbery agent, frozen.
 ::
@@ -1132,6 +1170,23 @@
       =peak:nexus
       =silo:nexus
       =subs:nexus
+      pool=pool-17
+      =code:nexus
+      =bins:nexus
+      =vale:nexus
+      =remo:nexus
+      =upki:nexus
+      =last:nexus
+      conns=(map @ta binding:eyre)
+      owed=(qeu otake-17)
+      halt=_|
+  ==
++$  state-18
+  $:  %18
+      =born:nexus
+      =peak:nexus
+      =silo:nexus
+      =subs:nexus
       =pool:nexus
       =code:nexus
       =bins:nexus
@@ -1303,38 +1358,88 @@
   [%ball wave.c lobe.c deep.c /]
 ++  pend-16-to-pend
   |=  p=pend-16
-  ^-  pend:fiber:nexus
+  ^-  pend-17
   ?.  ?=(%peek -.p)  p
   [%peek wire.p (cite-16-to-cite cite.p)]
 ++  ftake-16-to-ftake
   |=  t=ftake-16
-  ^-  take:fiber:nexus
+  ^-  ftake-17
   [give.t ?~(in.t ~ `(pend-16-to-pend u.in.t))]
 ++  ftakes-16-to-ftakes
   |=  q=(qeu ftake-16)
-  ^-  (qeu take:fiber:nexus)
-  (~(gas to *(qeu take:fiber:nexus)) (turn ~(tap to q) ftake-16-to-ftake))
+  ^-  (qeu ftake-17)
+  (~(gas to *(qeu ftake-17)) (turn ~(tap to q) ftake-16-to-ftake))
 ++  otakes-16-to-otakes
   |=  q=(qeu otake-16)
-  ^-  (qeu take:nexus)
-  %-  ~(gas to *(qeu take:nexus))
+  ^-  (qeu otake-17)
+  %-  ~(gas to *(qeu otake-17))
   %+  turn  ~(tap to q)
   |=  t=otake-16
-  ^-  take:nexus
+  ^-  otake-17
   [here.t (ftake-16-to-ftake +.t)]
 ++  proc-16-to-proc
   |=  p=proc-16
-  ^-  proc:fiber:nexus
+  ^-  proc-17
   :+  ?:  ?=(%| -.process.p)  process.p
       |+~[leaf+"migrated: process rebuilt on load (%16 -> %17)"]
     (ftakes-16-to-ftakes next.p)
   (ftakes-16-to-ftakes skip.p)
 ++  pool-16-to-pool
   |=  p=pool-16
-  ^-  pool:nexus
+  ^-  pool-17
   :-  ?~  fil.p  ~
       `[bang.u.fil.p (~(run by proc.u.fil.p) proc-16-to-proc)]
   (~(run by dir.p) pool-16-to-pool)
+::  %17 -> %18: a queued %news gains the read it reports. One queued
+::  before was never given a pinned cite, so it keeps the versions alone
+::  and the fiber reads the lane itself -- which is what it did.
+::
+++  pend-17-to-pend
+  |=  p=pend-17
+  ^-  pend:fiber:nexus
+  ?.  ?=(%news -.p)  p
+  [%news wire.p wave.p ~]
+++  ftake-17-to-ftake
+  |=  t=ftake-17
+  ^-  take:fiber:nexus
+  [give.t ?~(in.t ~ `(pend-17-to-pend u.in.t))]
+++  ftakes-17-to-ftakes
+  |=  q=(qeu ftake-17)
+  ^-  (qeu take:fiber:nexus)
+  (~(gas to *(qeu take:fiber:nexus)) (turn ~(tap to q) ftake-17-to-ftake))
+++  otakes-17-to-otakes
+  |=  q=(qeu otake-17)
+  ^-  (qeu take:nexus)
+  %-  ~(gas to *(qeu take:nexus))
+  %+  turn  ~(tap to q)
+  |=  t=otake-17
+  ^-  take:nexus
+  [here.t (ftake-17-to-ftake +.t)]
+++  proc-17-to-proc
+  |=  p=proc-17
+  ^-  proc:fiber:nexus
+  :+  ?:  ?=(%| -.process.p)  process.p
+      |+~[leaf+"migrated: process rebuilt on load (%17 -> %18)"]
+    (ftakes-17-to-ftakes next.p)
+  (ftakes-17-to-ftakes skip.p)
+++  pool-17-to-pool
+  |=  p=pool-17
+  ^-  pool:nexus
+  :-  ?~  fil.p  ~
+      `[bang.u.fil.p (~(run by proc.u.fil.p) proc-17-to-proc)]
+  (~(run by dir.p) pool-17-to-pool)
+++  state-17-to-18
+  |=  old=state-17
+  ^-  state-18
+  ~>  %slog.[0 leaf+"grubbery: migrating state %17 -> %18"]
+  :*  %18
+      born.old  peak.old  silo.old  subs.old
+      (pool-17-to-pool pool.old)
+      code.old  bins.old  vale.old  remo.old
+      upki.old  last.old  conns.old
+      (otakes-17-to-otakes owed.old)
+      halt.old
+  ==
 ::  state-15: the tomb pace is gone from the type. Nothing minted one
 ::  since %9 except a silo repair, so a stored history should hold none;
 ::  one that does loses that entry, which referenced nothing anyway.

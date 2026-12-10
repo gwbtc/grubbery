@@ -59,7 +59,8 @@
 /=  t-  /tests/loader
 |%
 +$  versioned-state
-  $%  state-17:migrations
+  $%  state-18:migrations
+      state-17:migrations
       state-16:migrations
       state-15:migrations
       state-14:migrations
@@ -178,7 +179,7 @@
 ::  reference, and it only changes with the agent itself.
 ::
 =/  sut-hash=@uv  (sham q:sut)
-=|  state-17:migrations
+=|  state-18:migrations
 =*  state  -
 ::
 =<
@@ -211,34 +212,42 @@
   |=  old-state=vase
   ^-  (quip card _this)
   =/  old  !<(versioned-state old-state)
-  ?:  ?=(%17 -.old)
+  ?:  ?=(%18 -.old)
     =.  state  old
+    =^  start-cards  state
+      abet:cold-start:hc
+    [start-cards this]
+  ::  %17 -> %18: a queued %news gains the read it reports, so the content
+  ::  a watcher was told about is pinned until it reads. One queued before
+  ::  keeps the versions alone.
+  ?:  ?=(%17 -.old)
+    =.  state  (state-17-to-18:migrations old)
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %16 -> %17: ckey and namespace leave the ject; every stored ject is
   ::  rewritten to the new shape in place.
   ?:  ?=(%16 -.old)
-    =.  state  (state-16-to-17:migrations old)
+    =.  state  (state-17-to-18:migrations (state-16-to-17:migrations old))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %15 -> %17: the kernel gained a halt flag, and parked takes stopped
   ::  being discarded at save -- see +on-save.
   ?:  ?=(%15 -.old)
-    =.  state  (state-16-to-17:migrations (state-15-to-16:migrations old))
+    =.  state  (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations old)))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %14 -> %15: no tomb pace; a dropped version is absent.
   ?:  ?=(%14 -.old)
-    =.  state  (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations old)))
+    =.  state  (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations old))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %13 -> %14: the take queue gets a place to wait between events.
   ?:  ?=(%13 -.old)
-    =.  state  (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations old))))
+    =.  state  (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations old)))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -246,21 +255,21 @@
   ::  reference goes, and a rail left with no versions goes with them --
   ::  peak still holds its number.
   ?:  ?=(%12 -.old)
-    =.  state  (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations old)))))
+    =.  state  (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations old))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %11 -> %12: the %firm load carries the labels to set on the
   ::  version it promotes. A queued %firm carried none, so it gets none.
   ?:  ?=(%11 -.old)
-    =.  state  (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations old))))))
+    =.  state  (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations old)))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %10 -> %11: a %file cite carries the grub's position. A queued
   ::  peek is given its reader's, where its mark resolved from before.
   ?:  ?=(%10 -.old)
-    =.  state  (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations old)))))))
+    =.  state  (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations old))))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -268,7 +277,7 @@
   ::  but a suspended process is typed by it, so +proc-9-to-proc-10 replaces
   ::  live continuations with a crash tang and the reload rebuilds them.
   ?:  ?=(%9 -.old)
-    =.  state  (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations (state-9-to-10:migrations old))))))))
+    =.  state  (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations (state-9-to-10:migrations old)))))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -301,6 +310,7 @@
       (state-6-to-7:migrations as-6)
     (state-7-to-8:migrations as-7)
   =.  state
+    %-  state-17-to-18:migrations
     %-  state-16-to-17:migrations
     %-  state-15-to-16:migrations
     %-  state-14-to-15:migrations
@@ -1790,7 +1800,7 @@
     ::  subscription; drop it instead of delivering
     ?~  (peek-grub-now watcher)
       (sub-del:acc ns-lane watcher)
-    (enqu-take:acc watcher ~ ~ %news wire wave.resp)
+    (enqu-take:acc watcher ~ ~ %news wire wave.resp ~)
   ::  nobody watches this lane anymore: unsubscribe from the source,
   ::  so cross-ship cleanup rides the delivery path the same way
   ::  local self-heal does
@@ -3205,6 +3215,12 @@
       %file  this(silo (~(drop-ject si:nexus silo) lobe.cite.u.in))
       %ball  this(silo (~(drop-ject si:nexus silo) lobe.cite.u.in))
     ==
+      %news
+    ?~  read.u.in  this
+    ?+  -.u.read.u.in  this
+      %file  this(silo (~(drop-ject si:nexus silo) lobe.u.read.u.in))
+      %ball  this(silo (~(drop-ject si:nexus silo) lobe.u.read.u.in))
+    ==
       %peep
     ?.  ?=(%& -.res.u.in)  this
     =-  this(silo -)
@@ -3633,8 +3649,15 @@
         :_  cards.acc
         [%pass /wave/[(scot %p dest)] %agent [dest %grubbery] %poke grubbery-intake+!>(resp)]
       acc
-    ::  Local watcher: deliver directly
-    (enqu-take:acc watcher ~ ~ %news wire wave)
+    ::  Local watcher: the versions, and a read of the lane at them. The
+    ::  ref is bumped per watcher, inside this fold: each queued take
+    ::  holds its own, released when that take is consumed or its queue
+    ::  is dropped.
+    =/  cit=(unit cite:nexus)  (cite-at:acc target blot)
+    ?.  ?=([~ ?(%file %ball) *] cit)
+      (enqu-take:acc watcher ~ ~ %news wire wave ~)
+    =.  silo.acc  (~(bump-ject-ref si:nexus silo.acc) lobe.u.cit)
+    (enqu-take:acc watcher ~ ~ %news wire wave cit)
   $(reached t.reached)
 ::  Handle jael on-watch: give initial udiffs on subscription.
 ::  path=~ gives all udiffs, path=[@ ~] filters per ship.
@@ -3984,7 +4007,11 @@
       ::  Local subscribe
       =.  this  (sub-put u.dest-lane here wire.dart blot.load.dart)
       =/  =wave:nexus  (wave-at:nexus born u.dest-lane)
-      (enqu-take here ~ ~ %news wire.dart wave)
+      =/  cit=(unit cite:nexus)  (cite-at u.dest-lane blot.load.dart)
+      ?.  ?=([~ ?(%file %ball) *] cit)
+        (enqu-take here ~ ~ %news wire.dart wave ~)
+      =.  silo  (~(bump-ject-ref si:nexus silo) lobe.u.cit)
+      (enqu-take here ~ ~ %news wire.dart wave cit)
       ::
         %drop
       ::  Unsubscribe from dest
@@ -4529,6 +4556,87 @@
     [%& p.res this]
   [%| p.res]
 ::
+::  +cite-at: the cite for a read of this lane as it stands now.
+::
+::    The cold half of a read -- the lobe the content lives under -- so a
+::    queued take carries the content it names and cannot have it
+::    collected out from under it. ~ when there is nothing there to cite.
+::
+++  cite-at
+  |=  [=lane:tarball conv=(unit blot:tarball)]
+  ^-  (unit cite:nexus)
+  ?-    -.lane
+      %|
+    =/  dest=path  p.lane
+    =/  node  (~(get of born) dest)
+    ?~  node  ~
+    =/  got  (ram:hon:hist:nexus fold.u.node)
+    ?~  got  ~
+    :^  ~  %ball  (wave-from-born:nexus (~(dip of born) dest))
+    [lobe.pace.val.u.got %.y dest]
+      %&
+    =/  dest=rail:tarball  p.lane
+    =/  node  (~(get of born) path.dest)
+    ?~  node  ~
+    =/  sk=hist:nexus  (fall (~(get by file.u.node) name.dest) *hist:nexus)
+    =/  got  (ram:hon:hist:nexus sk)
+    ?~  got  ~
+    :^  ~  %file  (fall (top:hist:nexus sk) *cass:clay)
+    [lobe.pace.val.u.got conv path.dest]
+  ==
+::  +cite-to-view: the content a cite stands for, resolved from the silo.
+::
+::    A cite is the cold form of a read: a lobe and where it was read,
+::    carried through the take queue so the content it names cannot be
+::    collected before the fiber gets it. Resolving it is the same work
+::    whichever kind of take carried it, so both read it from here.
+::
+::    `cod` is the reader's own position, for resolving a mark the grub's
+::    own position does not answer.
+::
+++  cite-to-view
+  |=  [cod=path =cite:nexus]
+  ^-  view:nexus
+  ?-  -.cite
+    %none  [%none ~]
+    %miss  [%miss ~]
+    %veto  [%veto ~]
+      %file
+    =/  jot  (~(get by jects.silo) lobe.cite)
+    ?~  jot  [%none ~]
+    =/  jt=ject:nexus  ject.u.jot
+    ?.  ?=(%leaf -.jt)  [%none ~]
+    =/  got=(unit noun)  (~(get si:nexus silo) lobe.leaf.jt)
+    ?~  got  [%none ~]
+    ::  the bang rides with the grub, resolved from the ject the same
+    ::  way a ball's per-file bang is
+    =/  bang=(unit tang)
+      ?~  bang.leaf.jt  ~
+      =/  tn  (~(get si:nexus silo) u.bang.leaf.jt)
+      ?~  tn  ~
+      `!<(tang [-:!>(*tang) u.tn])
+    =/  =bask:tarball  [blot.leaf.jt u.got]
+    ::  the mark resolves from the grub's own position when it is
+    ::  found there, else from the reader's
+    =/  pos=path  (mark-position cod at.cite p.bask)
+    =/  res  (validate-known pos p.bask q.bask lobe.leaf.jt)
+    ?:  ?=(%| -.res)
+      [%file cass.cite [blot.leaf.jt %| [p.res u.got]] bang]
+    =/  =sage:tarball  p.res
+    =/  result=sang:tarball
+      ?~  conv.cite  (sage-to-sang:tarball sage)
+      ?:  =(p.sage u.conv.cite)  (sage-to-sang:tarball sage)
+      =/  =tube:clay  (get-tube pos [p.sage u.conv.cite])
+      (sage-to-sang:tarball [u.conv.cite (tube q.sage)])
+    [%file cass.cite result bang]
+      %ball
+    =/  sub-ball
+      ?:  deep.cite
+        (peek-ball at.cite lobe.cite)
+      (peek-ball-shallow at.cite lobe.cite)
+    [%ball wave.cite sub-ball]
+  ==
+::
 ++  hydrate
   |=  [cod=path in=(unit pend:fiber:nexus)]
   ^-  [(each (unit intake:fiber:nexus) tang) _this]
@@ -4545,53 +4653,23 @@
       this
     [&+`[%poke from.u.in [p.bask.u.in p.validated]] this]
       %peek
-    ::  cite → view: resolve lobe from silo, wrap with type
-    =/  =cite:nexus  cite.u.in
-    =/  =view:nexus
-      ?-  -.cite
-        %none  [%none ~]
-        %miss  [%miss ~]
-        %veto  [%veto ~]
-          %file
-        =/  jot  (~(get by jects.silo) lobe.cite)
-        ?~  jot  [%none ~]
-        =/  jt=ject:nexus  ject.u.jot
-        ?.  ?=(%leaf -.jt)  [%none ~]
-        =/  got=(unit noun)  (~(get si:nexus silo) lobe.leaf.jt)
-        ?~  got  [%none ~]
-        ::  the bang rides with the grub, resolved from the ject the same
-        ::  way a ball's per-file bang is
-        =/  bang=(unit tang)
-          ?~  bang.leaf.jt  ~
-          =/  tn  (~(get si:nexus silo) u.bang.leaf.jt)
-          ?~  tn  ~
-          `!<(tang [-:!>(*tang) u.tn])
-        =/  =bask:tarball  [blot.leaf.jt u.got]
-        ::  the mark resolves from the grub's own position when it is
-        ::  found there, else from the reader's
-        =/  pos=path  (mark-position cod at.cite p.bask)
-        =/  res  (validate-known pos p.bask q.bask lobe.leaf.jt)
-        ?:  ?=(%| -.res)
-          [%file cass.cite [blot.leaf.jt %| [p.res u.got]] bang]
-        =/  =sage:tarball  p.res
-        =/  result=sang:tarball
-          ?~  conv.cite  (sage-to-sang:tarball sage)
-          ?:  =(p.sage u.conv.cite)  (sage-to-sang:tarball sage)
-          =/  =tube:clay  (get-tube pos [p.sage u.conv.cite])
-          (sage-to-sang:tarball [u.conv.cite (tube q.sage)])
-        [%file cass.cite result bang]
-          %ball
-        =/  sub-ball
-          ?:  deep.cite
-            (peek-ball at.cite lobe.cite)
-          (peek-ball-shallow at.cite lobe.cite)
-        [%ball wave.cite sub-ball]
-      ==
     ::  The cite's ref is released by the eval loop when THIS take is
     ::  CONSUMED (+drop-pend-refs), not here. A skipped take is hydrated
     ::  again on every re-offer; dropping per read over-drops the jobe and
     ::  deletes a live grub's shared, content-addressed leaf. See #80.
-    [&+`[%peek wire.u.in view] this]
+    [&+`[%peek wire.u.in (cite-to-view cod cite.u.in)] this]
+      %news
+    ::  a subscription update carries the versions that changed and, when
+    ::  the lane is ours, a read of it -- resolved through the same cite a
+    ::  peek uses. A wave pushed by another ship has no content here: the
+    ::  watcher peeks that ship for it. The ref is released on consume
+    ::  with the peek's, below.
+    :_  this
+    :-  %&
+    :+  ~  %news
+    :+  wire.u.in  wave.u.in
+    ?~  read.u.in  ~
+    `(cite-to-view cod u.read.u.in)
       %peep
     ::  Resolve lobes to sages
     ?:  ?=(%| -.res.u.in)

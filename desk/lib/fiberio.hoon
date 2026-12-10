@@ -1964,6 +1964,12 @@
   $%  [%news =wave:nexus]
       [%wake ~]
   ==
+::  a news as a read of the lane, or the deadline that arrived instead.
+::
++$  read-or-wake
+  $%  [%news read=(unit view:nexus)]
+      [%wake ~]
+  ==
 ::
 ::  +take-news-or-wake-on: +take-news-or-wake, but a wake counts only if it is
 ::  OUR timer's. +take-news-or-wake accepts any [/ %timer-wake] poke; a wake
@@ -1984,6 +1990,30 @@
     ?.  =(news-wire wire.u.in)
       [%skip ~]
     [%done %news wave.u.in]
+      [~ %poke * *]
+    ?.  =([/ %timer-wake] p.sage.u.in)
+      [%skip ~]
+    ?.  =(timer-wire (fall (mole |.(!<(path q.sage.u.in))) /))
+      [%skip ~]
+    [%done %wake ~]
+  ==
+::
+::  +take-read-or-wake-on: the news on this wire as a read, or the wake
+::  on that one. A watcher needs a deadline of its own: if the thing it
+::  watches never changes, no news comes and nothing else would wake it.
+::
+++  take-read-or-wake-on
+  |=  [news-wire=wire timer-wire=wire]
+  =/  m  (fiber ,read-or-wake)
+  ^-  form:m
+  |=  input
+  :+  ~  q.state
+  ?+  in  [%skip ~]
+      ~  [%wait ~]
+      [~ %news * *]
+    ?.  =(news-wire wire.u.in)
+      [%skip ~]
+    [%done %news read.u.in]
       [~ %poke * *]
     ?.  =([/ %timer-wake] p.sage.u.in)
       [%skip ~]
