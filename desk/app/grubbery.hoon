@@ -1462,15 +1462,17 @@
     :_  cards
     [%pass /behn/snap-pin/[(scot %uv snap-id)]/[(scot %p src.bowl)] %arvo %b %wait expiry]
   (respond-transfer %peek [wire.req %snap dest-lane snap-id snap inline])
-::  process-keep: register the caller as a remote watcher, unless the weir
-::  gate blocks it (a vetoed subscribe is silently dropped).
+::  process-keep: register the caller as a remote watcher. A blocked
+::  subscribe is vetoed, the same as a blocked peek: the follower is
+::  waiting for a bond that is never coming, and a veto is the only
+::  thing that tells it apart from a lane that has simply not changed.
 ::
 ++  process-keep
   |=  [caller=rail:tarball req=load:remo:nexus]
   ^+  this
   ?>  ?=(%keep +<.req)
   ?:  ?=([~ %|] (allowed %peek caller `dest.req))
-    this
+    (respond-transfer %keep [wire.req %veto dest.req])
   (keep caller dest.req wire.req)
 ::  process-drop: remove the caller as a remote watcher.
 ::

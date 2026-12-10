@@ -977,6 +977,12 @@
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
+      ::  a refused subscribe, failed like a refused peek. Skipping it
+      ::  would leave the follower waiting for a bond that is never
+      ::  coming, indistinguishable from a lane that has not changed.
+      ::
+      [~ %veto *]
+    [%fail (veto-error dart.u.in)]
       [~ %news * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
