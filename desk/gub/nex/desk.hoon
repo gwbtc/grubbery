@@ -216,8 +216,8 @@
         ;<  ~  bind:m  (drop:io /ver ver-road)
         ;<  ~  bind:m  ?~(link (pure:m ~) (drop:io /link u.link))
         restart
-      ::  snapshot the world, then pull the new release
-      ;<  ~  bind:m  (do-snapshot rail)
+      ::  save the world, then pull the new release
+      ;<  ~  bind:m  (ensure-snapshot rail)
       ;<  ~  bind:m  (sync-release ver-road code-road ver-name rail)
       $
         %poke
@@ -396,10 +396,11 @@
     ?:  =('POST' method.request.req)
       (handle-post eyre-id suffix req rail)
     (handle-get eyre-id suffix args rail (rear nex-path))
-      ::  version.*: on every version change, bootstrap the data nexuses
-      ::  the new bill declares (idempotent), and take the baseline
-      ::  snapshot if the counter is still 0 (a no-op otherwise). We own
-      ::  the version file, not snapshot.ud, so do-snapshot's `over` of the
+      ::  version.*: on every version change, save the world and then
+      ::  bootstrap the data nexuses the new bill declares (idempotent).
+      ::  The save comes first because the bootstrap prunes every
+      ::  /desk/data child the new bill no longer names. We own the
+      ::  version file, not snapshot.ud, so do-snapshot's `over` of the
       ::  counter is an ordinary external write — no self-news loop.
       ::
       [~ @]
@@ -410,13 +411,13 @@
     |-
     ::  act only on a REAL version. A null root version.json is the "not
     ::  synced yet" marker — nothing to bill or snapshot until the first
-    ::  pull writes it. apply-bill + initial-snapshot are both idempotent,
-    ::  so re-running them on each real change is safe.
+    ::  pull writes it. ensure-snapshot dedupes and apply-bill is
+    ::  idempotent, so re-running them on each real change is safe.
     ;<  ver=(unit @t)  bind:m  (own-version rail)
     ;<  ~  bind:m
       ?~  ver  (pure:m ~)
-      ;<  ~  bind:m  (apply-bill rail)
-      (initial-snapshot rail)
+      ;<  ~  bind:m  (ensure-snapshot rail)
+      (apply-bill rail)
     ;<  *  bind:m  (take-news-or-poke /self)
     $
   ==
@@ -934,8 +935,11 @@
 ::  snapshot counter (the snapshot's stable identity). An optional
 ::  freeform note rides alongside. Content-addressed, so an axis that
 ::  didn't change dedupes to a no-op firm. The counter is the only label
-::  — no version-derived tagging. Every live-mutating action snapshots
-::  first, so this is the universal "save the world" primitive.
+::  — no version-derived tagging.
+::
+::    Reached through +ensure-snapshot and not called directly: every
+::    live-mutating action must save first, and that is a rule the code
+::    can keep rather than each call site remembering it.
 ::
 ::  wipe-history: drop every firmed revision of the /desk fold
 ::  except the live top — a clean slate before the baseline snapshot.
@@ -953,18 +957,22 @@
   ?~  targets  (pure:m ~)
   ;<  ~  bind:m  (lose:io (nex-road:io rail [%| /desk]) [%numb `i.targets `i.targets])
   $(targets t.targets)
-::  initial-snapshot: take the baseline snapshot iff none exist yet (the
-::  counter is still 0). Wipes any prior /desk history first — resetting
-::  the counter throws the history away, so snapshot 0 is a clean slate.
-::  Idempotent across restarts.
+::  ensure-snapshot: the save point. Every action that is about to change
+::  the live world calls this and nothing else — the baseline and the
+::  ordinary case are one arm, so a caller cannot reach for the wrong one.
 ::
-++  initial-snapshot
+::    The first save wipes any prior /desk history, because resetting the
+::    counter throws that history away and snapshot 0 is meant to be a
+::    clean slate. Every save after it is a plain firm, which dedupes to
+::    nothing when the world has not moved.
+::
+++  ensure-snapshot
   |=  =rail:tarball
   =/  m  (fiber:fiber:nexus ,~)
   ^-  form:m
   ;<  n=(unit @ud)  bind:m
     (peek-as:io (nex-road:io rail [%& / %'snapshot.ud']) ,@ud)
-  ?.  =(0 (fall n 0))  (pure:m ~)
+  ?.  =(0 (fall n 0))  (do-snapshot rail)
   ;<  ~  bind:m  (wipe-history rail)
   (do-snapshot rail)
 ::
@@ -1505,8 +1513,8 @@
     ?:  ?=([~ %n *] d)  [%snap (rash p.u.d dem)]
     %live
   ~?  dbg  [%desk-compose code=code-src data=data-src]
-  ::  snapshot the current world first — this recomposition is recoverable
-  ;<  ~  bind:m  (do-snapshot rail)
+  ::  save the current world first — this recomposition is recoverable
+  ;<  ~  bind:m  (ensure-snapshot rail)
   ::  resolve each axis as a neck-preserving bole. %none code = a fresh,
   ::  empty /code nexus (keeps its neck so it's inert but well-formed).
   ;<  code-bole=bole:tarball  bind:m
@@ -1928,7 +1936,7 @@
   =/  ver-road=road:tarball    [%& %& code-path %'version.json']
   =/  ver-name=@ta             %'version.json'
   ~?  dbg  [%desk-do-fetch code.u.config]
-  ;<  ~  bind:m  (do-snapshot rail)
+  ;<  ~  bind:m  (ensure-snapshot rail)
   (sync-release ver-road code-road ver-name rail)
 ::
 ++  handle-post
@@ -1989,7 +1997,7 @@
   ::
       [%snapshot ~]
     ::  take a world snapshot now (both axes together)
-    ;<  ~  bind:m  (do-snapshot rail)
+    ;<  ~  bind:m  (ensure-snapshot rail)
     (respond eyre-id rail 200 'snapshotted')
   ::
       [%clear ~]
