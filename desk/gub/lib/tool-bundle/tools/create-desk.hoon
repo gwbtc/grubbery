@@ -17,7 +17,6 @@
   %-  ~(gas by *(map @t parameter-def:tools))
   :~  ['name' [%string 'App name (e.g. "myapp") — becomes /apps/shell/desks/myapp.desk']]
       ['source' [%string 'Source path (e.g. "~nec/apps/counter" or "/local/path")']]
-      ['public' [%boolean 'whether the desk code namespace is publicly readable. (default: false)']]
   ==
 ++  required  ~['name']
 ++  handler
@@ -38,15 +37,18 @@
     (pure:m [%error (crip "{(trip dir-name)} already exists")])
   ;<  ~  bind:m  (make:io [%& %| dir-path] &+bole)
   =/  source=(unit @t)  (~(deg jo:json-utils [%o args.st]) /source so:dejs:format)
-  =/  pub=?
-    =/  p  (~(get jo:json-utils [%o args.st]) /public)
-    ?:(?=([~ %b %&] p) %.y %.n)
-  =/  config=json
-    %-  pairs:enjs:format
-    :~  ['source' ?~(source ~ s+u.source)]
-        ['public' b+pub]
-    ==
-  ;<  ~  bind:m  (poke:io [%& %& dir-path %'config.json'] [[/ %json] config])
+  ::  source.json is what the desk follows; a desk without one is
+  ::  standalone and waits for that poke, so there is nothing to send
+  ::
+  ;<  ~  bind:m
+    ?~  source  (pure:(fiber:fiber:nexus ,~) ~)
+    %+  poke:io  [%& %& dir-path %'source.json']
+    [[/ %json] (pairs:enjs:format ~[['code' s+u.source]])]
+  ::  tell it where it is: a desk does not ask the kernel. A write, not
+  ::  a poke: where.json has no process, and a poke at one bangs the run
+  ::
+  ;<  ~  bind:m
+    (put:io [%& %& dir-path %'where.json'] [[/ %json] s+(crip (spud dir-path))])
   =/  msg=tape
     ?~  source  "Created {(trip dir-name)}"
     "Created {(trip dir-name)} syncing {(trip u.source)}"
