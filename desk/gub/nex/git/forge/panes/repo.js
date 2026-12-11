@@ -21,7 +21,7 @@ export const panes = (function () {
       '.fgv-head .hash{color:var(--ws-mid,#57606a)}.fgv-head .busy{color:#9a6700}' +
       '.fgv-log{list-style:none;margin:0;padding:0}' +
       '.fgv-log li{display:grid;grid-template-columns:64px 1fr auto;gap:10px;padding:6px 12px;border-bottom:1px solid var(--ws-hover,#eaeef2);align-items:baseline}' +
-      '.fgv-log li.head{background:#ddf4ff}' +
+      '.fgv-log li.head{background:var(--ws-sel,#ddf4ff)}' +
       '.fgv-log .short{color:var(--ws-link,#0969da)}.fgv-log .msg{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
       '.fgv-log .who{color:var(--ws-mid,#57606a);font-size:12px;white-space:nowrap}' +
       '.fgv-log .ref{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--ws-line,#d0d7de);border-radius:10px;font-size:11px;color:var(--ws-mid,#57606a)}' +

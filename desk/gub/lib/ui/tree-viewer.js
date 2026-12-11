@@ -28,8 +28,8 @@ export const panes = (function () {
     const wrap = document.createElement('div');
     wrap.style.cssText = 'display:flex;flex-direction:column;height:100%;min-height:0';
     const strip = document.createElement('div');
-    strip.style.cssText = 'flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid #e2e7ee;background:#f6f8fa';
-    const btn = (t) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'all:unset;cursor:pointer;padding:2px 7px;border-radius:5px;color:#57606a;font:13px -apple-system,sans-serif'; b.addEventListener('mouseover', () => b.style.background = '#eaeef2'); b.addEventListener('mouseout', () => b.style.background = ''); return b; };
+    strip.style.cssText = 'flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--ws-line,#e2e7ee);background:var(--ws-raise,#f6f8fa)';
+    const btn = (t) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'all:unset;cursor:pointer;padding:2px 7px;border-radius:5px;color:var(--ws-mid,#57606a);font:13px -apple-system,sans-serif'; b.addEventListener('mouseover', () => b.style.background = 'var(--ws-hover,#eaeef2)'); b.addEventListener('mouseout', () => b.style.background = ''); return b; };
     const foldBtn = btn('expand all');
     const badgeBtn = btn('hide badges');
     const sp = document.createElement('span'); sp.style.flex = '1';
