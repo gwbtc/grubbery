@@ -17,7 +17,8 @@
 /<  tools  /lib/tools.hoon
 |%
 ::  +await-done: the finished run's update. Loops until the grub says
-::  %done and carries one.
+::  %done and carries one, or until it bangs: a handler that crashed
+::  never writes %done, so its tang is the answer, as an error update.
 ::
 ++  await-done
   |=  [=road:tarball wire=path]
@@ -31,11 +32,17 @@
     ?~(got *tool-state:tools u.got)
   ::  each test stays a bare one on the face: that is what proves the
   ::  update is there by the time it is read
-  ?.  =(%done step.st)
+  ?:  =(%done step.st)
+    ?^  update.st  (pure:m u.update.st)
     ;<  nw=news-or-wake:io  bind:m  (take-news-or-wake:io wire)
     $
-  ?~  update.st
+  =/  bang=(unit tang)  ?.(?=([%file *] view) ~ bang.view)
+  ?~  bang
     ;<  nw=news-or-wake:io  bind:m  (take-news-or-wake:io wire)
     $
-  (pure:m u.update.st)
+  %-  pure:m
+  %-  pairs:enjs:format
+  :~  ['type' s+'error']
+      ['message' s+(cat 3 'the tool crashed:\0a' (render-tang:build u.bang))]
+  ==
 --
