@@ -1,6 +1,6 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; }
-body { font-family: Inter, sans-serif; background: white; color: #111; overflow: hidden; }
+body { font-family: Inter, sans-serif; background: var(--ws-ground, white); color: var(--ws-ink, #111); overflow: hidden; }
 #ide { display: flex; flex-direction: column; height: 100vh; }
 
 /* ── request loading bar (indeterminate; shown while any request is in flight) ── */
@@ -43,7 +43,7 @@ split-view:not(:defined) { visibility: hidden; }
 /* #console is now the bottom pane of the #main vertical split (sized/resized
    by it); collapse is the split's job, so the con-collapsed rules are gone. */
 #console { height: 100%; display: flex; flex-direction: column; }
-#con-bar { display: flex; align-items: center; border-bottom: 1px solid #eee; flex-shrink: 0; }
+#con-bar { display: flex; align-items: center; border-bottom: 1px solid var(--ws-hover,#eee); flex-shrink: 0; }
 .con-tab { font-size: 12px; padding: 6px 14px; border: none; background: none; color: #888; cursor: pointer; font-family: inherit; }
 .con-tab.active { color: #111; font-weight: 600; box-shadow: inset 0 -2px 0 #3d3a45; }
 #con-spacer { flex: 1; }
@@ -62,7 +62,7 @@ split-view:not(:defined) { visibility: hidden; }
 .queue-msg { color: #888; }
 .queue-line.err .queue-msg { color: #c0392b; }
 /* the prompt row: a real terminal input you can click into */
-#queue-row { flex-shrink: 0; display: flex; align-items: center; gap: 8px; border-top: 1px solid #e2e7ee; padding: 9px 14px; background: #fbfbfd; }
+#queue-row { flex-shrink: 0; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--ws-line,#e2e7ee); padding: 9px 14px; background: #fbfbfd; }
 #queue-row:focus-within { background: #f7f6fb; box-shadow: inset 0 2px 0 #3d3a45; }
 #queue-prompt { font-family: ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #6947b8; flex-shrink: 0; }
 #queue-input { flex: 1; min-width: 0; border: none; outline: none; font-family: ui-monospace, monospace; font-size: 12.5px; color: #111; background: none; }
@@ -70,7 +70,7 @@ split-view:not(:defined) { visibility: hidden; }
 #queue-info { flex-shrink: 0; border: none; background: none; color: #aab0bd; font-size: 14px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
 #queue-info:hover { background: #eef0f4; color: #6947b8; }
 /* right docs drawer: collapsed by default, slides open on the ⓘ */
-#queue-docs { flex-shrink: 0; width: 0; overflow: hidden; border-left: 1px solid #eee; background: #fafbfc; transition: width .16s ease; }
+#queue-docs { flex-shrink: 0; width: 0; overflow: hidden; border-left: 1px solid var(--ws-hover,#eee); background: #fafbfc; transition: width .16s ease; }
 #pane-run.docs-open #queue-docs { width: 300px; overflow-y: auto; }
 #pane-run.docs-open #queue-info { background: #ece7fa; color: #6947b8; }
 .docs-head { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #999; padding: 12px 14px 6px; }
@@ -85,13 +85,13 @@ split-view:not(:defined) { visibility: hidden; }
 .st-title.warn { color: #b8763e; }
 .st-title.muted { color: #888; }
 .st-file { font-size: 12px; font-family: monospace; padding: 2px 6px; color: #333; display: flex; align-items: center; gap: 7px; }
-.st-mark { flex-shrink: 0; width: 15px; text-align: center; font-weight: 700; font-size: 10px; border-radius: 3px; color: #fff; }
+.st-mark { flex-shrink: 0; width: 15px; text-align: center; font-weight: 700; font-size: 10px; border-radius: 3px; color: var(--ws-ground,#fff); }
 .st-mark-added, .st-mark-new { background: #16a34a; }
 .st-mark-modified { background: #b8763e; }
 .st-mark-deleted { background: #b91c1c; }
 .st-mark-renamed, .st-mark-copied { background: #6b7280; }
 .st-mark-stash { background: #6d5bd0; width: auto; padding: 0 4px; }
-.st-head { font-size: 12px; color: #444; padding: 4px 6px 10px; margin-bottom: 8px; border-bottom: 1px solid #eee; }
+.st-head { font-size: 12px; color: #444; padding: 4px 6px 10px; margin-bottom: 8px; border-bottom: 1px solid var(--ws-hover,#eee); }
 .st-head code { font-size: 11px; color: #6d5bd0; }
 .st-ahead { color: #b8763e; font-size: 11px; margin-left: 6px; }
 .st-path code { color: #6d5bd0; }
@@ -169,7 +169,7 @@ modal-dialog:not(:defined) { display: none; }   /* no flash before upgrade */
 #tb-branch:hover { background: #e0d4f7; }
 /* branch switcher: panel chrome now on <drop-menu> via --dm-* vars. */
 #branch-menu { --dm-bg: white; --dm-border: 1px solid #bbb; --dm-radius: 10px; --dm-shadow: 0 8px 24px rgba(0,0,0,0.15); --dm-min-width: 180px; --dm-gap: 4px; --dm-item-hover: #f5f5f5; }
-.bm-new { display: flex; gap: 4px; padding: 6px; border-top: 1px solid #eee; margin-top: 4px; }
+.bm-new { display: flex; gap: 4px; padding: 6px; border-top: 1px solid var(--ws-hover,#eee); margin-top: 4px; }
 .bm-new input { flex: 1; min-width: 0; font-size: 12px; font-family: monospace; padding: 4px 6px; border: 1px solid #ddd; border-radius: 6px; outline: none; }
 .bm-new .hdr-btn { font-size: 11px; padding: 4px 8px; }
 
@@ -191,11 +191,11 @@ modal-dialog:not(:defined) { display: none; }   /* no flash before upgrade */
 #landing { max-width: 820px; margin: 0 auto; width: 100%; }
 #landing-count { color: #bbb; font-weight: 400; }
 #landing-grid { display: block; border: 1px solid #ddd; border-radius: 12px; overflow: hidden; }
-.repo-row { display: grid; grid-template-columns: 140px 1fr auto 2fr 18px 20px; gap: 12px; align-items: baseline; padding: 12px 16px; cursor: pointer; border-bottom: 1px solid #eee; }
+.repo-row { display: grid; grid-template-columns: 140px 1fr auto 2fr 18px 20px; gap: 12px; align-items: baseline; padding: 12px 16px; cursor: pointer; border-bottom: 1px solid var(--ws-hover,#eee); }
 .repo-row:last-child { border-bottom: none; }
 .repo-row:hover { background: #f7f7f7; }
 .recommended-row { grid-template-columns: 140px 1fr auto 2fr auto; cursor: default; }
-.recommended-row .rr-last { color: #8b949e; font-style: italic; }
+.recommended-row .rr-last { color: var(--ws-dim,#8b949e); font-style: italic; }
 .recommended-clone { justify-self: end; }
 .recommended-clone:disabled { opacity: 0.5; cursor: default; }
 .recommended-row.have { opacity: 0.75; }
