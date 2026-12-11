@@ -66,20 +66,20 @@
     %+  skim  ~(tap in (~(gut by rev) i.frontier ~))
     |=(r=rail:tarball !(~(has in seen) r))
   $(frontier (weld t.frontier fresh), seen (~(gas in seen) fresh))
-::  +bins-to-cache: reconstruct the build-cache from a lode's keys —
-::  a key is both the cache address and the bins address. Rails with no
-::  artifact (the subject node, mimes) simply miss.
+::  +bins-to-cache: the build-cache, as every compiled artifact in bins.
+::  A key is both the cache address and the bins address, and it hashes
+::  the source, the file's path within its fold and its deps' keys, none
+::  of which names the fold. So a library that another code namespace
+::  already built from the same source is the same build here, and is a
+::  hit rather than a second compile. Failures (%tang) and mimes miss.
 ::
 ++  bins-to-cache
-  |=  [=keys:nexus =bins:nexus]
+  |=  =bins:nexus
   ^-  build-cache
-  %+  roll  ~(tap by keys)
-  |=  [[=rail:tarball key=@uv] acc=build-cache]
-  ?:  (~(has by acc) key)  acc
-  =/  entry=(unit [refs=@ud =built:nexus])  (~(get by bins) key)
-  ?~  entry  acc
-  ?.  ?=(%vase -.built.u.entry)  acc
-  (~(put by acc) key vase.built.u.entry)
+  %-  ~(rep by bins)
+  |=  [[key=@uv refs=@ud =built:nexus] acc=build-cache]
+  ?.  ?=(%vase -.built)  acc
+  (~(put by acc) key vase.built)
 ::  +parse-imports: extract /<  imports from source text
 ::
 ::    Returns list of imports and remaining source (as cord).

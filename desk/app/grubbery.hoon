@@ -6070,7 +6070,7 @@
   ::
   =/  =lode:nexus   (fall (~(get by code) cod) *lode:nexus)
   =/  old-keys       keys.lode
-  =/  old-cache      (took %bins-to-cache |.((bins-to-cache:build keys.lode bins)))
+  =/  old-cache      (took %bins-to-cache |.((bins-to-cache:build bins)))
   =/  skp            (took %build-skip-set |.((skip-set cod lode changed)))
   =/  res            (took %build-all |.((build-inc:build sut src-ball old-cache skp)))
   ~?  dbg  "build-code: compiled {<~(wyt by results.res)>} results"
