@@ -2927,8 +2927,10 @@
     [+.res -.res]
   =/  new-sok=hist:nexus
     (put-pace:hist:nexus dropped new-cass [%temp new-jobe])
-  =.  this  (put-born here new-sok)
+  ::  taken before the write, so the diff holds the banged file itself
+  ::  and its own watchers hear of the bang, not just its parent's
   =/  old-born=born:nexus  born
+  =.  this  (put-born here new-sok)
   =.  this  (record-trees path.here)
   (notify old-born)
 ::  Bang a fold (directory) ject — persist tang to tree ject in silo.
@@ -2953,8 +2955,9 @@
     [+.res -.res]
   =/  new-fold=hist:nexus
     (put-pace:hist:nexus dropped new-cass [%temp new-jobe])
-  =.  born  (~(put of born) dest u.node(fold new-fold))
+  ::  taken before the write, as in +mark-bang
   =/  old-born=born:nexus  born
+  =.  born  (~(put of born) dest u.node(fold new-fold))
   =.  this  (record-trees dest)
   (notify old-born)
 ::  Replace all processes under a directory with +stay
