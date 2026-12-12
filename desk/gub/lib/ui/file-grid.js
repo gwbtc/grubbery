@@ -24,9 +24,16 @@
 //     icon      Function(item) => url string | null. Custom icon image.
 //     label     Function(item) => string. Display name override.
 //     baseHref  String. URL prefix for navigation hrefs.
+//     places    Object mapping item name to { x, y }, for the free layout.
+//               Set it to put the icons somewhere other than where this
+//               browser last left them -- a layout kept on a server, say.
+//     onPlace   Function(name, { x, y }). Called when an icon is dropped.
+//               Given either of these, the grid stops using localStorage:
+//               where the icons are becomes the caller's to keep.
 //   attributes:
 //     layout    "flow" (default, wrapped grid) | "free" (absolute drag)
-//     persist   localStorage key for free-layout positions
+//     persist   localStorage key for free-layout positions, when the
+//               caller keeps none of its own
 //   events (all bubbling + composed):
 //     ft-action   { action, item }  — a context/action was triggered
 //     ft-navigate { item, href }    — an icon was double-clicked
@@ -85,6 +92,8 @@ class FileGrid extends HTMLElement {
   #iconFn = null;
   #labelFn = null;
   #baseHref = '';
+  #places = null;
+  #onPlace = null;
   #grid; #keys = false;
 
   constructor() {
@@ -112,6 +121,12 @@ class FileGrid extends HTMLElement {
   set baseHref(v) { this.#baseHref = v || ''; }
   get baseHref() { return this.#baseHref; }
 
+  set places(v) { this.#places = v && typeof v === 'object' ? v : null; this.#render(); }
+  get places() { return this.#places; }
+
+  set onPlace(fn) { this.#onPlace = typeof fn === 'function' ? fn : null; }
+  get onPlace() { return this.#onPlace; }
+
   #emit(name, detail) {
     this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true, detail }));
   }
@@ -122,6 +137,34 @@ class FileGrid extends HTMLElement {
 
   #isFree() { return this.getAttribute('layout') === 'free'; }
   #persistKey() { return this.getAttribute('persist') || ''; }
+
+  // Where the icons are. A caller that says so is the authority; otherwise
+  // it is this browser's own note of where they were left, which is all a
+  // grid can know on its own.
+  #kept() { return this.#places !== null || this.#onPlace !== null; }
+
+  #readPlaces() {
+    if (this.#places !== null) return this.#places;
+    if (this.#onPlace !== null) return {};
+    const key = this.#persistKey();
+    if (!key) return {};
+    try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) { return {}; }
+  }
+
+  #writePlace(name, p) {
+    if (this.#kept()) {
+      if (this.#places !== null) this.#places[name] = p;
+      if (this.#onPlace !== null) this.#onPlace(name, p);
+      return;
+    }
+    const key = this.#persistKey();
+    if (!key) return;
+    try {
+      const pos = JSON.parse(localStorage.getItem(key) || '{}');
+      pos[name] = p;
+      localStorage.setItem(key, JSON.stringify(pos));
+    } catch (_) {}
+  }
 
   #sorted() {
     return [...this.#items].sort((a, b) => {
@@ -135,9 +178,7 @@ class FileGrid extends HTMLElement {
   #render() {
     this.#grid.textContent = '';
     const free = this.#isFree();
-    const pos = free && this.#persistKey()
-      ? JSON.parse(localStorage.getItem(this.#persistKey()) || '{}')
-      : {};
+    const pos = free ? this.#readPlaces() : {};
     const rows = free ? Math.max(1, Math.floor((innerHeight - 44 - 24) / 104)) : 0;
     const sorted = this.#sorted();
 
@@ -216,12 +257,7 @@ class FileGrid extends HTMLElement {
       el.addEventListener('pointermove', onMove);
       el.addEventListener('pointerup', () => {
         el.removeEventListener('pointermove', onMove);
-        const key = this.#persistKey();
-        if (key) {
-          const pos = JSON.parse(localStorage.getItem(key) || '{}');
-          pos[item.name] = { x: el.offsetLeft, y: el.offsetTop };
-          try { localStorage.setItem(key, JSON.stringify(pos)); } catch (_) {}
-        }
+        this.#writePlace(item.name, { x: el.offsetLeft, y: el.offsetTop });
       }, { once: true });
     });
   }
