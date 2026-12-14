@@ -67,6 +67,8 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
 
   function bellAdvHTML(a) {
     if (!a) return '';
+    var unres = {};
+    (a.unresolved || []).forEach(function(r) { unres[r] = true; });
     var parts = ['<div class="bn-adv-path">' + esc(a.app || '') + '</div>'];
     if (a.groups && a.groups.length) {
       parts.push('<div class="bn-adv-cat">may use <b>usergroups</b></div>' +
@@ -87,8 +89,10 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       if (!list.length) return;
       parts.push('<div class="bn-adv-cat">may <b>' + esc(PS.VERBS[cat] || cat) + '</b></div>' +
         list.map(function(it) {
-          var road = PS.roadOf(it), opt = PS.optOf(it);
-          return '<div class="bn-adv-row"><code>' + esc(road) + '</code>' + (opt ? '<span class="bn-adv-tag">optional</span>' : '') + '</div>';
+          var road = PS.roadOf(it), opt = PS.optOf(it), bad = !!unres[road];
+          var tags = (bad ? '<span class="bn-adv-tag bad">unresolvable</span>' : '') +
+            (opt ? '<span class="bn-adv-tag">optional</span>' : '');
+          return '<div class="bn-adv-row"><code>' + esc(road) + '</code>' + tags + '</div>';
         }).join(''));
     });
     return parts.join('');
@@ -102,12 +106,16 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     d.className = 'bn bn-ask';
     var itemsHTML = sum.items.length
       ? '<ul class="bn-sum-list">' + sum.items.map(function(it) {
-          var isHigh = it.kind === 'root' || it.kind === 'sys-all' || it.kind === 'cross' || it.unresolved;
-          var cls = 'bn-sum-item' + (isHigh ? ' high' : (it.level === 'broad' ? ' broad' : ''));
+          var isBroadAccess = it.kind === 'root' || it.kind === 'sys-all' || it.kind === 'cross';
+          var isHigh = isBroadAccess || it.level === 'severe' || it.unresolved;
+          var cls = 'bn-sum-item' + (isHigh ? ' high' : (it.level === 'broad' ? ' broad' : (it.level === 'caution' ? ' caution' : '')));
           var whyHTML = (it.whys && it.whys.length) ? '<span class="bn-sum-why">' + esc(it.whys.join(' \u00b7 ')) + '</span>' : '';
+          var sevHTML = '';
+          if (it.unresolved) sevHTML = '<span class="bn-sum-tag bad">unresolvable</span>';
+          else if (isBroadAccess) sevHTML = '<span class="bn-sum-tag high">broad access</span>';
+          else if (it.level === 'severe') sevHTML = '<span class="bn-sum-tag high">high privilege</span>';
           var optHTML = it.optional ? '<span class="bn-sum-tag">optional</span>' : '';
-          var badHTML = it.unresolved ? '<span class="bn-sum-tag bad">unresolvable</span>' : '';
-          return '<li class="' + cls + '"><span class="bn-sum-dot" aria-hidden="true"></span><span class="bn-sum-text">' + esc(it.label) + badHTML + optHTML + whyHTML + '</span></li>';
+          return '<li class="' + cls + '"><span class="bn-sum-dot" aria-hidden="true"></span><span class="bn-sum-text">' + esc(it.label) + sevHTML + optHTML + whyHTML + '</span></li>';
         }).join('') + '</ul>'
       : '<div class="bn-body">This app does not request any extra permissions.</div>';
     d.innerHTML =

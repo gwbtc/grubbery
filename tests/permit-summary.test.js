@@ -19,8 +19,9 @@ test('groups /sys/eyre poke and make into one plain-language HTTP capability', (
   assert.equal(sum.items[0].label, 'Serve web pages and handle HTTP requests');
   assert.deepEqual(sum.items[0].whys, ['Serve the calendar web UI', 'Handle browser requests']);
   assert.equal(sum.items[0].roads.length, 2);
+  assert.equal(sum.items[0].level, 'severe');
   assert.equal(sum.totalRoads, 2);
-  assert.equal(sum.hasHighPrivilege, false);
+  assert.equal(sum.hasHighPrivilege, true);
 });
 
 test('distinguishes /sys/iris HTTP, WebSocket, and combined asks', () => {
@@ -31,6 +32,8 @@ test('distinguishes /sys/iris HTTP, WebSocket, and combined asks', () => {
     make: []
   });
   assert.equal(httpOnly.items[0].label, 'Make outbound internet requests');
+  assert.equal(httpOnly.items[0].level, 'severe');
+  assert.equal(httpOnly.hasHighPrivilege, true);
 
   const wsOnly = PS.summarizeAsk({
     app: '/apps/live',
@@ -39,6 +42,8 @@ test('distinguishes /sys/iris HTTP, WebSocket, and combined asks', () => {
     make: []
   });
   assert.equal(wsOnly.items[0].label, 'Open outbound WebSocket connections');
+  assert.equal(wsOnly.items[0].level, 'severe');
+  assert.equal(wsOnly.hasHighPrivilege, true);
 
   const both = PS.summarizeAsk({
     app: '/apps/sync',
@@ -48,6 +53,8 @@ test('distinguishes /sys/iris HTTP, WebSocket, and combined asks', () => {
   });
   assert.equal(both.items.length, 1);
   assert.equal(both.items[0].label, 'Make outbound internet requests and WebSocket connections');
+  assert.equal(both.items[0].level, 'severe');
+  assert.equal(both.hasHighPrivilege, true);
 });
 
 test('translates system services, gall agents, and ames paths cleanly', () => {
@@ -122,6 +129,47 @@ test('translates usergroups and link name shares into plain language', () => {
   assert.equal(labels.get('share:@docs'), 'Let /friends and /team discover @docs on your ship');
   assert.equal(sum.totalGroups, 3);
   assert.equal(sum.totalShares, 2);
+  assert.equal(sum.hasHighPrivilege, false);
+  assert.equal(sum.items.find((it) => it.key === 'group:/public').level, 'caution');
+  assert.equal(sum.items.find((it) => it.key === 'group:/friends').level, '');
+  assert.equal(sum.items.find((it) => it.key === 'share:@pad').level, 'caution');
+  assert.equal(sum.items.find((it) => it.key === 'share:@docs').level, '');
+});
+
+test('summarizeAsk excludes previously denied roads when prior approval is supplied', () => {
+  const ask = {
+    app: '/apps/shell/desks/cal.desk/desk/data/cal',
+    poke: [
+      '/sys/eyre/main.server-state',
+      '@notifications/main.sig',
+      '/sys/behn/main.behn-state',
+      '@missing/main.sig'
+    ],
+    peek: [],
+    make: [],
+    unresolved: ['@missing/main.sig']
+  };
+  const prior = {
+    poke: ['/sys/eyre/main.server-state'],
+    peek: [],
+    make: [],
+    declared: {
+      poke: ['/sys/eyre/main.server-state', '@notifications/main.sig', '@missing/main.sig'],
+      peek: [],
+      make: []
+    }
+  };
+
+  const withPrior = PS.summarizeAsk(ask, prior);
+  assert.equal(withPrior.priorDeniedCount, 1);
+  assert.ok(!withPrior.items.some((it) => it.key === 'alias:@notifications'));
+  assert.ok(withPrior.items.some((it) => it.key === 'sys:eyre'));
+  assert.ok(withPrior.items.some((it) => it.key === 'sys:behn'));
+  assert.ok(withPrior.items.some((it) => it.key === 'alias:@missing' && it.unresolved));
+
+  const withoutPrior = PS.summarizeAsk(ask);
+  assert.equal(withoutPrior.priorDeniedCount, 0);
+  assert.ok(withoutPrior.items.some((it) => it.key === 'alias:@notifications'));
 });
 
 test('flags high-privilege root and cross-app roads and orders them first', () => {

@@ -89,9 +89,11 @@
     .sum-item { display: flex; align-items: flex-start; gap: 9px; padding: 8px 11px; border-radius: 9px; background: #f7f9fc; border: 1px solid #e7ebf1; font-size: 13px; line-height: 1.4; color: #1e2430; }
     .sum-item.high { background: #fdf3f2; border-color: #ecc1bc; }
     .sum-item.broad { background: #fdf7ef; border-color: #ecd1b0; }
+    .sum-item.caution { background: #fdf9ee; border-color: #f0d9a0; }
     .sum-bullet { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: #4a90d9; margin-top: 6px; }
     .sum-item.high .sum-bullet { background: #c0392b; }
     .sum-item.broad .sum-bullet { background: #cf7b1e; }
+    .sum-item.caution .sum-bullet { background: #d6a010; }
     .sum-text { flex: 1; min-width: 0; }
     .sum-label { display: block; }
     .sum-why { display: block; font-size: 12px; color: #6c7689; margin-top: 2px; }
@@ -390,11 +392,13 @@
     function summaryListHTML(items,emptyText){
       if(!items||!items.length)return '<div class="sum-empty">'+esc(emptyText)+'</div>';
       return '<ul class="sum-list">'+items.map(function(it){
-        var isHigh=it.kind==='root'||it.kind==='sys-all'||it.kind==='cross'||it.unresolved;
-        var cls='sum-item'+(isHigh?' high':(it.level==='broad'?' broad':''));
+        var isBroadAccess=it.kind==='root'||it.kind==='sys-all'||it.kind==='cross';
+        var isHigh=isBroadAccess||it.level==='severe'||it.unresolved;
+        var cls='sum-item'+(isHigh?' high':(it.level==='broad'?' broad':(it.level==='caution'?' caution':'')));
         var tags='';
         if(it.unresolved)tags+='<span class="sum-tag bad">unresolvable</span>';
-        else if(it.kind==='root'||it.kind==='sys-all'||it.kind==='cross')tags+='<span class="sum-tag high">broad access</span>';
+        else if(isBroadAccess)tags+='<span class="sum-tag high">broad access</span>';
+        else if(it.level==='severe')tags+='<span class="sum-tag high">high privilege</span>';
         if(it.optional)tags+='<span class="sum-tag">optional</span>';
         var whyHTML=(it.whys&&it.whys.length)?'<span class="sum-why">'+esc(it.whys.join(' \u00b7 '))+'</span>':'';
         return '<li class="'+cls+'"><span class="sum-bullet" aria-hidden="true"></span><span class="sum-text"><span class="sum-label">'+esc(it.label)+(tags?'<span class="sum-tags">'+tags+'</span>':'')+'</span>'+whyHTML+'</span></li>';
@@ -402,7 +406,7 @@
     }
     function cardSummary(r){
       if(mode==='pending'){
-        var sum=PS.summarizeAsk(r.ask);
+        var sum=PS.summarizeAsk(r.ask,r.approved);
         return (r.grant?'changed · ':'')+PS.countLabel(sum.items.length);
       }
       if(r.grant==='frozen')return 'frozen — no access';
@@ -416,15 +420,18 @@
       var advBtn='<button type="button" class="btn adv-toggle'+(advOpen?' open':'')+'" data-act="toggle-adv" aria-expanded="'+(advOpen?'true':'false')+'">Advanced '+(advOpen?'&#9662;':'&#9656;')+'</button>';
       if(mode==='pending'||editSet[r.app]){
         var adjust=editSet[r.app]&&mode!=='pending';
-        var sum=PS.summarizeAsk(a);
+        var sum=PS.summarizeAsk(a,r.approved);
         var head=r.grant?'This app updated what it wants to do:':'This app wants to do these things:';
         var badBanner=sum.unresolvedCount?'<div class="d-warn">&#9888; '+sum.unresolvedCount+' alias reference'+(sum.unresolvedCount>1?'s':'')+' can\'t be resolved — open Advanced to inspect.</div>':'';
         var ambNames=[];
         ['poke','peek','make'].forEach(function(cat){ (a[cat]||[]).forEach(function(it){ var rd=roadOf(it); if(rd.charAt(0)==='@'){ var nm=aliasNameOf(rd), os=(aliasMenus[nm]||[]).filter(function(x){return !x.hidden;}); if(os.length>1&&ambNames.indexOf(nm)<0)ambNames.push(nm); } }); });
         var ambNote=ambNames.length?'<div class="sum-note">Multiple apps provide '+esc(ambNames.join(', '))+' — open Advanced to choose which one to use.</div>':'';
+        var deniedNote=sum.priorDeniedCount?'<div class="sum-note">'+sum.priorDeniedCount+' previously denied path'+(sum.priorDeniedCount===1?' stays':'s stay')+' denied — open Advanced to change.</div>':'';
+        var emptyText=sum.priorDeniedCount?'All requested paths were previously denied — approving keeps them denied.':'This app does not request any extra permissions.';
         var summaryBlock='<div class="sum-head">'+esc(head)+'</div>'
           +badBanner
-          +summaryListHTML(sum.items,'This app does not request any extra permissions.')
+          +summaryListHTML(sum.items,emptyText)
+          +deniedNote
           +ambNote;
         var advBlock='<div class="adv-panel"'+(advOpen?'':' hidden')+'>'
           +'<div class="card-path">'+esc(a.app)+'</div>'

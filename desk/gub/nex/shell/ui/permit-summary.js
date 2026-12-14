@@ -445,7 +445,7 @@
     return items;
   }
 
-  function summarizeAsk(ask) {
+  function summarizeAsk(ask, prior) {
     if (!ask) {
       return {
         items: [],
@@ -453,16 +453,33 @@
         totalGroups: 0,
         totalShares: 0,
         unresolvedCount: 0,
+        priorDeniedCount: 0,
         hasHighPrivilege: false
       };
     }
     var unresMap = {};
     (ask.unresolved || []).forEach(function (r) { unresMap[r] = true; });
+    var gset = null;
+    var pdset = null;
+    if (prior && prior.declared) {
+      gset = {};
+      pdset = {};
+      ['poke', 'peek', 'make'].forEach(function (cat) {
+        (prior[cat] || []).forEach(function (it) { gset[cat + '|' + roadOf(it)] = true; });
+        (prior.declared[cat] || []).forEach(function (it) { pdset[cat + '|' + roadOf(it)] = true; });
+      });
+    }
     var entries = [];
+    var priorDeniedCount = 0;
     ['poke', 'peek', 'make'].forEach(function (cat) {
       (ask[cat] || []).forEach(function (it) {
         var r = roadOf(it);
         if (!r) return;
+        var key = cat + '|' + r;
+        if (!unresMap[r] && pdset && pdset[key] && !gset[key]) {
+          priorDeniedCount++;
+          return;
+        }
         entries.push({
           cat: cat,
           road: r,
@@ -475,7 +492,7 @@
     var shares = (ask.names || []).filter(function (s) { return s && s.alias && s.groups && s.groups.length; });
     var items = buildSummaryItems(entries, groups, shares, ask.app, unresMap);
     var hasHighPrivilege = items.some(function (it) {
-      return it.kind === 'root' || it.kind === 'sys-all' || it.kind === 'cross';
+      return it.kind === 'root' || it.kind === 'sys-all' || it.kind === 'cross' || it.level === 'severe';
     });
     return {
       items: items,
@@ -483,6 +500,7 @@
       totalGroups: groups.length,
       totalShares: shares.length,
       unresolvedCount: Object.keys(unresMap).length,
+      priorDeniedCount: priorDeniedCount,
       hasHighPrivilege: hasHighPrivilege
     };
   }

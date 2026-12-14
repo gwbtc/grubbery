@@ -86,13 +86,16 @@
   .bn-sum-list { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .bn-sum-item { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; line-height: 1.4; color: #223; }
   .bn-sum-item.high { color: #8c261d; }
+  .bn-sum-item.caution { color: #7a5810; }
   .bn-sum-dot { flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: #4a90d9; margin-top: 6px; }
   .bn-sum-item.high .bn-sum-dot { background: #c0392b; }
   .bn-sum-item.broad .bn-sum-dot { background: #cf7b1e; }
+  .bn-sum-item.caution .bn-sum-dot { background: #d6a010; }
   .bn-sum-text { flex: 1; min-width: 0; }
   .bn-sum-why { display: block; font-size: 11.5px; color: #6c7689; margin-top: 1px; }
   .bn-sum-tag { display: inline-block; margin-left: 5px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; color: #6c7689; background: #e8edf4; border-radius: 4px; padding: 1px 5px; font-weight: 600; vertical-align: middle; }
   .bn-sum-tag.bad { color: #c0392b; background: #fdeef0; }
+  .bn-sum-tag.high { color: #c0392b; background: #fdeef0; }
   .bn-adv-panel { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: white; border: 1px solid #e2e7ee; }
   .bn-adv-panel[hidden] { display: none; }
   .bn-adv-path { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: #8a94a6; word-break: break-all; margin-bottom: 6px; }
@@ -101,6 +104,7 @@
   .bn-adv-row { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11.5px; }
   .bn-adv-row code { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: #223; word-break: break-all; }
   .bn-adv-tag { flex-shrink: 0; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; color: #7a8599; background: #f2f4f7; border-radius: 4px; padding: 1px 5px; }
+  .bn-adv-tag.bad { color: #c0392b; background: #fdeef0; font-weight: 600; }
   .bn-ask-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
   .bn-adv-btn { font-size: 12px; padding: 5px 10px; color: #556; background: white; }
   .bn-adv-btn.open { background: #eaf2fd; border-color: #c8daef; color: #3a72b0; }

@@ -462,12 +462,28 @@ test('permits.html renders plain-language summary by default and collapses weir 
   // Plain-language summary is shown by default
   const sumHead = card.querySelector('.sum-head');
   assert.equal(sumHead.textContent, 'This app wants to do these things:');
+  const sumItems = card.querySelectorAll('.sum-item');
   const sumLabels = card.querySelectorAll('.sum-label').map((el) => el.textContent);
   assert.ok(sumLabels.some((t) => t.includes('Serve web pages and handle HTTP requests')));
   assert.ok(sumLabels.some((t) => t.includes('Read your usergroups')));
   assert.ok(sumLabels.some((t) => t.includes('Send notifications to your inbox')));
   assert.ok(sumLabels.some((t) => t.includes('Make parts of its data visible to everyone (/public)')));
   assert.ok(sumLabels.some((t) => t.includes('Let everyone (/public) discover @calendar on your ship')));
+
+  // Severe system services (/sys/eyre, /sys/ames*) carry high styling + high privilege tag,
+  // while /public shares carry caution styling and neutral aliases stay neutral.
+  const eyreItem = sumItems.find((el) => el.textContent.includes('Serve web pages and handle HTTP requests'));
+  assert.ok(eyreItem && eyreItem.classList.contains('high'), '/sys/eyre styled as high');
+  assert.equal(eyreItem.querySelector('.sum-tag.high').textContent, 'high privilege');
+  const amesItem = sumItems.find((el) => el.textContent.includes('Read your usergroups'));
+  assert.ok(amesItem && amesItem.classList.contains('high'), '/sys/ames styled as high');
+  assert.equal(amesItem.querySelector('.sum-tag.high').textContent, 'high privilege');
+  const pubGroupItem = sumItems.find((el) => el.textContent.includes('Make parts of its data visible to everyone (/public)'));
+  assert.ok(pubGroupItem && pubGroupItem.classList.contains('caution'), '/public group styled as caution');
+  const pubShareItem = sumItems.find((el) => el.textContent.includes('Let everyone (/public) discover @calendar'));
+  assert.ok(pubShareItem && pubShareItem.classList.contains('caution'), '/public share styled as caution');
+  const notifItem = sumItems.find((el) => el.textContent.includes('Send notifications to your inbox'));
+  assert.ok(notifItem && !notifItem.classList.contains('high') && !notifItem.classList.contains('caution'));
 
   // Author "why" explanation is visible right in the simple summary
   const whys = card.querySelectorAll('.sum-why').map((el) => el.textContent);
@@ -536,6 +552,121 @@ test('permits.html renders plain-language summary by default and collapses weir 
   assert.ok(document.getElementById('legendbar').innerHTML.includes('in force on the weir'));
 });
 
+test('permits.html changed ask excludes previously denied roads from summary, notes them, and styles /sys/iris', async () => {
+  const permitsHtml = readRepo('desk/gub/nex/shell/ui/permits.html');
+  const scriptSrc = extractInlineScripts(permitsHtml)[0];
+  const { document, body } = makeDom();
+
+  body.innerHTML =
+    '<div id="app">' +
+      '<div id="topbar">' +
+        '<button id="collapse"></button>' +
+        '<div id="modes">' +
+          '<button data-mode="pending" class="active">Pending</button>' +
+          '<button data-mode="applied">Applied</button>' +
+          '<button data-mode="aliases">Aliases</button>' +
+        '</div>' +
+        '<span id="pending-badge"></span>' +
+      '</div>' +
+      '<div id="loading"></div>' +
+      '<div id="legendbar"></div>' +
+      '<div id="body"><div id="sidebar"></div><div id="main"><div id="cards"></div></div></div>' +
+    '</div>';
+
+  const appPath = '/apps/shell/desks/sync.desk/desk/data/sync';
+  const posted = [];
+  const mockData = {
+    '/apps/grubbery/asks.json': [
+      {
+        app: appPath,
+        path: appPath,
+        poke: [
+          '/sys/eyre/main.server-state',
+          '@notifications/main.sig',
+          '/sys/iris/main.iris-state'
+        ],
+        peek: ['/sys/clay/desks/base'],
+        make: [],
+        groups: [],
+        names: [{ alias: 'sync', groups: ['/public'] }]
+      }
+    ],
+    '/apps/grubbery/approved.json': {
+      [appPath]: {
+        at: '~2026.12.14..12.00.00',
+        poke: ['/sys/eyre/main.server-state'],
+        peek: [],
+        make: [],
+        groups: [],
+        names: [],
+        declared: {
+          poke: ['/sys/eyre/main.server-state', '@notifications/main.sig'],
+          peek: [],
+          make: [],
+          groups: [],
+          names: []
+        }
+      }
+    },
+    '/apps/grubbery/weirs.json': {},
+    '/apps/grubbery/aliases.json': {
+      '@notifications': [{ path: '/apps/shell/notifications', hidden: false }]
+    },
+    '/apps/grubbery/link.json': {},
+    '/apps/grubbery/groups.json': ['/public']
+  };
+
+  const sandbox = {
+    window: {
+      grubberyPermitSummary: PS,
+      matchMedia: () => ({ matches: false })
+    },
+    document,
+    location: { search: '', href: '/apps/grubbery/permits' },
+    URLSearchParams,
+    setTimeout: () => 0,
+    confirm: () => true,
+    fetch: (url, opts) => {
+      if (opts && opts.method === 'POST') {
+        posted.push({ url, body: JSON.parse(opts.body) });
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(mockData[url] ?? {}) });
+    }
+  };
+  sandbox.window.document = document;
+
+  vm.runInNewContext(scriptSrc, sandbox, { filename: 'permits.html' });
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+
+  const card = document.querySelector(`.card[data-sel="${appPath}"]`);
+  assert.ok(card, 'changed ask card rendered');
+
+  const items = card.querySelectorAll('.sum-item');
+  const texts = items.map((el) => el.textContent);
+  // Previously denied @notifications is excluded from the summary rather than silently omitted on approve
+  assert.ok(!texts.some((t) => t.includes('notifications')), 'previously denied road omitted from summary');
+  const note = card.querySelector('.sum-note');
+  assert.ok(note && note.textContent.includes('1 previously denied path stays denied'), 'previously denied note shown');
+
+  // Severity warnings for /sys/iris, /sys/eyre, /sys/clay, and /public share
+  const irisItem = items.find((el) => el.textContent.includes('Make outbound internet requests'));
+  assert.ok(irisItem && irisItem.classList.contains('high'), '/sys/iris styled as high');
+  assert.equal(irisItem.querySelector('.sum-tag.high').textContent, 'high privilege');
+  const clayItem = items.find((el) => el.textContent.includes('Read files from Urbit desks (Clay)'));
+  assert.ok(clayItem && clayItem.classList.contains('caution'), '/sys/clay styled as caution');
+  const pubShare = items.find((el) => el.textContent.includes('Let everyone (/public) discover @sync'));
+  assert.ok(pubShare && pubShare.classList.contains('caution'), '/public share styled as caution');
+
+  // Approving while collapsed grants exactly the shown roads and keeps the previously denied one denied
+  card.querySelector('[data-act="approve"]').click();
+  const approvePost = posted.find((p) => p.url === '/apps/grubbery/permits' && p.body.action === 'approve-weir');
+  assert.ok(approvePost);
+  assert.deepEqual(approvePost.body.granted.poke, ['/sys/eyre/main.server-state', '/sys/iris/main.iris-state']);
+  assert.deepEqual(approvePost.body.granted.peek, ['/sys/clay/desks/base']);
+});
+
 test('bell panel shows plain-language ask cards with Advanced toggle and clarifies Mark all as read', async () => {
   const appSrc = readRepo('desk/gub/nex/shell/ui/app.js');
   const { document, body } = makeDom();
@@ -567,11 +698,12 @@ test('bell panel shows plain-language ask cards with Advanced toggle and clarifi
   const asksResp = [
     {
       app: calApp,
-      poke: ['/sys/eyre/main.server-state', '/sys/behn/main.behn-state'],
+      poke: ['/sys/eyre/main.server-state', '/sys/iris/main.iris-state', '/sys/behn/main.behn-state', '@ghost/main.sig'],
       peek: ['/sys/ames/usergroups'],
       make: ['/sys/eyre/requests'],
       groups: [],
-      names: []
+      names: [{ alias: 'calendar', groups: ['/public'] }],
+      unresolved: ['@ghost/main.sig']
     }
   ];
   const inboxResp = [
@@ -628,21 +760,45 @@ test('bell panel shows plain-language ask cards with Advanced toggle and clarifi
   assert.ok(!askCard.textContent.includes('2080'), 'no bogus 1970 epoch age displayed');
   assert.equal(askCard.querySelector('.bn-req-badge').textContent, 'Manual approval');
   assert.equal(askCard.querySelector('.bn-title').textContent, 'This app wants to do these things:');
-  const bullets = askCard.querySelectorAll('.bn-sum-item').map((el) => el.textContent);
+  const bulletEls = askCard.querySelectorAll('.bn-sum-item');
+  const bullets = bulletEls.map((el) => el.textContent);
   assert.ok(bullets.some((t) => t.includes('Serve web pages and handle HTTP requests')));
+  assert.ok(bullets.some((t) => t.includes('Make outbound internet requests')));
   assert.ok(bullets.some((t) => t.includes('Schedule timers and background wake-ups')));
   assert.ok(bullets.some((t) => t.includes('Read your usergroups')));
+  assert.ok(bullets.some((t) => t.includes('Let everyone (/public) discover @calendar')));
+
+  // Severity warnings match permits.html: severe -> high + high privilege tag, caution -> caution class
+  const bellEyre = bulletEls.find((el) => el.textContent.includes('Serve web pages and handle HTTP requests'));
+  assert.ok(bellEyre && bellEyre.classList.contains('high'), 'bell /sys/eyre styled as high');
+  assert.equal(bellEyre.querySelector('.bn-sum-tag.high').textContent, 'high privilege');
+  const bellIris = bulletEls.find((el) => el.textContent.includes('Make outbound internet requests'));
+  assert.ok(bellIris && bellIris.classList.contains('high'), 'bell /sys/iris styled as high');
+  assert.equal(bellIris.querySelector('.bn-sum-tag.high').textContent, 'high privilege');
+  const bellBehn = bulletEls.find((el) => el.textContent.includes('Schedule timers and background wake-ups'));
+  assert.ok(bellBehn && bellBehn.classList.contains('caution'), 'bell /sys/behn styled as caution');
+  const bellPub = bulletEls.find((el) => el.textContent.includes('Let everyone (/public) discover @calendar'));
+  assert.ok(bellPub && bellPub.classList.contains('caution'), 'bell /public share styled as caution');
+  const bellGhost = bulletEls.find((el) => el.textContent.includes('@ghost'));
+  assert.ok(bellGhost && bellGhost.classList.contains('high'));
+  assert.equal(bellGhost.querySelector('.bn-sum-tag.bad').textContent, 'unresolvable');
 
   const advPanel = askCard.querySelector('.bn-adv-panel');
   const advBtn = askCard.querySelector('.bn-adv-btn');
   assert.equal(advPanel.hidden, true);
   assert.equal(advBtn.getAttribute('aria-expanded'), 'false');
 
-  // Clicking Advanced expands technical roads without navigating away
+  // Clicking Advanced expands technical roads without navigating away, and marks unresolved roads
   advBtn.click();
   assert.equal(advPanel.hidden, false);
   assert.equal(advBtn.getAttribute('aria-expanded'), 'true');
   assert.ok(advPanel.textContent.includes('/sys/eyre/main.server-state'));
+  const advRows = advPanel.querySelectorAll('.bn-adv-row');
+  const ghostRow = advRows.find((r) => r.textContent.includes('@ghost/main.sig'));
+  assert.ok(ghostRow, 'unresolved road present in bell Advanced panel');
+  assert.equal(ghostRow.querySelector('.bn-adv-tag.bad').textContent, 'unresolvable');
+  const eyreRow = advRows.find((r) => r.textContent.includes('/sys/eyre/main.server-state'));
+  assert.equal(eyreRow.querySelector('.bn-adv-tag.bad'), null);
   assert.equal(locationMock.href, '/apps/grubbery');
 
   // Clicking Review navigates to the permissions page for that app
