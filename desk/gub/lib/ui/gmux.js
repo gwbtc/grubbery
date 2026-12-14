@@ -296,7 +296,6 @@ class Gmux extends HTMLElement {
   get defaultKeys() {
     const out = Object.assign({}, Gmux.KEYMAP);
     for (const t of this.paneToggles || []) if (t.key && t.id) out[t.key] = t.id;
-    for (const c of this.hostKeys || []) if (c.key && c.id) out[c.key] = c.id;
     return out;
   }
   get #keys() { return this.#userKeys || this.defaultKeys; }
@@ -307,9 +306,7 @@ class Gmux extends HTMLElement {
     const out = {};
     for (const [k, name] of Object.entries(m)) {
       if (name == null) continue;                        // left out is left unbound
-      if (!Gmux.COMMANDS[name]
-          && !(this.paneToggles || []).some((t) => t.id === name)
-          && !(this.hostKeys || []).some((c) => c.id === name)) {
+      if (!Gmux.COMMANDS[name] && !(this.paneToggles || []).some((t) => t.id === name)) {
         console.warn('gmux: nothing named ' + name + ' (key ' + k + ')'); continue;
       }
       out[k] = name;
@@ -354,9 +351,7 @@ class Gmux extends HTMLElement {
   keyHelp() {
     const mine = (this.paneToggles || []).filter((t) => t.id)
       .map((t) => ({ name: t.id, k: this.keyFor(t.id), group: 'View', label: t.label || (t.off || t.id) }));
-    const own = (this.hostKeys || []).filter((c) => c.id)
-      .map((c) => ({ name: c.id, k: this.keyFor(c.id), group: c.group || 'Page', label: c.label || c.id }));
-    return Gmux.keyHelp(this.#keys).concat(mine, own);
+    return Gmux.keyHelp(this.#keys).concat(mine);
   }
   #hintLine = null;
   // a reminder while the prefix waits: the keys by group, and where the full
@@ -382,21 +377,6 @@ class Gmux extends HTMLElement {
   // Its `key` is bound like a command's: the host owns the switch, so the
   // host names the key, and the menu and any help page read it from here.
   paneToggles = null;
-
-  // Commands the HOST adds, in the shape of the table's own: a name, a key,
-  // and what to do. gmux never learns what they do -- it resolves a name and
-  // calls it, exactly as it does for a switch, which is the whole of what it
-  // needs to know.
-  //
-  //   [{ id, key, label, group, run(gmux) }]
-  //
-  // A host command acts OUTSIDE the panes -- the page's own chrome, a map, a
-  // card, somewhere else to stand -- so the keys are NOT handed back to the
-  // pane's content afterwards the way a pane command's are. The prefix is
-  // one prefix: a page that puts its own commands here gets them in the hint
-  // line and the full list beside gmux's, rather than teaching a second
-  // chord nothing else knows about.
-  hostKeys = null;
 
   #root = null;                 // the root PANE
   #panes = new Map();           // id -> pane
@@ -2635,10 +2615,8 @@ class Gmux extends HTMLElement {
     const named = this.#keys[k];
     const cmd = Gmux.COMMANDS[named];
     const tog = cmd ? null : (this.paneToggles || []).find((t) => t.id === named);
-    const own = cmd || tog ? null : (this.hostKeys || []).find((c) => c.id === named);
     if (cmd) { if (cmd.run) cmd.run(this); }
     else if (tog) { const id = this.#activeId; if (!tog.shows || tog.shows(id)) tog.set(id, !tog.get(id)); }
-    else if (own) { if (own.run) own.run(this); }
     else if (k >= '1' && k <= '9') this.focusIndex(+k - 1);
     else if (dir && e.shiftKey) { this.nudge(dir); this.#arm('resize'); }
     // a prefixed arrow moves ONCE and hands the keys to the pane it landed in,
@@ -2655,9 +2633,7 @@ class Gmux extends HTMLElement {
     // did something -- an unbound one chose nothing. Not while a move/resize
     // repeat is armed (the arrows are ours until it ends) and not after `:`,
     // which put the caret in the navbar on purpose
-    // a host command was aimed at the page, not at a pane: taking the keys
-    // back into the workspace would close what it just opened
-    if (handled && !own && !this.#repeat && k !== ':') this.focusContent();
+    if (handled && !this.#repeat && k !== ':') this.focusContent();
   };
   #cycleTab(delta) { const p = this.cursor; if (!p || p.tabs.length < 2) return; this.selectTab(p.id, (p.activeTab + delta + p.tabs.length) % p.tabs.length); }
   #arm(kind) { this.#repeat = kind; this.#flashHint((kind === 'resize' ? 'resize' : 'move') + ': ←↑↓→  (any other key or Esc to exit)'); }
