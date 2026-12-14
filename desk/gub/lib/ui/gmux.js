@@ -1202,6 +1202,34 @@ class Gmux extends HTMLElement {
     this.focusPane(leaf.id);
     this.focusContent(leaf.id);
   }
+  // reveal(path): the pane ALREADY showing this moment, brought into view --
+  // its tab selected, its slot unfolded, the keyboard handed to it. Answers
+  // whether one was found, so a caller can open the moment if none was.
+  //
+  //   if (!ps.reveal(path)) ps.newTab(somewhere, path);
+  //
+  // newTab asks one pane whether it already holds a moment. That is right
+  // for "open this here", and wrong for "go and look at this": a workspace
+  // is a tree, the thing you are being sent to may be in any of it, and
+  // opening a second copy of what is already on screen is not going to it.
+  //
+  // Every pane, not a walk of the tree: a pane in a tab that is not selected
+  // is still a pane, and is exactly the one a tree walk from the visible
+  // leaves would miss. The map has them all.
+  reveal(path) {
+    if (path == null) return false;
+    const at = (e) => !!e && ((e.div || e.pane) ? this.#entrySrc(e) === path : e.path === path);
+    for (const p of this.#panes.values()) {
+      const i = p.tabs.findIndex((t) => at(t.entries[t.cursor]));
+      if (i < 0) continue;
+      this.selectTab(p.id, i);
+      this.#unfold(p);
+      this.focusPane(p.id);
+      this.focusContent(p.id);
+      return true;
+    }
+    return false;
+  }
   // closeFrom(id, path): a view in pane `id` says `path` is gone. Routed the
   // same way; every tab in the target CURRENTLY on that exact moment steps
   // off it (to the entry before, else after); a tab left with nothing closes.
