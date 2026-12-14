@@ -8,10 +8,16 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const APP_JS_PATH = path.join(REPO_ROOT, 'desk/gub/nex/shell/ui/app.js');
 const HOME_HTML_PATH = path.join(REPO_ROOT, 'desk/gub/nex/shell/ui/home.html');
 const STYLE_CSS_PATH = path.join(REPO_ROOT, 'desk/gub/nex/shell/ui/style.css');
+const SHELL_HOON_PATH = path.join(REPO_ROOT, 'desk/gub/nex/shell.hoon');
+const UNINSTALL_HOON_PATH = path.join(REPO_ROOT, 'desk/gub/lib/shell/uninstall.hoon');
+const UNINSTALL_TEST_HOON_PATH = path.join(REPO_ROOT, 'desk/gub/lib/tests/shell-uninstall.hoon');
 
 const APP_JS_SOURCE = fs.readFileSync(APP_JS_PATH, 'utf8');
 const HOME_HTML_SOURCE = fs.readFileSync(HOME_HTML_PATH, 'utf8');
 const STYLE_CSS_SOURCE = fs.readFileSync(STYLE_CSS_PATH, 'utf8');
+const SHELL_HOON_SOURCE = fs.readFileSync(SHELL_HOON_PATH, 'utf8');
+const UNINSTALL_HOON_SOURCE = fs.readFileSync(UNINSTALL_HOON_PATH, 'utf8');
+const UNINSTALL_TEST_HOON_SOURCE = fs.readFileSync(UNINSTALL_TEST_HOON_PATH, 'utf8');
 
 class FakeClassList {
   constructor(el) {
@@ -457,10 +463,13 @@ function createHarness({ tiles = [], desks = [], fetchOverride = null } = {}) {
     }
     if (url === '/grubbery/tiles/uninstall' && req.method === 'POST') {
       const rt = req.body.root;
-      const m = /^\/apps\/shell\/desks\/([^/]+)/.exec(rt || '');
+      if (rt === '/apps/shell') return jsonRes('bad root', 400);
+      const m = /^\/apps\/shell\/desks\/([^/]+)(\/|$)/.exec(rt || '');
       if (m) {
-        const prefix = '/apps/shell/desks/' + m[1] + '/';
-        currentTiles = currentTiles.filter((t) => !(t.root && t.root.startsWith(prefix)));
+        const deskRoot = '/apps/shell/desks/' + m[1];
+        currentTiles = currentTiles.filter(
+          (t) => !(t.root && (t.root === deskRoot || t.root.startsWith(deskRoot + '/')))
+        );
         currentDesks = currentDesks.filter((d) => d.name !== m[1]);
       } else {
         currentTiles = currentTiles.filter((t) => t.root !== rt);
@@ -806,13 +815,32 @@ test('Uninstall app confirms with desk name, handles cancel/mismatch, and posts 
   tile.querySelector('.tile-menu-btn').click();
   h.doc.getElementById('tile-menu').querySelector('[data-action="uninstall"]').click();
 
-  // First attempt: wrong confirmation text -> no POST
+  // First attempt: wrong non-empty confirmation text -> no POST + cancellation notice
   let dlg = h.doc.querySelector('.dlg-back');
   assert.ok(dlg, 'in-page confirmation dialog opened');
   assert.match(dlg.querySelector('.dlg-msg').textContent, /Type "lattice" to confirm/);
   dlg.querySelector('.dlg-in').value = 'wrong';
   dlg.querySelector('.dlg-danger').click();
   await h.flush();
+  assert.equal(h.requests.filter((r) => r.url === '/grubbery/tiles/uninstall').length, 0);
+  const mismatchNotice = h.doc.querySelector('.dlg-back');
+  assert.ok(mismatchNotice, 'notice dialog shown on mistyped confirmation word');
+  assert.match(
+    mismatchNotice.querySelector('.dlg-msg').textContent,
+    /Uninstall cancelled: expected "lattice"\./
+  );
+  mismatchNotice.querySelector('.dlg-ok').click();
+  await h.flush();
+  assert.equal(h.doc.querySelector('.dlg-back'), null);
+
+  // Empty submission aborts silently without showing a notice
+  tile.querySelector('.tile-menu-btn').click();
+  h.doc.getElementById('tile-menu').querySelector('[data-action="uninstall"]').click();
+  dlg = h.doc.querySelector('.dlg-back');
+  dlg.querySelector('.dlg-in').value = '   ';
+  dlg.querySelector('.dlg-danger').click();
+  await h.flush();
+  assert.equal(h.doc.querySelector('.dlg-back'), null, 'empty input aborts silently');
   assert.equal(h.requests.filter((r) => r.url === '/grubbery/tiles/uninstall').length, 0);
 
   // Second attempt: exact confirmation text -> posts root and reloads tiles
@@ -848,10 +876,55 @@ test('multi-app desk uninstall warns about every app shipped by the desk (includ
   assert.match(msg, /Chat/);
   assert.match(msg, /Type "gw-suite" to confirm/);
 
-  // Cancel aborts without calling uninstall
+  // Cancel aborts silently without calling uninstall or showing a notice
   dlg.querySelector('.dlg-btn').click();
   await h.flush();
+  assert.equal(h.doc.querySelector('.dlg-back'), null, 'cancel does not show mismatch notice');
   assert.equal(h.requests.filter((r) => r.url === '/grubbery/tiles/uninstall').length, 0);
+});
+
+test('desk-root tile (/apps/shell/desks/<d>) uses desk name and warns the whole desk goes', async () => {
+  const deskRootTile = {
+    name: 'alpha.json',
+    title: 'Alpha Desk',
+    info: 'Desk root tile',
+    color: '#334455',
+    image: '',
+    href: '/grubbery/desk/alpha',
+    kind: 'app',
+    source: 'desk',
+    own: false,
+    root: '/apps/shell/desks/alpha.desk',
+    hidden: false,
+  };
+  const h = createHarness({ tiles: [...SAMPLE_TILES, deskRootTile] });
+  await h.flush();
+
+  assert.equal(h.sandbox.suiteOf(deskRootTile), 'alpha.desk');
+  const info = h.sandbox.uninstallConfirmInfo(deskRootTile, h.getTiles());
+  assert.equal(info.word, 'alpha');
+  assert.match(info.msg, /whole desk "alpha"/);
+  assert.match(info.msg, /Type "alpha" to confirm/);
+
+  const tile = h.doc.querySelector('[data-tile="alpha.json"]');
+  tile.querySelector('.tile-menu-btn').click();
+  h.doc.getElementById('tile-menu').querySelector('[data-action="uninstall"]').click();
+
+  const dlg = h.doc.querySelector('.dlg-back');
+  assert.ok(dlg, 'confirmation dialog opened for desk-root tile');
+  assert.match(dlg.querySelector('.dlg-msg').textContent, /whole desk "alpha"/);
+  assert.match(dlg.querySelector('.dlg-msg').textContent, /Type "alpha" to confirm/);
+
+  dlg.querySelector('.dlg-in').value = 'alpha';
+  dlg.querySelector('.dlg-danger').click();
+  await h.flush();
+
+  const unPosts = h.requests.filter((r) => r.url === '/grubbery/tiles/uninstall');
+  assert.equal(unPosts.length, 1);
+  assert.deepEqual(unPosts[0].body, { root: '/apps/shell/desks/alpha.desk' });
+
+  await h.flushTimers();
+  assert.equal(h.doc.querySelector('[data-tile="alpha.json"]'), null);
 });
 
 test('uninstall server failure surfaces an in-page error notice dialog', async () => {
@@ -918,4 +991,13 @@ test('shell CSS and HTML include required tile menu styles and modal buttons', (
   assert.match(STYLE_CSS_SOURCE, /\.tile\.menu-open\s+\.tile-actions/);
   assert.match(HOME_HTML_SOURCE, /id="edit-hide"/);
   assert.match(HOME_HTML_SOURCE, /id="edit-uninstall"/);
+});
+
+test('server POST /uninstall routes through uninstall-target and guards /apps/shell', () => {
+  assert.match(SHELL_HOON_SOURCE, /\/<\s+uninstall\s+\/lib\/shell\/uninstall\.hoon/);
+  assert.match(SHELL_HOON_SOURCE, /\(uninstall-target:uninstall rt\)/);
+  assert.match(UNINSTALL_HOON_SOURCE, /\+\+\s+protected-roots[\s\S]*\/apps\/shell/);
+  assert.match(UNINSTALL_HOON_SOURCE, /\(~\(has in protected-roots\) u\.target\)/);
+  assert.match(UNINSTALL_TEST_HOON_SOURCE, /\+\+\s+test-refuses-shell/);
+  assert.match(UNINSTALL_TEST_HOON_SOURCE, /uninstall-target:uninstall `\/apps\/shell/);
 });

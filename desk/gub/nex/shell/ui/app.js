@@ -503,9 +503,10 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     if (!prefs['hide-solo-suites']) return deskCards;
     return deskCards.filter(function(d) { return kidsOf(d).length !== 1; });
   }
-  // a desk tile's root is /apps/shell/desks/<desk>/desk/data/<instance>
+  // a desk tile's root is /apps/shell/desks/<desk>/desk/data/<instance>, or
+  // the desk root /apps/shell/desks/<desk> itself
   function suiteOf(t) {
-    var m = /^\/apps\/shell\/desks\/([^/]+)\//.exec(t.root || '');
+    var m = /^\/apps\/shell\/desks\/([^/]+)(\/|$)/.exec(t.root || '');
     return m ? m[1] : null;
   }
   function buildSuite(d, kids) {
@@ -846,7 +847,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
         ? 'CAREFUL: "' + label + '" ships with the desk "' + word + '". Uninstalling removes the '
           + 'whole desk and every app it ships:\n\n  ' + shipped.join('\n  ')
           + '\n\nAll their data is permanently deleted. Type "' + word + '" to confirm:'
-        : 'CAREFUL: this permanently uninstalls "' + label + '" (desk "' + word
+        : 'CAREFUL: this permanently uninstalls "' + label + '" (the whole desk "' + word
           + '") and deletes all its data. Type "' + word + '" to confirm:';
       return { word: word, msg: msg };
     }
@@ -877,7 +878,14 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     if (!canUninstallTile(t)) return Promise.resolve();
     var info = uninstallConfirmInfo(t, allTiles);
     return dialog(info.msg, { input: true, ok: 'Uninstall', danger: true }).then(function(typed) {
-      if ((typed || '').trim() !== info.word) return;
+      if (typed == null) return;
+      var entered = typed.trim();
+      if (entered !== info.word) {
+        if (entered) {
+          return dialog('Uninstall cancelled: expected "' + info.word + '".', { notice: true });
+        }
+        return;
+      }
       return fetch('/grubbery/tiles/uninstall', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
