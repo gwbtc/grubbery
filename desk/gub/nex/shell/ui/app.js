@@ -389,10 +389,26 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   // app root -> its weir.json ask is unanswered. Filled by loadTiles.
   var needsGrant = {};
 
+  // Relative luminance check for hex colors (#rgb or #rrggbb) so solid-color
+  // tiles with bright backgrounds switch to dark text instead of white-on-light.
+  function isLightColor(hex) {
+    if (typeof hex !== 'string') return false;
+    var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return false;
+    var h = m[1];
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var r = parseInt(h.slice(0, 2), 16) / 255;
+    var g = parseInt(h.slice(2, 4), 16) / 255;
+    var b = parseInt(h.slice(4, 6), 16) / 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 0.62;
+  }
+
   function buildTile(t) {
     var d = document.createElement('div');
     d.className = t.image ? 'tile has-img' : 'tile';
     if (!t.root) d.classList.add('pinned'); // a link you pinned, not an app's tile
+    if (t.own || t.source === 'grubbery') d.classList.add('tile-core');
+    if (isLightColor(t.color)) d.classList.add('light-bg');
     d.dataset.tile = t.name;
     var bg = document.createElement('div');
     bg.className = 'tile-bg';
@@ -417,7 +433,12 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       img.className = 'tile-img';
       img.src = t.image;
       img.onload = function() { this.closest('.tile').classList.add('loaded'); };
-      img.onerror = function() { this.style.display='none'; this.closest('.tile').classList.add('loaded'); };
+      img.onerror = function() {
+        var tile = this.closest('.tile');
+        this.style.display = 'none';
+        tile.classList.remove('has-img');
+        tile.classList.add('loaded');
+      };
       d.appendChild(img);
     }
     var lbl = document.createElement('div');
@@ -486,12 +507,13 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     }).then(function() { paintTiles(); });
     paintTiles();
   }
-  // a desk that ships exactly one app is that app; its tile is already in
-  // the grid. A desk with none still shows — that is the only place the
-  // launcher tells you something you installed is not running.
+  // Empty suites (0 visible apps, e.g. an unpopulated Groundwire Suite) are
+  // never shown on the dashboard; admins can still inspect or remove them
+  // under Installed Apps. When hide-solo-suites is on (the default),
+  // single-app desks are folded away too so Suites only shows multi-app desks.
   function suitesShown() {
-    if (!prefs['hide-solo-suites']) return deskCards;
-    return deskCards.filter(function(d) { return kidsOf(d).length !== 1; });
+    var minKids = prefs['hide-solo-suites'] ? 2 : 1;
+    return deskCards.filter(function(d) { return kidsOf(d).length >= minKids; });
   }
   // a desk tile's root is /apps/shell/desks/<desk>/desk/data/<instance>
   function suiteOf(t) {
@@ -670,15 +692,43 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     }
     return d;
   }
-  // which launcher tab is showing. A tile with no kind reads as 'other',
-  // so an app that never declared one lands in the junk drawer.
+  // Which launcher section is showing: 'app' (primary apps), 'suite'
+  // (non-empty multi-app desks), or 'utility' (Boiler Room: foundational
+  // infrastructure and system utilities). Any tile whose kind is not
+  // explicitly an infrastructure/utility kind lands in 'app' so primary
+  // third-party apps never vanish into a junk drawer.
+  var BOILER_KINDS = {
+    utility: true,
+    'boiler-room': true,
+    infra: true,
+    infrastructure: true,
+    system: true
+  };
   var tileTab = 'app';
-  function kindOf(t) { return t.kind || 'other'; }
-  function setTileTab(k) {
-    tileTab = k;
+  function kindOf(t) { return (t && t.kind) || 'app'; }
+  function tabOf(t) {
+    var k = String(kindOf(t)).toLowerCase();
+    return BOILER_KINDS[k] ? 'utility' : 'app';
+  }
+  function syncTabButtons() {
     Array.prototype.forEach.call(document.querySelectorAll('#tile-tabs .ttab'), function(b) {
-      b.classList.toggle('active', b.getAttribute('data-kind') === k);
+      b.classList.toggle('active', b.getAttribute('data-kind') === tileTab);
     });
+  }
+  function updateSuiteTab() {
+    var btn = document.querySelector('#tile-tabs .ttab[data-kind="suite"]');
+    var hasSuites = suitesShown().length > 0;
+    if (btn) btn.style.display = hasSuites ? '' : 'none';
+    if (!hasSuites && tileTab === 'suite') {
+      openSuite = null;
+      tileTab = 'app';
+      syncTabButtons();
+    }
+  }
+  function setTileTab(k) {
+    if (k === 'suite' && !suitesShown().length) k = 'app';
+    tileTab = k;
+    syncTabButtons();
     paintTiles();
   }
   function toggleHiddenView() { showingHidden = !showingHidden; paintTiles(); }
@@ -713,6 +763,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   }
   function paintTiles() {
     while (tilesTop.firstChild) tilesTop.removeChild(tilesTop.firstChild);
+    updateSuiteTab();
     var tabsEl = document.getElementById('tile-tabs');
     if (tileTab === 'suite' && !showingHidden) {
       if (tabsEl) tabsEl.style.display = '';
@@ -723,25 +774,31 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     var visible = allTiles.filter(function(t) { return !t.hidden; });
     var hidden = allTiles.filter(function(t) { return t.hidden; });
     if (showingHidden && !hidden.length) showingHidden = false;
-    // the hidden view shows every hidden tile regardless of tab; the normal
-    // view is filtered to the current tab. 'Other' is the catch-all: any
-    // kind that is not 'app' or 'utility' lands there — a missing kind, or
-    // a deliberate one like 'experiment'. So only two tabs name a kind;
-    // the third sweeps up everything else.
-    var inTab = function(t) {
-      var k = kindOf(t);
-      return tileTab === 'other' ? (k !== 'app' && k !== 'utility') : k === tileTab;
-    };
-    var list = showingHidden ? hidden : visible.filter(inTab);
+    // the hidden view shows every hidden tile regardless of section; the
+    // normal view splits into Apps and Boiler Room (Utilities).
+    var list = showingHidden ? hidden : visible.filter(function(t) { return tabOf(t) === tileTab; });
     // the tab bar is only meaningful in the normal view.
-    var tabs = document.getElementById('tile-tabs');
-    if (tabs) tabs.style.display = showingHidden ? 'none' : '';
+    if (tabsEl) tabsEl.style.display = showingHidden ? 'none' : '';
+    if (tileTab === 'utility' && !showingHidden) {
+      var banner = document.createElement('div');
+      banner.className = 'section-banner';
+      var blbl = document.createElement('span');
+      blbl.className = 'section-banner-label';
+      var bname = document.createElement('b');
+      bname.textContent = 'Boiler Room';
+      blbl.appendChild(bname);
+      blbl.appendChild(document.createTextNode(' \u00b7 Infrastructure & system utilities'));
+      banner.appendChild(blbl);
+      tilesTop.appendChild(banner);
+    }
     // detach current children WITHOUT destroying the cached nodes (innerHTML
     // '' would delete them and force an image reload next time).
     while (tilesDiv.firstChild) tilesDiv.removeChild(tilesDiv.firstChild);
     if (!list.length) {
-      tilesDiv.appendChild(emptyNote(showingHidden ? 'no hidden tiles'
-        : (tileTab === 'other' ? 'nothing here' : 'no ' + tileTab + ' tiles yet')));
+      var msg = showingHidden
+        ? 'No hidden tiles'
+        : (tileTab === 'utility' ? 'No utilities in the Boiler Room' : 'No apps yet');
+      tilesDiv.appendChild(emptyNote(msg));
     } else {
       list.forEach(function(t) { tilesDiv.appendChild(getTileEl(t)); });
       if (loadingTile && !showingHidden) tilesDiv.appendChild(loadingTile);
@@ -838,11 +895,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   }
   function formFill(t) {
     FIELDS.forEach(function(k) { document.getElementById('f-' + k).value = t[k] || ''; });
-    // the Tab selector: an undeclared tile reads as 'other'. The select
-    // only offers app/utility/other, so a tile carrying another kind
-    // (e.g. a docket 'experiment') falls back to 'other' in the picker.
-    var k = t.kind || 'other';
-    document.getElementById('f-kind').value = (k === 'app' || k === 'utility') ? k : 'other';
+    document.getElementById('f-kind').value = tabOf(t);
     pickFromHex();
   }
   function formRead() {
@@ -891,7 +944,14 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   function addTile() {
     isNew = true;
     editName = 'tile-' + Date.now().toString(36);
-    openPin('Pin a link', { title: '', href: '', info: '', color: '#333333', image: '' });
+    openPin('Pin a link', { title: '', href: '', info: '', color: '#333333', image: '', kind: 'app' });
+  }
+
+  function sectionLabel(t) {
+    if (tabOf(t) === 'utility') return 'Boiler Room (Utilities)';
+    var k = String(kindOf(t)).toLowerCase();
+    if (k === 'experiment') return 'Apps (Experiment)';
+    return 'Apps';
   }
 
   // the read-only card: a preview of the tile as it sits on the grid, then
@@ -899,12 +959,16 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   function fillCard(t) {
     var pv = document.getElementById('edit-preview');
     pv.style.background = t.color || '#333';
+    pv.classList.toggle('light-bg', !t.image && isLightColor(t.color));
     var old = pv.querySelector('img');
     if (old) old.remove();
     if (t.image) {
       var im = document.createElement('img');
       im.src = t.image;
-      im.onerror = function() { this.remove(); };
+      im.onerror = function() {
+        this.remove();
+        pv.classList.toggle('light-bg', isLightColor(t.color));
+      };
       pv.insertBefore(im, pv.firstChild);
     }
     document.getElementById('edit-preview-title').textContent = t.title || '';
@@ -932,21 +996,17 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       a.textContent = t.href;
       row('Opens', a);
     }
-    // the tile's declared kind, shown as-is (experiment, etc.) — not collapsed
-    // to the Other *tab* it happens to live in
-    var kindLabels = { app: 'App', utility: 'Utility', experiment: 'Experiment', other: 'Other' };
-    var k = kindOf(t);
-    row('Kind', text(kindLabels[k] || (k.charAt(0).toUpperCase() + k.slice(1))));
+    row('Section', text(sectionLabel(t)));
     // where the tile comes from
     if (t.source === 'docket') {
-      row('Source', text('docket app'));
+      row('Source', text('Urbit app'));
     } else if (t.source === 'grubbery' || t.own) {
-      row('Source', text('grubbery'));
+      row('Source', text('Built-in'));
     } else if (t.root) {
-      row('Source', text('grubbery desk'));
+      row('Source', text('Installed app'));
       row('App', mono(t.root));
     } else {
-      row('Source', text('pinned link'));
+      row('Source', text('Pinned link'));
     }
     if (t.color) {
       var sw = document.createElement('span');
@@ -1027,7 +1087,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       editName = name;
       var content = {};
       FIELDS.forEach(function(k) { content[k] = t[k] || ''; });
-      content.kind = t.kind || 'other';  // carry the tab into the editor
+      content.kind = tabOf(t);  // carry the section into the editor
       openPin('Edit ' + (t.title || name), content);
     };
     // an app comes and goes with its desk (grubbery desk removed from the
