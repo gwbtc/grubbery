@@ -76,7 +76,31 @@
     .card-path { font-size: 11px; color: #a0aab8; font-family: ui-monospace, monospace; word-break: break-all; margin-bottom: 10px; }
     .card-meta { font-size: 12px; color: #778; margin-bottom: 10px; }
     .card-meta b { color: #445; }
-    .card-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .card-acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .adv-toggle { margin-right: auto; font-size: 12px; padding: 5px 11px; color: #667; background: transparent; border-color: #e2e7ee; }
+    .adv-toggle:hover { background: #f2f5f9; color: #223; }
+    .adv-toggle.open { background: #eef3fa; border-color: #c8daef; color: #3a72b0; }
+    .adv-panel { margin-top: 12px; padding-top: 12px; border-top: 1px solid #eef1f5; }
+    .adv-panel[hidden] { display: none; }
+
+    /* plain-language summary */
+    .sum-head { font-size: 13px; font-weight: 600; color: #2a3140; margin-bottom: 8px; }
+    .sum-list { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }
+    .sum-item { display: flex; align-items: flex-start; gap: 9px; padding: 8px 11px; border-radius: 9px; background: #f7f9fc; border: 1px solid #e7ebf1; font-size: 13px; line-height: 1.4; color: #1e2430; }
+    .sum-item.high { background: #fdf3f2; border-color: #ecc1bc; }
+    .sum-item.broad { background: #fdf7ef; border-color: #ecd1b0; }
+    .sum-bullet { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: #4a90d9; margin-top: 6px; }
+    .sum-item.high .sum-bullet { background: #c0392b; }
+    .sum-item.broad .sum-bullet { background: #cf7b1e; }
+    .sum-text { flex: 1; min-width: 0; }
+    .sum-label { display: block; }
+    .sum-why { display: block; font-size: 12px; color: #6c7689; margin-top: 2px; }
+    .sum-tags { display: inline-flex; gap: 5px; margin-left: 6px; vertical-align: middle; }
+    .sum-tag { font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; color: #7a8599; background: #eaeef4; border-radius: 5px; padding: 1px 6px; font-weight: 600; }
+    .sum-tag.bad { color: #c0392b; background: #fdeef0; }
+    .sum-tag.high { color: #c0392b; background: #fdeef0; }
+    .sum-empty { font-size: 13px; color: #7c8799; padding: 4px 0 2px; }
+    .sum-note { font-size: 12px; color: #7a8599; margin-top: 8px; line-height: 1.45; }
 
     .d-intro { font-size: 13px; color: #667; line-height: 1.5; margin-bottom: 12px; }
     .cat-lab { font-size: 11px; color: #8a94a6; margin: 14px 0 5px; }
@@ -198,19 +222,15 @@
     </div>
   </div>
   <script src="/apps/grubbery/push.js"></script>
+  <script src="/apps/grubbery/permit-summary.js"></script>
   <script>
-    var mode='pending', selected=(new URLSearchParams(location.search).get('app'))||null, editSet={}, dirty=false;
+    var PS=window.grubberyPermitSummary;
+    var mode='pending', selected=(new URLSearchParams(location.search).get('app'))||null, editSet={}, advSet={}, dirty=false;
     var approvedState={}, weirsState={}, aliasMenus={}, asksData=[];
 
-    function esc(s){ var d=document.createElement('div'); d.textContent=(s==null)?'':String(s); return d.innerHTML; }
-    function leafOf(p){
-      // display name: desk-nested apps keep their nested identity —
-      // /apps/<desk>/desk/data/<app> renders as <desk>/<app>, never bare <app>.
-      p=String(p||'');
-      var m=p.match(/^\/apps\/([^\/]+)\/desk\/data\/([^\/]+)$/);
-      if(m)return m[1]+'/'+m[2];
-      var i=p.lastIndexOf('/'); return i===-1?p:p.slice(i+1);
-    }
+    // quotes too: app paths, roads and aliases from weir.json go into attributes
+    function esc(s){ var d=document.createElement('div'); d.textContent=(s==null)?'':String(s); return d.innerHTML.replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function leafOf(p){ return PS.leafOf(p); }
     function cssid(p){ return String(p).replace(/[^a-z0-9]/gi,'_'); }
     // the desk an app was installed by, from its path. The desk is the unit
     // of trust — you chose to install it, and everything under it arrived in
@@ -219,10 +239,7 @@
     // and it renders ungrouped.
     // A desk install is /apps/shell/desks/<desk>.desk/desk/data/<app>. The
     // '.desk' is the wrapper's suffix, not part of the name, so it goes.
-    function deskOf(p){
-      var m=String(p||'').match(/^\/apps\/shell\/desks\/([^\/]+)\/desk\/data\/[^\/]+$/);
-      return m?m[1].replace(/\.desk$/,''):'';
-    }
+    function deskOf(p){ return PS.deskOf(p); }
     // the groups of a record list, desks first (each with its apps), then the
     // ungrouped ones, both in the order the records already arrived in
     function byDesk(recs){
@@ -234,26 +251,16 @@
       });
       return order.sort(function(x,y){ return (x.desk?0:1)-(y.desk?0:1); });
     }
-    function roadOf(it){ return typeof it==='string'?it:(it&&it.road)||''; }
-    function whyOf(it){ return typeof it==='string'?'':(it&&it.why)||''; }
-    function optOf(it){ return typeof it==='object'&&it&&it.optional; }
-    function sameRoads(a,b){ a=(a||[]).map(roadOf).slice().sort(); b=(b||[]).map(roadOf).slice().sort(); if(a.length!==b.length)return false; for(var i=0;i<a.length;i++)if(a[i]!==b[i])return false; return true; }
-    function aliasNameOf(r){ var i=r.indexOf('/'); return i===-1?r:r.slice(0,i); }
+    function roadOf(it){ return PS.roadOf(it); }
+    function whyOf(it){ return PS.whyOf(it); }
+    function optOf(it){ return PS.optOf(it); }
+    function sameRoads(a,b){ return PS.sameRoads(a,b); }
+    function aliasNameOf(r){ var at=PS.parseAtRef(r); return at?at.alias:r; }
     function nRoads(o){ return ((o&&o.poke)||[]).length+((o&&o.peek)||[]).length+((o&&o.make)||[]).length; }
-    var VERBS={ poke:'poke', peek:'read', make:'create & remove files' };
+    var VERBS=PS.VERBS;
     // a road into another app's tree reaches that app's data and code
-    function crossApp(s,own){ if(!own)return false; var o=String(own).replace(/\/+$/,''); return (s.indexOf('/apps/')===0||s.indexOf('/desks/')===0)&&s!==o&&s.indexOf(o+'/')!==0; }
-    function dangerLevel(r,own){
-      var s=String(r).replace(/\/+$/,'');
-      if(s===''||s==='/')return 'severe';                 // root — everything
-      if(crossApp(s,own))return 'severe';
-      var segs=s.split('/').filter(Boolean);
-      if(s==='/sys'||s.indexOf('/sys/')===0){
-        if(segs.length===1)return 'severe';               // /sys itself
-        return /^\/sys\/(eyre|iris|ames|scry)(\/|$)/.test(s)?'severe':'caution';
-      }
-      return segs.length<=1?'broad':'';                   // /apps, /code, /docs, a root file…
-    }
+    function crossApp(s,own){ return PS.crossApp(s,own); }
+    function dangerLevel(r,own){ return PS.dangerLevel(r,own); }
     function warnMark(r,own){ var l=dangerLevel(r,own); if(!l)return ''; var t=crossApp(String(r).replace(/\/+$/,''),own)?'reaches into another app\u2019s tree':l==='severe'?'high-privilege target':(l==='broad'?'broad — grants a whole top-level tree':'system service — mostly harmless'); return '<span class="warn '+l+'" title="'+t+'">&#9888;</span>'; }
     function fmtDate(s){ if(!s)return ''; var p=s.replace('~','').split('..'), d=(p[0]||'').split('.'), t=(p[1]||'').split('.'); if(d.length<3)return s; var dt=new Date(Date.UTC(+d[0],(+d[1])-1,+d[2],+(t[0]||0),+(t[1]||0),+(t[2]||0))); if(isNaN(dt.getTime()))return s; return dt.toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}); }
     var shareState={}, groupsList=[];
@@ -290,8 +297,8 @@
     //    AND it's asking for something new.
     // a name share is {alias, groups}; two lists match when every alias
     // asks for the same groups
-    function sameShare(a,b){ var f=function(l){ return JSON.stringify((l||[]).map(function(s){ return [s.alias,(s.groups||[]).slice().sort()]; }).sort()); }; return f(a)===f(b); }
-    function isPending(r){ var ap=r.approved, dec=ap&&ap.declared, a=r.ask; return !ap||!(dec&&sameRoads(a.poke,dec.poke)&&sameRoads(a.peek,dec.peek)&&sameRoads(a.make,dec.make)&&sameShare(a.names,dec.names)&&sameRoads(a.groups,dec.groups)); }
+    function sameShare(a,b){ return PS.sameShare(a,b); }
+    function isPending(r){ return PS.isAskPending(r.ask,r.approved); }
     function grantState(r){ var ap=r.approved; if(!ap)return null; if(!nRoads(ap))return 'frozen'; return hasDrift(r.app)?'drift':'applied'; }
     function appRecords(){ return asksData.map(function(a){ var r={app:a.app,ask:a,approved:approvedState[a.app]}; r.pending=isPending(r); r.grant=grantState(r); return r; }).sort(function(x,y){ return x.app.localeCompare(y.app); }); }
     function cardChip(r){ return mode==='pending' ? (r.grant?'changed':'pending') : r.grant; }
@@ -380,21 +387,65 @@
         return '<div class="ali-pick"><code>'+esc(n)+'</code><span class="arrow">&#8594;</span><code class="ali-to">'+esc(b[n])+'</code></div>';
       }).join('');
     }
+    function summaryListHTML(items,emptyText){
+      if(!items||!items.length)return '<div class="sum-empty">'+esc(emptyText)+'</div>';
+      return '<ul class="sum-list">'+items.map(function(it){
+        var isHigh=it.kind==='root'||it.kind==='sys-all'||it.kind==='cross'||it.unresolved;
+        var cls='sum-item'+(isHigh?' high':(it.level==='broad'?' broad':''));
+        var tags='';
+        if(it.unresolved)tags+='<span class="sum-tag bad">unresolvable</span>';
+        else if(it.kind==='root'||it.kind==='sys-all'||it.kind==='cross')tags+='<span class="sum-tag high">broad access</span>';
+        if(it.optional)tags+='<span class="sum-tag">optional</span>';
+        var whyHTML=(it.whys&&it.whys.length)?'<span class="sum-why">'+esc(it.whys.join(' \u00b7 '))+'</span>':'';
+        return '<li class="'+cls+'"><span class="sum-bullet" aria-hidden="true"></span><span class="sum-text"><span class="sum-label">'+esc(it.label)+(tags?'<span class="sum-tags">'+tags+'</span>':'')+'</span>'+whyHTML+'</span></li>';
+      }).join('')+'</ul>';
+    }
     function cardSummary(r){
-      if(mode==='pending'){ var n=nRoads(r.ask); return (r.grant?'changed · ':'')+'requests '+n+' path'+(n===1?'':'s'); }
+      if(mode==='pending'){
+        var sum=PS.summarizeAsk(r.ask);
+        return (r.grant?'changed · ':'')+PS.countLabel(sum.items.length);
+      }
       if(r.grant==='frozen')return 'frozen — no access';
-      var g=nRoads(r.approved);
-      return g+' applied'+(r.grant==='drift'?' · drift':'');
+      var as=PS.summarizeApplied(weirsState[r.app],r.approved,r.ask);
+      return PS.countLabel(as.items.length)+(r.grant==='drift'?' · drift':'');
     }
     function cardBody(r){
       var a=r.ask;
       var meta=r.approved&&r.approved.at?'<div class="card-meta">last ruled <b>'+esc(fmtDate(r.approved.at))+'</b></div>':'';
+      var advOpen=!!advSet[r.app];
+      var advBtn='<button type="button" class="btn adv-toggle'+(advOpen?' open':'')+'" data-act="toggle-adv" aria-expanded="'+(advOpen?'true':'false')+'">Advanced '+(advOpen?'&#9662;':'&#9656;')+'</button>';
       if(mode==='pending'||editSet[r.app]){
         var adjust=editSet[r.app]&&mode!=='pending';
-        return '<div class="card-path">'+esc(a.app)+'</div>'+meta+checklistHTML(a)+'<div class="card-acts">'+(adjust?'<button class="btn" data-act="cancel">cancel</button>':'')+'<button class="btn primary" data-act="approve">apply selected</button></div>';
+        var sum=PS.summarizeAsk(a);
+        var head=r.grant?'This app updated what it wants to do:':'This app wants to do these things:';
+        var badBanner=sum.unresolvedCount?'<div class="d-warn">&#9888; '+sum.unresolvedCount+' alias reference'+(sum.unresolvedCount>1?'s':'')+' can\'t be resolved — open Advanced to inspect.</div>':'';
+        var ambNames=[];
+        ['poke','peek','make'].forEach(function(cat){ (a[cat]||[]).forEach(function(it){ var rd=roadOf(it); if(rd.charAt(0)==='@'){ var nm=aliasNameOf(rd), os=(aliasMenus[nm]||[]).filter(function(x){return !x.hidden;}); if(os.length>1&&ambNames.indexOf(nm)<0)ambNames.push(nm); } }); });
+        var ambNote=ambNames.length?'<div class="sum-note">Multiple apps provide '+esc(ambNames.join(', '))+' — open Advanced to choose which one to use.</div>':'';
+        var summaryBlock='<div class="sum-head">'+esc(head)+'</div>'
+          +badBanner
+          +summaryListHTML(sum.items,'This app does not request any extra permissions.')
+          +ambNote;
+        var advBlock='<div class="adv-panel"'+(advOpen?'':' hidden')+'>'
+          +'<div class="card-path">'+esc(a.app)+'</div>'
+          +checklistHTML(a)
+          +'</div>';
+        var primLabel=adjust?'apply selected':'approve';
+        return meta+summaryBlock+advBlock+'<div class="card-acts">'+advBtn+(adjust?'<button class="btn" data-act="cancel">cancel</button>':'')+'<button class="btn primary" data-act="approve">'+primLabel+'</button></div>';
       }
-      var note=r.pending?'<div class="d-warn">This app has changed its ask — there\'s a pending decision in the Pending tab. Below is the grant still in force.</div>':'';
-      return '<div class="card-path">'+esc(a.app)+'</div>'+meta+note+bindingsHTML(a.app)+overlayHTML(a.app)+'<div class="card-acts"><button class="btn" data-act="adjust">adjust / reapply</button></div>';
+      var note=r.pending?'<div class="d-warn">This app has changed its ask — there\'s a pending decision in the Pending tab. Below is what is currently allowed.</div>':'';
+      var appSum=PS.summarizeApplied(weirsState[r.app],r.approved,a);
+      var driftNote=appSum.hasDrift?'<div class="d-warn">Live permissions differ from what you approved. Open Advanced to inspect the weir.</div>':'';
+      var appHead=appSum.frozen?'This app is frozen — no access granted.':'This app can do these things:';
+      var deniedNote=appSum.deniedCount?'<div class="sum-note">'+appSum.deniedCount+' requested path'+(appSum.deniedCount===1?' is':'s are')+' denied — open Advanced to inspect or adjust.</div>':'';
+      var appliedSummary='<div class="sum-head">'+esc(appHead)+'</div>'
+        +(appSum.frozen?'':summaryListHTML(appSum.items,'No live permissions recorded yet.'))
+        +deniedNote;
+      var appliedAdv='<div class="adv-panel"'+(advOpen?'':' hidden')+'>'
+        +'<div class="card-path">'+esc(a.app)+'</div>'
+        +bindingsHTML(a.app)+overlayHTML(a.app)
+        +'</div>';
+      return meta+note+driftNote+appliedSummary+appliedAdv+'<div class="card-acts">'+advBtn+'<button class="btn" data-act="adjust">adjust / reapply</button></div>';
     }
 
     // ---- render ----
@@ -509,25 +560,49 @@
       cards.forEach(function(card){ card.classList.add('applying'); Array.prototype.forEach.call(card.querySelectorAll('button,input,select'),function(e){ e.disabled=true; }); });
       var post=function(b){ return fetch('/apps/grubbery/permits',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}).catch(function(){}); };
       bodies.reduce(function(p,b){ return p.then(function(){ return post(b); }); },Promise.resolve())
-        .then(function(){ bodies.forEach(function(b){ delete editSet[b.app]; }); dirty=false; return load(); })
+        .then(function(){ bodies.forEach(function(b){ delete editSet[b.app]; delete advSet[b.app]; }); dirty=false; return load(); })
         .then(function(){
           bodies.forEach(function(b){ fetch('/apps/grubbery/permits/reload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({app:b.app})}).catch(function(){}); });
           refresh(true);
         });
     }
+    function updateLegend(){
+      var anyOpen=mode==='applied'&&Object.keys(advSet).some(function(k){ return !!advSet[k]; });
+      document.getElementById('legendbar').innerHTML = !anyOpen ? '' :
+        '<span class="pair"><span class="stat active">active</span>in force on the weir</span>'+
+        '<span class="pair"><span class="stat denied">denied</span>requested, not granted</span>'+
+        '<span class="pair"><span class="stat missing">missing</span>granted, gone from the weir</span>'+
+        '<span class="pair"><span class="stat unmanaged">unmanaged</span>on the weir, not granted</span>'+
+        '<span class="pair"><span class="chip chip-drift">drift</span>weir differs from the grant (missing or unmanaged)</span>';
+    }
     function wireCard(card){
       if(!card)return; var app=card.getAttribute('data-sel'); var a=asksData.filter(function(x){return x.app===app;})[0]; if(!a)return;
-      var setg=function(o,v){ Array.prototype.forEach.call(card.querySelectorAll('.chk'),function(c){ if((c.getAttribute('data-opt')==='1')===o&&!c.disabled)c.checked=v; }); };
+      var ap=card.querySelector('[data-act=approve]');
+      var markCustom=function(){ dirty=true; if(ap)ap.textContent='apply selected'; };
+      var setg=function(o,v){ Array.prototype.forEach.call(card.querySelectorAll('.chk'),function(c){ if((c.getAttribute('data-opt')==='1')===o&&!c.disabled)c.checked=v; }); markCustom(); };
       var rq=card.querySelector('.bk-req'), op=card.querySelector('.bk-opt');
       if(rq)rq.onchange=function(){ setg(false,this.checked); };
       if(op)op.onchange=function(){ setg(true,this.checked); };
-      Array.prototype.forEach.call(card.querySelectorAll('.chk,.pick'),function(e){ e.addEventListener('change',function(){ dirty=true; }); });
-      var ap=card.querySelector('[data-act=approve]'); if(ap)ap.onclick=function(){
+      Array.prototype.forEach.call(card.querySelectorAll('.chk,.pick,.pfx,.shg'),function(e){ e.addEventListener('change',markCustom); });
+      var adv=card.querySelector('[data-act=toggle-adv]');
+      var advPanel=card.querySelector('.adv-panel');
+      if(adv&&advPanel){
+        adv.onclick=function(){
+          var next=!advSet[app];
+          if(next)advSet[app]=true; else delete advSet[app];
+          advPanel.hidden=!next;
+          adv.classList.toggle('open',next);
+          adv.setAttribute('aria-expanded',next?'true':'false');
+          adv.innerHTML='Advanced '+(next?'&#9662;':'&#9656;');
+          updateLegend();
+        };
+      }
+      if(ap)ap.onclick=function(){
         var body=collectGrant(card,a);
-        dirty=false; delete editSet[app]; act(body);
+        dirty=false; delete editSet[app]; delete advSet[app]; act(body);
       };
-      var ca=card.querySelector('[data-act=cancel]'); if(ca)ca.onclick=function(){ delete editSet[app]; dirty=false; render(); };
-      var adj=card.querySelector('[data-act=adjust]'); if(adj)adj.onclick=function(){ editSet[app]=true; render(); };
+      var ca=card.querySelector('[data-act=cancel]'); if(ca)ca.onclick=function(){ delete editSet[app]; delete advSet[app]; dirty=false; render(); };
+      var adj=card.querySelector('[data-act=adjust]'); if(adj)adj.onclick=function(){ editSet[app]=true; advSet[app]=true; render(); };
     }
     function centerCard(id,smooth){
       var cont=document.getElementById('cards'), el=document.getElementById('card-'+cssid(id));
@@ -547,17 +622,12 @@
     }
     function render(poll){
       document.getElementById('pending-badge').textContent=(function(){ var n=appRecords().filter(function(r){return r.pending;}).length; return n?n+' pending':''; })();
-      document.getElementById('legendbar').innerHTML = mode!=='applied' ? '' :
-        '<span class="pair"><span class="stat active">active</span>in force on the weir</span>'+
-        '<span class="pair"><span class="stat denied">denied</span>requested, not granted</span>'+
-        '<span class="pair"><span class="stat missing">missing</span>granted, gone from the weir</span>'+
-        '<span class="pair"><span class="stat unmanaged">unmanaged</span>on the weir, not granted</span>'+
-        '<span class="pair"><span class="chip chip-drift">drift</span>weir differs from the grant (missing or unmanaged)</span>';
+      updateLegend();
       renderSidebar();
       if(poll&&dirty&&mode!=='aliases')return;
       renderCards();
     }
-    Array.prototype.forEach.call(document.querySelectorAll('#modes button'),function(b){ b.onclick=function(){ mode=b.getAttribute('data-mode'); selected=null; editSet={}; dirty=false; Array.prototype.forEach.call(document.querySelectorAll('#modes button'),function(x){ x.classList.toggle('active',x===b); }); render(); }; });
+    Array.prototype.forEach.call(document.querySelectorAll('#modes button'),function(b){ b.onclick=function(){ mode=b.getAttribute('data-mode'); selected=null; editSet={}; advSet={}; dirty=false; Array.prototype.forEach.call(document.querySelectorAll('#modes button'),function(x){ x.classList.toggle('active',x===b); }); render(); }; });
     document.getElementById('collapse').onclick=function(){ document.getElementById('app').classList.toggle('collapsed'); };
     // on a phone the sidebar starts closed — the cards get the full width
     if(window.matchMedia('(max-width:640px)').matches)document.getElementById('app').classList.add('collapsed');

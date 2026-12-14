@@ -1,16 +1,20 @@
 var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell's own root
   // inbox bell: landscape-style notifications panel over the tiles
   var NBALL = 'apps/shell/notifications';
+  var PS = window.grubberyPermitSummary;
   var bellNotes = [];
+  var bellAdvOpen = {};
+  var bellAckNote = '';
 
   // Pending permission requests belong in the bell too. An app that has asked
   // for roads and not been answered is exactly the thing this panel exists to
   // draw the user to. The bell reads the permissions caches directly and
-  // lists each unanswered ask as an item that opens the permissions page on
-  // that app, beside the inbox's own notes. They are not read or dismissed
-  // here; they resolve by being granted.
-  function sameRoads(a, b) { a = (a || []).slice().sort(); b = (b || []).slice().sort(); return a.length === b.length && a.every(function(x, i) { return x === b[i]; }); }
-  function roadsOf(x) { return (x || []).map(function(r) { return typeof r === 'string' ? r : r.road; }); }
+  // lists each unanswered ask as a manual-grant card that opens the
+  // permissions page on that app, in its own section above regular inbox
+  // notes. They are not dismissed by "Mark all as read"; they resolve only
+  // when you review and approve (or freeze) them.
+  function sameRoads(a, b) { return PS.sameRoads(a, b); }
+  function roadsOf(x) { return (x || []).map(PS.roadOf); }
   // the asks nobody has ruled on: never approved, or approved against a
   // different declaration than the one standing now. The bell counts these
   // and the tiles warn on them, so the test lives in one place.
@@ -20,20 +24,17 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       fetch('/apps/grubbery/approved.json').then(function(r) { return r.json(); }).catch(function() { return {}; })
     ]).then(function(res) {
       var asks = res[0] || [], approved = res[1] || {};
-      return asks.filter(function(a) {
-        var ap = approved[a.app], dec = ap && ap.declared;
-        return !ap || !(dec && sameRoads(roadsOf(a.poke), roadsOf(dec.poke)) && sameRoads(roadsOf(a.peek), roadsOf(dec.peek)) && sameRoads(roadsOf(a.make), roadsOf(dec.make)));
-      });
+      return asks.filter(function(a) { return PS.isAskPending(a, approved[a.app]); });
     });
   }
   function pendingAsks() {
     return unansweredAsks().then(function(asks) {
       return asks.map(function(a) {
-        var n = roadsOf(a.poke).length + roadsOf(a.peek).length + roadsOf(a.make).length;
-        var leaf = a.app.split('/').pop();
-        return { id: 'ask:' + a.app, app: leaf, created_ms: 0, mack: null, ask: true,
-                 metadata: { title: 'wants ' + n + ' permission' + (n === 1 ? '' : 's'),
-                             body: 'Open to review and grant.',
+        var sum = PS.summarizeAsk(a);
+        return { id: 'ask:' + a.app, app: PS.displayAppName(a.app), created_ms: 0, mack: null, ask: true,
+                 askData: a, summary: sum,
+                 metadata: { title: 'This app wants to do these things:',
+                             body: '',
                              url: '/apps/grubbery/permits?app=' + encodeURIComponent(a.app) } };
       });
     });
@@ -64,17 +65,124 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     return Math.floor(s / 86400) + 'd';
   }
 
+  function bellAdvHTML(a) {
+    if (!a) return '';
+    var parts = ['<div class="bn-adv-path">' + esc(a.app || '') + '</div>'];
+    if (a.groups && a.groups.length) {
+      parts.push('<div class="bn-adv-cat">may use <b>usergroups</b></div>' +
+        a.groups.map(function(g) {
+          var k = PS.roadOf(g);
+          var pre = k.charAt(k.length - 1) === '/';
+          return '<div class="bn-adv-row"><code>' + esc(k) + '</code><span class="bn-adv-tag">' + (pre ? 'runs groups under' : 'opens paths to') + '</span></div>';
+        }).join(''));
+    }
+    if (a.names && a.names.length) {
+      parts.push('<div class="bn-adv-cat">open <b>names</b> to groups</div>' +
+        a.names.map(function(s) {
+          return '<div class="bn-adv-row"><code>@' + esc(s.alias) + '</code><span class="bn-adv-tag">' + esc((s.groups || []).join(', ')) + '</span></div>';
+        }).join(''));
+    }
+    ['poke', 'peek', 'make'].forEach(function(cat) {
+      var list = a[cat] || [];
+      if (!list.length) return;
+      parts.push('<div class="bn-adv-cat">may <b>' + esc(PS.VERBS[cat] || cat) + '</b></div>' +
+        list.map(function(it) {
+          var road = PS.roadOf(it), opt = PS.optOf(it);
+          return '<div class="bn-adv-row"><code>' + esc(road) + '</code>' + (opt ? '<span class="bn-adv-tag">optional</span>' : '') + '</div>';
+        }).join(''));
+    });
+    return parts.join('');
+  }
+
+  function renderAskCard(n) {
+    var md = n.metadata || {};
+    var sum = n.summary || PS.summarizeAsk(n.askData);
+    var advOpen = !!bellAdvOpen[n.id];
+    var d = document.createElement('div');
+    d.className = 'bn bn-ask';
+    var itemsHTML = sum.items.length
+      ? '<ul class="bn-sum-list">' + sum.items.map(function(it) {
+          var isHigh = it.kind === 'root' || it.kind === 'sys-all' || it.kind === 'cross' || it.unresolved;
+          var cls = 'bn-sum-item' + (isHigh ? ' high' : (it.level === 'broad' ? ' broad' : ''));
+          var whyHTML = (it.whys && it.whys.length) ? '<span class="bn-sum-why">' + esc(it.whys.join(' \u00b7 ')) + '</span>' : '';
+          var optHTML = it.optional ? '<span class="bn-sum-tag">optional</span>' : '';
+          var badHTML = it.unresolved ? '<span class="bn-sum-tag bad">unresolvable</span>' : '';
+          return '<li class="' + cls + '"><span class="bn-sum-dot" aria-hidden="true"></span><span class="bn-sum-text">' + esc(it.label) + badHTML + optHTML + whyHTML + '</span></li>';
+        }).join('') + '</ul>'
+      : '<div class="bn-body">This app does not request any extra permissions.</div>';
+    d.innerHTML =
+      '<div class="bn-ask-body">' +
+        '<div class="bn-ask-top">' +
+          '<span class="bn-app">' + esc(n.app) + '</span>' +
+          '<span class="bn-req-badge">Manual approval</span>' +
+        '</div>' +
+        '<div class="bn-title">' + esc(md.title || 'This app wants to do these things:') + '</div>' +
+        itemsHTML +
+        '<div class="bn-adv-panel"' + (advOpen ? '' : ' hidden') + '>' + bellAdvHTML(n.askData) + '</div>' +
+        '<div class="bn-ask-foot">' +
+          '<button type="button" class="hdr-btn bn-adv-btn' + (advOpen ? ' open' : '') + '" aria-expanded="' + (advOpen ? 'true' : 'false') + '">Advanced ' + (advOpen ? '&#9662;' : '&#9656;') + '</button>' +
+          '<button type="button" class="hdr-btn primary bn-review-btn">Review</button>' +
+        '</div>' +
+      '</div>';
+    var advBtn = d.querySelector('.bn-adv-btn');
+    var advPanel = d.querySelector('.bn-adv-panel');
+    advBtn.onclick = function(e) {
+      e.stopPropagation();
+      var next = !bellAdvOpen[n.id];
+      if (next) bellAdvOpen[n.id] = true; else delete bellAdvOpen[n.id];
+      advPanel.hidden = !next;
+      advBtn.classList.toggle('open', next);
+      advBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
+      advBtn.innerHTML = 'Advanced ' + (next ? '&#9662;' : '&#9656;');
+    };
+    var revBtn = d.querySelector('.bn-review-btn');
+    revBtn.onclick = function(e) {
+      e.stopPropagation();
+      location.href = md.url;
+    };
+    return d;
+  }
+
   function bellRender() {
     var el = document.getElementById('bell-notes');
     el.innerHTML = '';
-    var anyUnacked = bellNotes.some(function(n) { return n.mack == null && !n.ask; });
-    document.getElementById('bell-ack-all').style.display = anyUnacked ? '' : 'none';
-    if (!bellNotes.length) {
+    var asks = bellNotes.filter(function(n) { return !!n.ask; })
+      .sort(function(a, b) { return String(a.app || '').localeCompare(String(b.app || '')); });
+    var notes = bellNotes.filter(function(n) { return !n.ask; })
+      .sort(function(a, b) { return (b.created_ms || 0) - (a.created_ms || 0); });
+    var anyUnacked = notes.some(function(n) { return n.mack == null; });
+    var ackBtn = document.getElementById('bell-ack-all');
+    ackBtn.style.display = anyUnacked ? '' : 'none';
+    ackBtn.title = asks.length
+      ? 'Marks notifications as read. Permission requests require manual review and are not dismissed.'
+      : 'Mark all notifications as read';
+    if (!asks.length && !notes.length) {
       el.innerHTML = '<div class="bn-empty">nothing here — a quiet ship</div>';
       return;
     }
-    bellNotes.slice().sort(function(a, b) { return b.created_ms - a.created_ms; })
-      .forEach(function(n) {
+    if (bellAckNote && asks.length) {
+      var banner = document.createElement('div');
+      banner.className = 'bn-ack-note';
+      banner.textContent = bellAckNote;
+      el.appendChild(banner);
+    }
+    if (asks.length) {
+      var secHead = document.createElement('div');
+      secHead.className = 'bn-sec-head';
+      secHead.innerHTML =
+        '<div class="bn-sec-title">Permission requests <span class="bn-sec-count">' + asks.length + '</span></div>' +
+        '<div class="bn-sec-sub">Manual approval required — these are not dismissed by \u201cMark all as read\u201d and stay until you review and grant (or freeze) them.</div>';
+      el.appendChild(secHead);
+      asks.forEach(function(n) { el.appendChild(renderAskCard(n)); });
+    }
+    if (notes.length) {
+      if (asks.length) {
+        var noteHead = document.createElement('div');
+        noteHead.className = 'bn-sec-head bn-sec-notes';
+        noteHead.innerHTML = '<div class="bn-sec-title">Notifications</div>';
+        el.appendChild(noteHead);
+      }
+      notes.forEach(function(n) {
         var md = n.metadata || {};
         var acked = n.mack != null;
         var d = document.createElement('div');
@@ -88,18 +196,6 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
           '</div>';
         var acts = document.createElement('div');
         acts.className = 'bn-acts';
-        if (n.ask) {
-          var g = document.createElement('button');
-          g.className = 'hdr-btn';
-          g.textContent = 'Review';
-          g.onclick = function(e) { e.stopPropagation(); location.href = md.url; };
-          acts.appendChild(g);
-          d.appendChild(acts);
-          d.style.cursor = 'pointer';
-          d.onclick = function() { location.href = md.url; };
-          el.appendChild(d);
-          return;
-        }
         if (!acked) {
           var b = document.createElement('button');
           b.className = 'hdr-btn';
@@ -123,6 +219,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
         }
         el.appendChild(d);
       });
+    }
   }
 
   function bellPoke(body, cb) {
@@ -345,6 +442,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     if (e.target === document.getElementById('bell-backdrop')) closeBellNow();
   }
   function closeBellNow() {
+    bellAckNote = '';
     document.getElementById('bell-backdrop').classList.remove('open');
   }
   function bellClear(id) {
@@ -360,8 +458,13 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   }
   function bellAckAll() {
     var un = bellNotes.filter(function(n) { return n.mack == null && !n.ask; });
+    var hasAsks = bellNotes.some(function(n) { return !!n.ask; });
     var left = un.length;
     if (!left) return;
+    if (hasAsks) {
+      bellAckNote = 'Notifications marked as read. Permission requests require manual review and stay until approved or frozen.';
+      bellRender();
+    }
     un.forEach(function(n) {
       bellPoke({ action: 'ack', id: n.id }, function() {
         if (--left <= 0) setTimeout(function() { bellFetch().then(bellRender); }, 350);

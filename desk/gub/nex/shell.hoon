@@ -18,6 +18,7 @@
 /<  feather-icons  /lib/feather-icons.hoon
 /<  app-js         shell/ui/app.js
 /<  push-js        shell/ui/push.js
+/<  permit-summary-js  shell/ui/permit-summary.js
 /<  app-css        shell/ui/style.css
 /<  permits-html   shell/ui/permits.html
 /<  home-html      shell/ui/home.html
@@ -84,6 +85,7 @@
           [%fall %| /ui/requests empty-dir:loader]
           [%over %& [/ui %'app.js'] [[/ %mime] app-js]]
           [%over %& [/ui %'push.js'] [[/ %mime] push-js]]
+          [%over %& [/ui %'permit-summary.js'] [[/ %mime] permit-summary-js]]
           [%over %& [/ui %'style.css'] [[/ %mime] app-css]]
           [%over %& [/ui %'permits.html'] [[/ %mime] permits-html]]
           [%fall %| /ui/peers empty-dir:loader]
@@ -914,6 +916,7 @@
         ::  because a device's subscription is per origin, not per page
         ?:  ?|  ?=([%'app.js' ~] suffix)
                 ?=([%'push.js' ~] suffix)
+                ?=([%'permit-summary.js' ~] suffix)
                 ?=([%'style.css' ~] suffix)
             ==
           =/  fname=@ta  ?>(?=([@ ~] suffix) i.suffix)
