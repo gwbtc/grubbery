@@ -37,6 +37,7 @@
             <a class="set-item" href="/apps/grubbery/permits">Permission Management<span class="set-sub">What each app may reach</span></a>
             <button class="set-item" onclick="closeProfileNow(); openAdd('mine')">Installed Apps<span class="set-sub">The apps on this ship</span></button>
             <label class="set-item set-check"><input type="checkbox" id="pref-solo" onchange="savePref('hide-solo-suites', !this.checked)"><span>Show single-app suites<span class="set-sub">A desk that installs one app gets a card of its own in Suites</span></span></label>
+            <button id="reset-layout-btn" class="set-item" onclick="resetTileLayout()" style="display:none">Reset Tile Order<span class="set-sub">Clear pinned tiles and restore alphabetical order</span></button>
             <div class="prof-label">this ship</div>
             <button id="prof-ship" class="prof-ship" onclick="copyShip()">…</button>
             <div id="prof-copied" class="prof-copied"></div>
@@ -182,6 +183,7 @@
           <dl id="edit-fields"></dl>
         </div>
         <div id="card-actions">
+          <button id="edit-pin" class="hdr-btn">pin</button>
           <button id="edit-hide" class="hdr-btn">hide</button>
           <button id="edit-uninstall" class="hdr-btn danger">delete tile</button>
           <button id="edit-edit" class="hdr-btn">edit</button>

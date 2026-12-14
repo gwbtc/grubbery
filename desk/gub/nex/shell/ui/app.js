@@ -140,6 +140,10 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   function openSettings() {
     setMenu();
     document.getElementById('pref-solo').checked = !prefs['hide-solo-suites'];
+    var resetBtn = document.getElementById('reset-layout-btn');
+    if (resetBtn) {
+      resetBtn.style.display = (getPinned().length || getOrder().length) ? '' : 'none';
+    }
     document.getElementById('profile-backdrop').classList.add('open');
     document.getElementById('prof-copied').textContent = '';
     fetch('/apps/grubbery/profile.json')
@@ -389,6 +393,218 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   // app root -> its weir.json ask is unanswered. Filled by loadTiles.
   var needsGrant = {};
 
+  var PIN_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path></svg>';
+  var suppressClickUntil = 0;
+
+  // pure tile layout helpers: ordering, pinning, drag-drop transitions and
+  // keyboard steps. Kept side-effect-free so the same rules drive desktop
+  // drag-and-drop, touch long-press, keyboard reordering and unit tests.
+  var tileLayout = (function() {
+    function cleanNames(arr) {
+      if (!Array.isArray(arr)) return [];
+      var seen = {}, out = [];
+      for (var i = 0; i < arr.length; i++) {
+        var n = arr[i];
+        if (typeof n !== 'string' || !n || seen[n]) continue;
+        seen[n] = true;
+        out.push(n);
+      }
+      return out;
+    }
+    function sameList(a, b) {
+      if (a.length !== b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i] !== b[i]) return false;
+      }
+      return true;
+    }
+    function isPinned(name, pinned) {
+      return cleanNames(pinned).indexOf(name) !== -1;
+    }
+    function indexMap(list) {
+      var m = {};
+      for (var i = 0; i < list.length; i++) m[list[i]] = i;
+      return m;
+    }
+    function cmpAlpha(a, b) {
+      return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+    }
+    // split a visible tile list into pinned (in pinned order) and unpinned
+    // (in custom order, with new/unordered tiles appended alphabetically).
+    function partitionAndOrder(tiles, pinned, order) {
+      var pList = cleanNames(pinned);
+      var oList = cleanNames(order);
+      var pIdx = indexMap(pList);
+      var oIdx = indexMap(oList);
+      var pinnedTiles = [], unpinnedTiles = [];
+      for (var i = 0; i < tiles.length; i++) {
+        var t = tiles[i];
+        if (pIdx[t.name] !== undefined) pinnedTiles.push(t);
+        else unpinnedTiles.push(t);
+      }
+      pinnedTiles.sort(function(a, b) { return pIdx[a.name] - pIdx[b.name]; });
+      unpinnedTiles.sort(function(a, b) {
+        var ia = oIdx[a.name], ib = oIdx[b.name];
+        if (ia !== undefined && ib !== undefined) return ia - ib;
+        if (ia !== undefined) return -1;
+        if (ib !== undefined) return 1;
+        return cmpAlpha(a, b);
+      });
+      return {
+        pinned: pinnedTiles,
+        unpinned: unpinnedTiles,
+        all: pinnedTiles.concat(unpinnedTiles)
+      };
+    }
+    // weave a reordered subset back into a global order list without
+    // disturbing the relative order of tiles from other tabs or hidden tiles.
+    function mergeGroupOrder(globalList, newGroupOrder) {
+      var cur = cleanNames(globalList);
+      var grp = cleanNames(newGroupOrder);
+      var inGrp = indexMap(grp);
+      var out = [], gi = 0;
+      for (var i = 0; i < cur.length; i++) {
+        if (inGrp[cur[i]] !== undefined) {
+          if (gi < grp.length) out.push(grp[gi++]);
+        } else {
+          out.push(cur[i]);
+        }
+      }
+      while (gi < grp.length) out.push(grp[gi++]);
+      return cleanNames(out);
+    }
+    function insertRelative(list, item, target, after) {
+      var rest = list.filter(function(n) { return n !== item; });
+      var idx = rest.indexOf(target);
+      if (idx < 0) {
+        rest.push(item);
+        return rest;
+      }
+      rest.splice(after ? idx + 1 : idx, 0, item);
+      return rest;
+    }
+    function togglePin(name, pinned, order) {
+      var p = cleanNames(pinned);
+      var o = cleanNames(order);
+      if (!name) return { pinned: p, order: o, changed: false };
+      var idx = p.indexOf(name);
+      var nextPinned = idx >= 0
+        ? p.slice(0, idx).concat(p.slice(idx + 1))
+        : p.concat([name]);
+      return { pinned: nextPinned, order: o, changed: true };
+    }
+    function namesOf(tiles) {
+      return tiles.map(function(t) { return t.name; });
+    }
+    function reorderByDrop(draggedName, targetName, placeAfter, visibleTiles, pinned, order) {
+      var p = cleanNames(pinned);
+      var o = cleanNames(order);
+      if (!draggedName || !targetName || draggedName === targetName) {
+        return { pinned: p, order: o, changed: false };
+      }
+      var grouped = partitionAndOrder(visibleTiles, p, o);
+      var curPinned = namesOf(grouped.pinned);
+      var curUnpinned = namesOf(grouped.unpinned);
+      var dragWasPinned = curPinned.indexOf(draggedName) !== -1;
+      var dragWasUnpinned = curUnpinned.indexOf(draggedName) !== -1;
+      var targetIsPinned = curPinned.indexOf(targetName) !== -1;
+      var targetIsUnpinned = curUnpinned.indexOf(targetName) !== -1;
+      if ((!dragWasPinned && !dragWasUnpinned) || (!targetIsPinned && !targetIsUnpinned)) {
+        return { pinned: p, order: o, changed: false };
+      }
+      var nextPinned = p, nextOrder = o, nextGroup;
+      if (dragWasPinned && targetIsPinned) {
+        nextGroup = insertRelative(curPinned, draggedName, targetName, placeAfter);
+        if (sameList(nextGroup, curPinned)) return { pinned: p, order: o, changed: false };
+        nextPinned = mergeGroupOrder(p, nextGroup);
+      } else if (!dragWasPinned && !targetIsPinned) {
+        nextGroup = insertRelative(curUnpinned, draggedName, targetName, placeAfter);
+        if (sameList(nextGroup, curUnpinned)) return { pinned: p, order: o, changed: false };
+        nextOrder = mergeGroupOrder(o, nextGroup);
+      } else if (!dragWasPinned && targetIsPinned) {
+        nextGroup = insertRelative(curPinned, draggedName, targetName, placeAfter);
+        nextPinned = mergeGroupOrder(p, nextGroup);
+      } else {
+        nextPinned = p.filter(function(n) { return n !== draggedName; });
+        nextGroup = insertRelative(curUnpinned, draggedName, targetName, placeAfter);
+        nextOrder = mergeGroupOrder(o, nextGroup);
+      }
+      return {
+        pinned: nextPinned,
+        order: nextOrder,
+        changed: !sameList(nextPinned, p) || !sameList(nextOrder, o)
+      };
+    }
+    function dropOnSection(draggedName, targetSection, visibleTiles, pinned, order) {
+      var p = cleanNames(pinned);
+      var o = cleanNames(order);
+      if (!draggedName) return { pinned: p, order: o, changed: false };
+      var grouped = partitionAndOrder(visibleTiles, p, o);
+      var curPinned = namesOf(grouped.pinned);
+      var curUnpinned = namesOf(grouped.unpinned);
+      var inPinned = curPinned.indexOf(draggedName) !== -1;
+      var inUnpinned = curUnpinned.indexOf(draggedName) !== -1;
+      if (!inPinned && !inUnpinned) return { pinned: p, order: o, changed: false };
+      if (targetSection === 'pinned') {
+        var nextPinGrp = [draggedName].concat(curPinned.filter(function(n) { return n !== draggedName; }));
+        if (inPinned && sameList(nextPinGrp, curPinned)) return { pinned: p, order: o, changed: false };
+        var nextPinned = mergeGroupOrder(p, nextPinGrp);
+        return { pinned: nextPinned, order: o, changed: !sameList(nextPinned, p) };
+      }
+      if (targetSection === 'unpinned') {
+        var unpinned = p.filter(function(n) { return n !== draggedName; });
+        var nextUnpGrp = [draggedName].concat(curUnpinned.filter(function(n) { return n !== draggedName; }));
+        if (inUnpinned && sameList(nextUnpGrp, curUnpinned)) return { pinned: p, order: o, changed: false };
+        var nextOrder = mergeGroupOrder(o, nextUnpGrp);
+        return {
+          pinned: unpinned,
+          order: nextOrder,
+          changed: !sameList(unpinned, p) || !sameList(nextOrder, o)
+        };
+      }
+      return { pinned: p, order: o, changed: false };
+    }
+    function moveByStep(name, delta, visibleTiles, pinned, order) {
+      var p = cleanNames(pinned);
+      var o = cleanNames(order);
+      if (!name || !delta) return { pinned: p, order: o, changed: false };
+      var grouped = partitionAndOrder(visibleTiles, p, o);
+      var curPinned = namesOf(grouped.pinned);
+      var curUnpinned = namesOf(grouped.unpinned);
+      var inPinned = curPinned.indexOf(name);
+      if (inPinned !== -1) {
+        var ni = inPinned + delta;
+        if (ni < 0 || ni >= curPinned.length) return { pinned: p, order: o, changed: false };
+        var nextP = curPinned.slice();
+        nextP.splice(inPinned, 1);
+        nextP.splice(ni, 0, name);
+        return { pinned: mergeGroupOrder(p, nextP), order: o, changed: true };
+      }
+      var inUnpinned = curUnpinned.indexOf(name);
+      if (inUnpinned !== -1) {
+        var nu = inUnpinned + delta;
+        if (nu < 0 || nu >= curUnpinned.length) return { pinned: p, order: o, changed: false };
+        var nextU = curUnpinned.slice();
+        nextU.splice(inUnpinned, 1);
+        nextU.splice(nu, 0, name);
+        return { pinned: p, order: mergeGroupOrder(o, nextU), changed: true };
+      }
+      return { pinned: p, order: o, changed: false };
+    }
+    return {
+      cleanNames: cleanNames,
+      sameList: sameList,
+      isPinned: isPinned,
+      partitionAndOrder: partitionAndOrder,
+      mergeGroupOrder: mergeGroupOrder,
+      insertRelative: insertRelative,
+      togglePin: togglePin,
+      reorderByDrop: reorderByDrop,
+      dropOnSection: dropOnSection,
+      moveByStep: moveByStep
+    };
+  })();
+
   function buildTile(t) {
     var d = document.createElement('div');
     d.className = t.image ? 'tile has-img' : 'tile';
@@ -406,6 +622,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       d.classList.add('ungranted');
       var warn = document.createElement('a');
       warn.className = 'tile-warn';
+      warn.draggable = false;
       warn.href = '/apps/grubbery/permits?app=' + encodeURIComponent(t.root);
       warn.onclick = function(e) { e.stopPropagation(); };
       warn.title = 'Review and grant this app\'s permissions';
@@ -415,6 +632,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     if (t.image) {
       var img = document.createElement('img');
       img.className = 'tile-img';
+      img.draggable = false;
       img.src = t.image;
       img.onload = function() { this.closest('.tile').classList.add('loaded'); };
       img.onerror = function() { this.style.display='none'; this.closest('.tile').classList.add('loaded'); };
@@ -443,8 +661,17 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     d.appendChild(lbl);
     var acts = document.createElement('div');
     acts.className = 'tile-actions';
+    var pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'tile-pin-btn';
+    pinBtn.draggable = false;
+    pinBtn.innerHTML = PIN_SVG;
+    pinBtn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); togglePinTile(t.name); };
+    acts.appendChild(pinBtn);
     var btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'tile-edit';
+    btn.draggable = false;
     btn.textContent = 'view';
     btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); viewTile(d, t.name); };
     acts.appendChild(btn);
@@ -452,8 +679,15 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     if (t.href) {
       var a = document.createElement('a');
       a.className = 'tile-link';
+      a.draggable = false;
       a.href = t.href;
       a.target = '_blank';
+      a.onclick = function(e) {
+        if (Date.now() < suppressClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      };
       d.appendChild(a);
     }
     return d;
@@ -470,21 +704,68 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   // launcher preferences, kept on the ship (see +read-launcher). The page
   // never holds the defaults: what the endpoint answers IS the setting.
   var prefs = {};
+  var prefFlushInFlight = false;
+  var prefPendingPatch = null;
+  function getPinned() { return tileLayout.cleanNames(prefs.pinned); }
+  function getOrder() { return tileLayout.cleanNames(prefs.order); }
+  function isTilePinned(name) { return tileLayout.isPinned(name, prefs.pinned); }
   function loadPrefs() {
     return fetch('/apps/grubbery/launcher.json')
       .then(function(r) { return r.json(); })
-      .then(function(p) { prefs = p || {}; })
-      .catch(function() { prefs = {}; });
+      .then(function(p) {
+        prefs = p || {};
+        if (prefPendingPatch) {
+          Object.keys(prefPendingPatch).forEach(function(k) {
+            prefs[k] = prefPendingPatch[k];
+          });
+        }
+      })
+      .catch(function() { prefs = prefs || {}; });
   }
-  function savePref(key, val) {
-    prefs[key] = val;
-    var body = {}; body[key] = val;
+  // serialize preference POSTs and coalesce rapid drags/pins so an older
+  // write can never land after a newer one on the ship.
+  function flushPrefs() {
+    if (prefFlushInFlight || !prefPendingPatch) return;
+    var body = prefPendingPatch;
+    prefPendingPatch = null;
+    prefFlushInFlight = true;
     fetch('/grubbery/tiles/launcher', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body)
-    }).then(function() { paintTiles(); });
+    })
+      .catch(function() {})
+      .then(function() {
+        prefFlushInFlight = false;
+        if (prefPendingPatch) flushPrefs();
+      });
+  }
+  function savePrefs(patch) {
+    if (!patch || typeof patch !== 'object') return;
+    if (!prefPendingPatch) prefPendingPatch = {};
+    Object.keys(patch).forEach(function(k) {
+      prefs[k] = patch[k];
+      prefPendingPatch[k] = patch[k];
+    });
     paintTiles();
+    flushPrefs();
+  }
+  function savePref(key, val) {
+    var patch = {};
+    patch[key] = val;
+    savePrefs(patch);
+  }
+  function togglePinTile(name) {
+    var next = tileLayout.togglePin(name, getPinned(), getOrder());
+    if (!next.changed) return;
+    savePrefs({ pinned: next.pinned });
+  }
+  function resetTileLayout() {
+    dialog('Clear pinned tiles and restore alphabetical order?', { ok: 'Reset', danger: true }).then(function(yes) {
+      if (!yes) return;
+      savePrefs({ pinned: [], order: [] });
+      closeProfileNow();
+    });
   }
   // a desk that ships exactly one app is that app; its tile is already in
   // the grid. A desk with none still shows — that is the only place the
@@ -627,7 +908,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       tilesDiv.appendChild(e);
       return;
     }
-    kids.forEach(function(t) { tilesDiv.appendChild(getTileEl(t)); });
+    paintTileGroup(kids, 'More', true);
   }
 
   // clicking away closes the open suite: anywhere that is not a tile and
@@ -636,7 +917,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   document.addEventListener('click', function(e) {
     if (!openSuite || tileTab !== 'suite') return;
     if (!e.target.closest) return;
-    if (e.target.closest('.tile, .suite-strip')) return;
+    if (e.target.closest('.tile, .suite-strip, .tiles-sep')) return;
     // an overlay sits on top of the grid rather than being part of it, so a
     // click inside one — the tile card, a dialog, the desks panel — is not a
     // click away from the open suite. That includes the backdrop itself,
@@ -711,8 +992,67 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     tileEls[t.name] = { el: el, sig: sig };
     return el;
   }
+  function syncTileEl(el, pinned, reorderable) {
+    el.classList.toggle('is-pinned', !!pinned);
+    el.classList.toggle('reorderable', !!reorderable);
+    el.draggable = !!reorderable;
+    var pb = el.querySelector('.tile-pin-btn');
+    if (pb) {
+      pb.title = pinned ? 'Unpin' : 'Pin to top';
+      pb.setAttribute('aria-label', pinned ? 'Unpin' : 'Pin to top');
+      pb.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    }
+    return el;
+  }
+  function makeSectionSep(label, section) {
+    var sep = document.createElement('div');
+    sep.className = 'tiles-sep';
+    sep.dataset.section = section;
+    sep.textContent = label;
+    return sep;
+  }
+  function paintTileGroup(list, unpinnedLabel, reorderable) {
+    if (!reorderable) {
+      list.forEach(function(t) {
+        tilesDiv.appendChild(syncTileEl(getTileEl(t), isTilePinned(t.name), false));
+      });
+      return;
+    }
+    var grouped = tileLayout.partitionAndOrder(list, getPinned(), getOrder());
+    if (grouped.pinned.length) {
+      tilesDiv.appendChild(makeSectionSep('Pinned', 'pinned'));
+      grouped.pinned.forEach(function(t) {
+        tilesDiv.appendChild(syncTileEl(getTileEl(t), true, true));
+      });
+      if (grouped.unpinned.length) {
+        tilesDiv.appendChild(makeSectionSep(unpinnedLabel || 'All', 'unpinned'));
+      }
+    }
+    grouped.unpinned.forEach(function(t) {
+      tilesDiv.appendChild(syncTileEl(getTileEl(t), false, true));
+    });
+  }
+  function tabSectionLabel(tab) {
+    if (tab === 'app') return 'Apps';
+    if (tab === 'utility') return 'Utilities';
+    return 'Other';
+  }
+  function currentGridTiles() {
+    if (showingHidden) return [];
+    if (tileTab === 'suite') {
+      if (!openSuite) return [];
+      var open = suitesShown().filter(function(d) { return d.name === openSuite; })[0];
+      return open ? kidsOf(open) : [];
+    }
+    return allTiles.filter(function(t) {
+      if (t.hidden) return false;
+      var k = kindOf(t);
+      return tileTab === 'other' ? (k !== 'app' && k !== 'utility') : k === tileTab;
+    });
+  }
   function paintTiles() {
     while (tilesTop.firstChild) tilesTop.removeChild(tilesTop.firstChild);
+    tilesDiv.classList.toggle('hidden-view', showingHidden);
     var tabsEl = document.getElementById('tile-tabs');
     if (tileTab === 'suite' && !showingHidden) {
       if (tabsEl) tabsEl.style.display = '';
@@ -723,6 +1063,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     var visible = allTiles.filter(function(t) { return !t.hidden; });
     var hidden = allTiles.filter(function(t) { return t.hidden; });
     if (showingHidden && !hidden.length) showingHidden = false;
+    tilesDiv.classList.toggle('hidden-view', showingHidden);
     // the hidden view shows every hidden tile regardless of tab; the normal
     // view is filtered to the current tab. 'Other' is the catch-all: any
     // kind that is not 'app' or 'utility' lands there — a missing kind, or
@@ -743,11 +1084,217 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       tilesDiv.appendChild(emptyNote(showingHidden ? 'no hidden tiles'
         : (tileTab === 'other' ? 'nothing here' : 'no ' + tileTab + ' tiles yet')));
     } else {
-      list.forEach(function(t) { tilesDiv.appendChild(getTileEl(t)); });
+      paintTileGroup(list, tabSectionLabel(tileTab), !showingHidden);
       if (loadingTile && !showingHidden) tilesDiv.appendChild(loadingTile);
     }
     updateHiddenBtn(hidden.length);
   }
+
+  // drag-and-drop reordering on the tile grid: desktop HTML5 drag events,
+  // touch long-press fallback, and Alt+Arrow keyboard steps.
+  var dragState = null;
+  var dropIndicatorEl = null;
+  var touchHoldTimer = null;
+  var touchStartPos = null;
+  function clearDropIndicator() {
+    if (!dropIndicatorEl) return;
+    dropIndicatorEl.classList.remove('drop-before', 'drop-after', 'drop-over');
+    dropIndicatorEl = null;
+  }
+  function clearDragUI() {
+    clearDropIndicator();
+    tilesDiv.classList.remove('drag-active');
+    Array.prototype.forEach.call(tilesDiv.querySelectorAll('.tile.dragging'), function(el) {
+      el.classList.remove('dragging');
+    });
+    dragState = null;
+  }
+  // find the nearest reorderable tile when the pointer is over the grid gap
+  // between tiles, so dropping in a 20px gutter still lands cleanly.
+  function nearestTileAt(clientX, clientY) {
+    var best = null, bestDist = 52;
+    var nodes = tilesDiv.querySelectorAll('.tile.reorderable[data-tile]');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (!el.getBoundingClientRect) continue;
+      var r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      var dx = clientX < r.left ? (r.left - clientX) : (clientX > r.right ? (clientX - r.right) : 0);
+      var dy = clientY < r.top ? (r.top - clientY) : (clientY > r.bottom ? (clientY - r.bottom) : 0);
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = el;
+      }
+    }
+    return best;
+  }
+  function updateDropTarget(clientX, clientY, directTarget) {
+    if (!dragState) return;
+    var sep = directTarget && directTarget.closest ? directTarget.closest('.tiles-sep[data-section]') : null;
+    if (sep && sep.parentNode === tilesDiv) {
+      if (dropIndicatorEl !== sep) {
+        clearDropIndicator();
+        dropIndicatorEl = sep;
+      }
+      sep.classList.add('drop-over');
+      dragState.section = sep.dataset.section;
+      dragState.targetName = null;
+      return;
+    }
+    var tile = directTarget && directTarget.closest ? directTarget.closest('.tile.reorderable[data-tile]') : null;
+    if (!tile || tile.parentNode !== tilesDiv) {
+      tile = nearestTileAt(clientX, clientY);
+    }
+    if (!tile || tile.dataset.tile === dragState.name) {
+      clearDropIndicator();
+      dragState.targetName = null;
+      dragState.section = null;
+      return;
+    }
+    var rect = tile.getBoundingClientRect ? tile.getBoundingClientRect() : { left: 0, width: 256 };
+    var after = (clientX - rect.left) > (rect.width / 2);
+    if (dropIndicatorEl !== tile) {
+      clearDropIndicator();
+      dropIndicatorEl = tile;
+    }
+    tile.classList.toggle('drop-before', !after);
+    tile.classList.toggle('drop-after', after);
+    dragState.targetName = tile.dataset.tile;
+    dragState.after = after;
+    dragState.section = null;
+  }
+  function commitDrop(st) {
+    if (!st || !st.name) return;
+    var visible = currentGridTiles();
+    var res = null;
+    if (st.section) {
+      res = tileLayout.dropOnSection(st.name, st.section, visible, getPinned(), getOrder());
+    } else if (st.targetName && st.targetName !== st.name) {
+      res = tileLayout.reorderByDrop(st.name, st.targetName, st.after, visible, getPinned(), getOrder());
+    }
+    if (res && res.changed) {
+      savePrefs({ pinned: res.pinned, order: res.order });
+    }
+  }
+  tilesDiv.addEventListener('dragstart', function(e) {
+    if (showingHidden) return;
+    var target = e.target;
+    if (target && target.closest && target.closest('.tile-actions, .tile-warn')) {
+      e.preventDefault();
+      return;
+    }
+    var tile = target && target.closest ? target.closest('.tile.reorderable[data-tile]') : null;
+    if (!tile || tile.parentNode !== tilesDiv) return;
+    dragState = { name: tile.dataset.tile, targetName: null, after: false, section: null };
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', dragState.name); } catch (_) {}
+    }
+    tilesDiv.classList.add('drag-active');
+    var markDragging = function() {
+      if (dragState && dragState.name === tile.dataset.tile) tile.classList.add('dragging');
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(markDragging);
+    else markDragging();
+  });
+  tilesDiv.addEventListener('dragover', function(e) {
+    if (!dragState) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    updateDropTarget(e.clientX, e.clientY, e.target);
+  });
+  tilesDiv.addEventListener('dragleave', function(e) {
+    if (!dragState) return;
+    if (e.relatedTarget && tilesDiv.contains(e.relatedTarget)) return;
+    clearDropIndicator();
+    dragState.targetName = null;
+    dragState.section = null;
+  });
+  tilesDiv.addEventListener('drop', function(e) {
+    if (!dragState) return;
+    e.preventDefault();
+    updateDropTarget(e.clientX, e.clientY, e.target);
+    var st = dragState;
+    suppressClickUntil = Date.now() + 250;
+    clearDragUI();
+    commitDrop(st);
+  });
+  tilesDiv.addEventListener('dragend', function() {
+    if (dragState) suppressClickUntil = Date.now() + 250;
+    clearDragUI();
+  });
+
+  // touch long-press reordering: a 350ms hold without scrolling picks up a
+  // tile so normal vertical swipes still scroll the grid uninterrupted.
+  function cancelTouchHold() {
+    if (touchHoldTimer) { clearTimeout(touchHoldTimer); touchHoldTimer = null; }
+    touchStartPos = null;
+  }
+  tilesDiv.addEventListener('touchstart', function(e) {
+    if (showingHidden || !e.touches || e.touches.length !== 1) return;
+    var target = e.target;
+    if (target && target.closest && target.closest('.tile-actions, .tile-warn')) return;
+    var tile = target && target.closest ? target.closest('.tile.reorderable[data-tile]') : null;
+    if (!tile || tile.parentNode !== tilesDiv) return;
+    var t0 = e.touches[0];
+    touchStartPos = { x: t0.clientX, y: t0.clientY, name: tile.dataset.tile, el: tile };
+    touchHoldTimer = setTimeout(function() {
+      touchHoldTimer = null;
+      if (!touchStartPos) return;
+      dragState = { name: touchStartPos.name, targetName: null, after: false, section: null, touch: true };
+      tilesDiv.classList.add('drag-active');
+      touchStartPos.el.classList.add('dragging');
+      if (navigator.vibrate) try { navigator.vibrate(15); } catch (_) {}
+    }, 350);
+  }, { passive: true });
+  tilesDiv.addEventListener('touchmove', function(e) {
+    if (!e.touches || !e.touches.length) return;
+    var t0 = e.touches[0];
+    if (touchHoldTimer && touchStartPos) {
+      if (Math.abs(t0.clientX - touchStartPos.x) > 8 || Math.abs(t0.clientY - touchStartPos.y) > 8) {
+        cancelTouchHold();
+      }
+      return;
+    }
+    if (dragState && dragState.touch) {
+      e.preventDefault();
+      var under = document.elementFromPoint ? document.elementFromPoint(t0.clientX, t0.clientY) : null;
+      updateDropTarget(t0.clientX, t0.clientY, under);
+    }
+  }, { passive: false });
+  tilesDiv.addEventListener('touchend', function() {
+    cancelTouchHold();
+    if (!dragState || !dragState.touch) return;
+    var st = dragState;
+    suppressClickUntil = Date.now() + 250;
+    clearDragUI();
+    commitDrop(st);
+  });
+  tilesDiv.addEventListener('touchcancel', function() {
+    cancelTouchHold();
+    if (dragState && dragState.touch) clearDragUI();
+  });
+
+  // keyboard reordering: Alt+ArrowLeft / Alt+ArrowRight moves the focused
+  // tile within its section (pinned or unpinned).
+  tilesDiv.addEventListener('keydown', function(e) {
+    if (showingHidden || !e.altKey) return;
+    var delta = e.key === 'ArrowLeft' ? -1 : (e.key === 'ArrowRight' ? 1 : 0);
+    if (!delta) return;
+    var tile = e.target && e.target.closest ? e.target.closest('.tile.reorderable[data-tile]') : null;
+    if (!tile || tile.parentNode !== tilesDiv) return;
+    e.preventDefault();
+    var name = tile.dataset.tile;
+    var res = tileLayout.moveByStep(name, delta, currentGridTiles(), getPinned(), getOrder());
+    if (!res.changed) return;
+    savePrefs({ pinned: res.pinned, order: res.order });
+    var moved = tileEls[name] && tileEls[name].el;
+    if (moved) {
+      var focusTarget = moved.querySelector('.tile-link') || moved.querySelector('.tile-pin-btn');
+      if (focusTarget && focusTarget.focus) focusTarget.focus();
+    }
+  });
   // after the active tab has painted, build the remaining tiles in the
   // background, one per idle tick. Building a tile creates its <img> and
   // sets .src, which starts the download even though the node is not in
@@ -960,17 +1507,19 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     // an app's icon is served by the shell itself; only a pinned link's
     // image is something you chose
     if (t.image && t.image.indexOf('/grubbery/tiles/icon/') !== 0) row('Image', mono(t.image));
+    if (isTilePinned(t.name)) row('Pinned', text('pinned to top of grid'));
     if (t.hidden) row('Shown', text('hidden from the home grid'));
   }
 
   // the same modal a tile uses, filled from a desk. A desk is not a tile:
-  // nothing here is editable, hideable or deletable, so the three header
+  // nothing here is editable, hideable or deletable, so the header
   // buttons stay down and the desk itself is reached from a row.
   function viewSuite(d, kids) {
     editTitle.textContent = d.title || d.name;
     editStatus.textContent = '';
     show('edit-edit', false);
     show('edit-uninstall', false);
+    show('edit-pin', false);
     show('edit-hide', false);
     var pv = document.getElementById('edit-preview');
     pv.style.background = d.color || '#333';
@@ -1040,6 +1589,17 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       editBack.classList.remove('open');
       deleteTile(name);
     };
+    // pin / unpin this tile to the top of the home grid (stored ship-side
+    // in launcher.json — any visible tile can be toggled)
+    var pb = document.getElementById('edit-pin');
+    if (pb) {
+      show('edit-pin', !t.hidden);
+      pb.textContent = isTilePinned(name) ? 'unpin' : 'pin';
+      pb.onclick = function() {
+        editBack.classList.remove('open');
+        togglePinTile(name);
+      };
+    }
     // hide / unhide this tile from the home grid (a user preference, stored
     // ship-side in hidden-tiles.json — any tile can be toggled)
     var hb = document.getElementById('edit-hide');
@@ -1116,6 +1676,12 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     var title = el ? (el.querySelector('.tile-title') || {}).textContent || name : name;
     dialog('Delete ' + title + '?', { ok: 'Delete', danger: true }).then(function(yes) {
       if (!yes) return;
+      var p = getPinned(), o = getOrder();
+      var nextP = p.filter(function(n) { return n !== name; });
+      var nextO = o.filter(function(n) { return n !== name; });
+      if (!tileLayout.sameList(nextP, p) || !tileLayout.sameList(nextO, o)) {
+        savePrefs({ pinned: nextP, order: nextO });
+      }
       fetch(API + '/cull/' + BALL + '/tiles/' + name + '/tile.json', {method: 'DELETE'})
         .then(function() { loadTiles(); });
     });
