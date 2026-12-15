@@ -154,7 +154,7 @@ function makeDom() {
   };
   mkTab('app', 'Apps', false);
   mkTab('suite', 'Suites', true);
-  mkTab('utility', 'Boiler Room', false);
+  mkTab('utility', 'Utilities', false);
 
   const document = {
     body: root,
@@ -196,10 +196,11 @@ test('app.js compiles with valid JS syntax', () => {
 test('home.html cleans up category labels and removes Other tab', () => {
   assert.match(homeHtml, /data-kind="app"[^>]*>Apps</);
   assert.match(homeHtml, /data-kind="suite"[^>]*style="display:none"[^>]*>Suites</);
-  assert.match(homeHtml, /data-kind="utility"[^>]*>Boiler Room</);
+  assert.match(homeHtml, /data-kind="utility"[^>]*>Utilities</);
   assert.doesNotMatch(homeHtml, /data-kind="other"/);
   assert.doesNotMatch(homeHtml, /<option value="other">/);
-  assert.match(homeHtml, /<option value="utility">Boiler Room \(Utilities\)<\/option>/);
+  assert.match(homeHtml, /<option value="utility">Utilities<\/option>/);
+  assert.doesNotMatch(homeHtml, /Boiler Room/);
   assert.ok(homeHtml.indexOf('data-kind="app"') < homeHtml.indexOf('data-kind="suite"'));
   assert.ok(homeHtml.indexOf('data-kind="suite"') < homeHtml.indexOf('data-kind="utility"'));
 });
@@ -266,7 +267,7 @@ test('multi-app suites show the Suites tab; emptying falls back to Apps', () => 
   assert.equal(vm.runInContext('tileTab', sandbox), 'app');
 });
 
-test('Apps vs Boiler Room tab filtering segregates infrastructure from primary apps', () => {
+test('Apps vs Utilities tab filtering segregates infrastructure from primary apps', () => {
   const { sandbox, byId } = makeDom();
   vm.runInContext(`
     prefs = { 'hide-solo-suites': true };
@@ -276,9 +277,10 @@ test('Apps vs Boiler Room tab filtering segregates infrastructure from primary a
       { name: 'lattice.json', title: 'Lattice', color: '#101541' },
       { name: 'legacy.json', title: 'Legacy App', kind: 'other', color: '#333' },
       { name: 'trunk', title: 'Trunk', kind: 'utility', source: 'docket', color: '#222' },
+      { name: 'gevolut', title: 'Gevolut', kind: 'infra', source: 'docket', color: '#222' },
       { name: 'gabulote', title: 'Gabulote', kind: 'infrastructure', source: 'docket', color: '#222' },
       { name: 'forge', title: 'Forge', kind: 'utility', own: true, source: 'grubbery', color: '#272b36' },
-      { name: 'explorer', title: 'Explorer', kind: 'boiler-room', own: true, source: 'grubbery', color: '#272b36' }
+      { name: 'explorer', title: 'Explorer', kind: 'system', own: true, source: 'grubbery', color: '#272b36' }
     ]);
   `, sandbox);
 
@@ -289,13 +291,13 @@ test('Apps vs Boiler Room tab filtering segregates infrastructure from primary a
   assert.deepEqual(appNames, ['calendar.json', 'lattice.json', 'legacy.json']);
   assert.equal(byId.get('tiles-top').children.length, 0);
 
-  // Boiler Room tab shows infrastructure & utilities plus its section banner
+  // Utilities tab shows infrastructure & utilities plus its section banner
   vm.runInContext(`setTileTab('utility');`, sandbox);
-  const boilerNames = byId.get('tiles').children
+  const utilityNames = byId.get('tiles').children
     .filter((c) => c.dataset.tile)
     .map((c) => c.dataset.tile);
-  assert.deepEqual(boilerNames, ['explorer', 'forge', 'gabulote', 'trunk']);
-  assert.match(byId.get('tiles-top').textContent, /Boiler Room.*Infrastructure & system utilities/);
+  assert.deepEqual(utilityNames, ['explorer', 'forge', 'gabulote', 'gevolut', 'trunk']);
+  assert.match(byId.get('tiles-top').textContent, /Utilities.*Infrastructure & system utilities/);
 });
 
 test('tile info card uses clean Section and Source labels', () => {
@@ -305,7 +307,7 @@ test('tile info card uses clean Section and Source labels', () => {
   `, sandbox);
   const fields1 = byId.get('edit-fields').children.map((c) => c.textContent);
   assert.ok(fields1.includes('Section'));
-  assert.ok(fields1.includes('Boiler Room (Utilities)'));
+  assert.ok(fields1.includes('Utilities'));
   assert.ok(fields1.includes('Urbit app'));
   assert.ok(!fields1.includes('docket app'));
 
@@ -335,7 +337,7 @@ test('light background detection gives readable contrast on light third-party ti
   assert.match(styleCss, /\.tile::after\s*\{/);
 });
 
-test('core shell utility SVG icons share unified Boiler Room theme without double-rounded corners', () => {
+test('core shell utility SVG icons share unified Utilities theme without double-rounded corners', () => {
   const icons = [
     'desk/gub/nex/shell/ui/explorer/icon.svg',
     'desk/gub/nex/shell/ui/tools/icon.svg',
