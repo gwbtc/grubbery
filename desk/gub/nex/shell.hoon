@@ -3068,6 +3068,7 @@
       /grubbery/tools
       /grubbery/ball
       /grubbery/explorer
+      /grubbery/nautilus
   ==
 ::  +bind-routes: bind every one of +shell-routes to the calling grub
 ++  bind-routes
