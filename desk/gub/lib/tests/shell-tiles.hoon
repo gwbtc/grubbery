@@ -19,21 +19,53 @@
     (expect-eq:test !>('') !>((bare-slug:tiles '')))
     (expect-eq:test !>('') !>((bare-slug:tiles 'gw-suite/')))
   ==
-::  +test-infra-desks-route-to-utilities: foundational desks always land in utility
+::  +test-place-puts-the-user-first: where a tile sits is the user's,
+::  over whatever the tile says it is
 ::
-++  test-infra-desks-route-to-utilities
+::    A docket desk declares nothing -- +docket-tile has only 'app' to
+::    pass -- so a pick is the only way one reaches Utilities. The
+::    reverse holds too: a tile that calls itself a utility goes to
+::    Apps if that is where the user put it.
+::
+++  test-place-puts-the-user-first
   |.  ^-  tang
+  =/  picks=(map @ta @t)
+    (~(gas by *(map @ta @t)) ~[[%trunk 'utility'] [%explorer 'app']])
   ;:  weld
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles %trunk 'app')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles %gevolut 'app')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles %nebula 'app')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles %nebulot 'app')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles %gabulote 'app')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles %gw-btc 'app')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles %forge 'app')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles 'gw-suite/trunk.json' '')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles 'gw-suite/gevolut.json' 'app')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles 'gw-suite/gabulote.json' 'app')))
+    ::  a docket desk the user placed
+    (expect-eq:test !>('utility') !>((place:tiles %trunk 'app' picks)))
+    ::  the slug is what is matched, so a prefixed or suffixed name
+    ::  finds the same pick
+    (expect-eq:test !>('utility') !>((place:tiles 'gw-suite/trunk.json' 'app' picks)))
+    ::  a pick overrides what the tile declares, in either direction
+    (expect-eq:test !>('app') !>((place:tiles %explorer 'utility' picks)))
+    ::  a tile the user never placed keeps what it says it is
+    (expect-eq:test !>('utility') !>((place:tiles %forge 'utility' picks)))
+    (expect-eq:test !>('app') !>((place:tiles %calendar 'app' picks)))
+    ::  and with nothing placed at all, nothing moves
+    (expect-eq:test !>('app') !>((place:tiles %trunk 'app' ~)))
+  ==
+::  +test-tile-picks-refuses-nonsense: the stored file is read, not
+::  trusted. A section the launcher does not render would strand its
+::  tile in a tab that is never drawn.
+::
+++  test-tile-picks-refuses-nonsense
+  |.  ^-  tang
+  =/  good=json
+    (pairs:enjs:format ~[['trunk' s+'utility'] ['calendar' s+'app']])
+  =/  bad=json
+    %-  pairs:enjs:format
+    :~  ['trunk' s+'wharf']        ::  not a section
+        ['nebula' [%n '1']]        ::  not a string
+        ['' s+'utility']           ::  no name
+    ==
+  ;:  weld
+    (expect-eq:test !>(`@ud`2) !>((lent ~(tap by (tile-picks:tiles good)))))
+    (expect-eq:test !>(`(unit @t)``'utility') !>((~(get by (tile-picks:tiles good)) %trunk)))
+    ::  every row of `bad` is dropped, and the file is still a map
+    (expect-eq:test !>(`@ud`0) !>((lent ~(tap by (tile-picks:tiles bad)))))
+    ::  a file that is not an object at all is no picks, not a crash
+    (expect-eq:test !>(`@ud`0) !>((lent ~(tap by (tile-picks:tiles s+'nope')))))
   ==
 ::  +test-explicit-utility-kinds: utility synonyms all normalize to utility
 ::

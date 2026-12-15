@@ -226,6 +226,24 @@
           ::  replaces the old hardcoded hidden set (any tile can be hidden or
           ::  shown now); seeded empty.
           [%fall %& [/ %'hidden-tiles.json'] [[/ %json] [%a ~]]]
+          ::  tile-kinds.json: the user's launcher preference — which
+          ::  section a tile sits in, slug -> 'app' or 'utility', set
+          ::  from the tile menu. A docket desk cannot declare a kind
+          ::  (desk.docket-0 has no such field), so this is the only
+          ::  way to call one infrastructure, and it replaces the
+          ::  hardcoded desk list that did it for every ship.
+          ::
+          ::  A %fall seeds once and never again, so these are a
+          ::  starting point the user owns from the first boot: moving
+          ::  one in the tile menu sticks, and a name here that the
+          ::  ship never installs costs nothing.
+          ::
+          ::  Only the Groundwire system desks are seeded, the three
+          ::  +ship-brand knows by name. A seed is a claim that a desk
+          ::  exists and is infrastructure, so it holds what this
+          ::  source can show, not what a ship happened to have
+          ::  installed when the list was written.
+          [%fall %& [/ %'tile-kinds.json'] [[/ %json] seed-tile-kinds]]
           ::  /notifications: the service (see lib/shell/notifications).
           ::  /sys/link/notifications points here, so senders poke
           ::  @notifications/main.sig and land on notifications/main.sig.
@@ -733,6 +751,33 @@
             [[/ %json] [%a (turn ~(tap in next) |=(n=@t s+n))]]
           ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[200 ~] `(as-octs:mimes:html 'ok')])
           (pure:m ~)
+        ::  POST /kind {name, kind}: put a tile in a launcher section, or
+        ::  send `kind` empty to unplace it and let the tile say what it is
+        ::  again. This is how a docket desk reaches Utilities at all: its
+        ::  desk.docket-0 carries no kind, so the user places it.
+        ?:  &(=('POST' method.request.req) ?=([%kind ~] suffix))
+          =/  jon=json
+            %+  fall  (de:json:html ?~(body.request.req '' q.u.body.request.req))
+            *json
+          =/  name=@t  (fall (jget jon 'name') '')
+          =/  kind=@t  (fall (jget jon 'kind') '')
+          ?:  =('' name)
+            ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[400 ~] `(as-octs:mimes:html 'name required')])
+            (pure:m ~)
+          ::  a section this launcher does not render would strand the tile
+          ?.  |(=('' kind) (~(has in kinds:tile-cat) kind))
+            ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[400 ~] `(as-octs:mimes:html 'unknown kind')])
+            (pure:m ~)
+          =/  slug=@ta  (bare-slug:tile-cat name)
+          ;<  cur=(map @ta @t)  bind:m  (read-tile-kinds rail)
+          =/  next=(map @ta @t)
+            ?:(=('' kind) (~(del by cur) slug) (~(put by cur) slug kind))
+          ;<  ~  bind:m
+            %+  over:io  (nex-road:io rail [%& / %'tile-kinds.json'])
+            :-  [/ %json]
+            [%o (~(gas by *(map @t json)) (turn ~(tap by next) |=([k=@ta v=@t] [`@t`k s+v])))]
+          ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[200 ~] `(as-octs:mimes:html 'ok')])
+          (pure:m ~)
         ::  POST /launcher {<pref>: <value>}: set launcher preferences. The
         ::  keys sent are merged into what is there, so a page that knows
         ::  one preference never clobbers another.
@@ -888,7 +933,8 @@
         ?:  ?=([%'tiles.json' ~] suffix)
           ;<  tiles=(list [tile (unit path) ?])  bind:m  read-all-tiles
           ;<  hidden=(set @t)  bind:m  (read-hidden-tiles rail)
-          =/  =json  (tiles-to-json tiles hidden)
+          ;<  picks=(map @ta @t)  bind:m  (read-tile-kinds rail)
+          =/  =json  (tiles-to-json tiles hidden picks)
           =/  body=octs  (as-octs:mimes:html (en:json:html json))
           ;<  ~  bind:m
             (send-simple:http-res:io eyre-id [[200 ['content-type' 'application/json'] ~] `body])
@@ -3130,7 +3176,7 @@
       href=@t
       ::  which launcher section the tile sits in: 'app' (primary apps)
       ::  or 'utility' (Utilities / system utilities). Undeclared tiles
-      ::  default to 'app' unless their slug is in +utility-desks:tile-cat.
+      ::  default to 'app'; the user's placement in tile-kinds.json wins.
       kind=@t
       ::  system-owned: a tile the shell itself ships and the loader keeps
       ::  current (%over), not a user's pinned link. The card shows its
@@ -4762,7 +4808,10 @@
   (pure:m (sort merged |=([a=[tile *] b=[tile *]] (aor name.-.a name.-.b))))
 ::
 ++  tiles-to-json
-  |=  [tiles=(list [t=tile root=(unit path) docket=?]) hidden=(set @t)]
+  |=  $:  tiles=(list [t=tile root=(unit path) docket=?])
+          hidden=(set @t)
+          picks=(map @ta @t)
+      ==
   ^-  json
   :-  %a
   %+  turn  tiles
@@ -4774,7 +4823,7 @@
       color+s+color.t
       image+s+image.t
       href+s+href.t
-      kind+s+kind.t
+      kind+s+(place:tile-cat name.t kind.t picks)
       ::  source: where the tile comes from, for the card's origin row.
       ::  a shell-shipped tile is 'grubbery'; a classic app 'docket'; a
       ::  grubbery desk 'desk' (it carries a root); a pure pinned link 'link'.
@@ -4847,4 +4896,36 @@
     (peek-as:io (nex-road:io rail [%& / %'hidden-tiles.json']) ,json)
   ?.  ?=([~ %a *] hv)  (pure:m ~)
   (pure:m (silt (murn p.u.hv |=(j=json ?:(?=([%s *] j) `p.j ~)))))
+::  +seed-tile-kinds: what tile-kinds.json holds on a ship that has
+::  never placed a tile — the foundational desks, as the hardcoded
+::  set named them before this became the user's to change.
+::
+::  A docket desk carries no kind of its own, so without a seed every
+::  one of these starts in Apps. A name a ship never installs costs
+::  nothing: it matches no tile and sits in the file unused.
+::
+++  seed-tile-kinds
+  ^-  json
+  %-  pairs:enjs:format
+  %+  turn
+    ^-  (list @t)
+    :~  'trunk'       'gevulot'     'nebula'      'nebulot'
+        'nebulote'    'gabulote'    'gabulot'     'gw-btc'
+        'groundwire'  'gw-base'     'node'        'bitcoin'
+        'docket'      'garden'      'docs'        'silo'
+        'forge'       'github'      'tools'       'explorer'
+        'mcp'
+    ==
+  |=(n=@t [n s+'utility'])
+::  +read-tile-kinds: the user's section preference — which launcher
+::  section each placed tile sits in, from /tile-kinds.json. ~ = none
+::  placed, and every tile is what it says it is.
+++  read-tile-kinds
+  |=  rail=rail:tarball
+  =/  m  (fiber:fiber:nexus ,(map @ta @t))
+  ^-  form:m
+  ;<  kv=(unit json)  bind:m
+    (peek-as:io (nex-road:io rail [%& / %'tile-kinds.json']) ,json)
+  ?~  kv  (pure:m ~)
+  (pure:m (tile-picks:tile-cat u.kv))
 --

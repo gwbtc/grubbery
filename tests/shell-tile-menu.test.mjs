@@ -380,7 +380,7 @@ function seedHomeDom(doc) {
     'f-color', 'f-image', 'f-kind', 'edit-json', 'edit-status', 'edit-raw',
     'edit-save', 'edit-backdrop', 'edit-modal', 'edit-title', 'edit-close',
     'edit-preview', 'edit-preview-title', 'edit-fields', 'card-actions',
-    'edit-hide', 'edit-uninstall', 'edit-edit', 'tile-tabs', 'tiles-top',
+    'edit-hide', 'edit-move', 'edit-uninstall', 'edit-edit', 'tile-tabs', 'tiles-top',
     'tiles', 'loading-tile',
   ];
   const byId = Object.create(null);
@@ -404,6 +404,7 @@ function seedHomeDom(doc) {
   byId['edit-backdrop'].appendChild(byId['edit-modal']);
   byId['edit-modal'].appendChild(byId['card-actions']);
   byId['card-actions'].appendChild(byId['edit-hide']);
+  byId['card-actions'].appendChild(byId['edit-move']);
   byId['card-actions'].appendChild(byId['edit-uninstall']);
   byId['card-actions'].appendChild(byId['edit-edit']);
   byId['edit-modal'].appendChild(byId['edit-preview']);
@@ -675,11 +676,12 @@ test('installed desk app tile menu includes Hide app and Uninstall app', async (
     items.map((el) => ({ action: el.dataset.action, label: el.textContent })),
     [
       { action: 'details', label: 'View details' },
+      { action: 'move', label: 'Move to Utilities' },
       { action: 'hide', label: 'Hide app' },
       { action: 'uninstall', label: 'Uninstall app' },
     ]
   );
-  assert.equal(items[2].classList.contains('danger'), true);
+  assert.equal(items[3].classList.contains('danger'), true);
 
   // Clicking the trigger button a second time toggles the menu closed
   btn.click();
@@ -702,7 +704,7 @@ test('right-clicking an app tile opens its context menu at pointer coordinates',
   assert.equal(menu.style.top, '240px');
   assert.deepEqual(
     menu.querySelectorAll('.tile-menu-item').map((el) => el.textContent),
-    ['View details', 'Hide app', 'Uninstall app']
+    ['View details', 'Move to Utilities', 'Hide app', 'Uninstall app']
   );
 
   // Escape closes menu and restores focus to the trigger button
@@ -742,7 +744,7 @@ test('built-in, docket, pinned-link, and /apps/shell tiles expose only valid act
   forgeTile.querySelector('.tile-menu-btn').click();
   assert.deepEqual(
     h.doc.getElementById('tile-menu').querySelectorAll('.tile-menu-item').map((el) => el.textContent),
-    ['View details', 'Hide app']
+    ['View details', 'Move to Utilities', 'Hide app']
   );
 
   // Classic docket tile (Groups): Hide app, no Uninstall
@@ -750,7 +752,7 @@ test('built-in, docket, pinned-link, and /apps/shell tiles expose only valid act
   docketTile.querySelector('.tile-menu-btn').click();
   assert.deepEqual(
     h.doc.getElementById('tile-menu').querySelectorAll('.tile-menu-item').map((el) => el.textContent),
-    ['View details', 'Hide app']
+    ['View details', 'Move to Utilities', 'Hide app']
   );
 
   // Pinned link tile: View details, Edit, Hide tile, Delete tile
@@ -758,7 +760,7 @@ test('built-in, docket, pinned-link, and /apps/shell tiles expose only valid act
   linkTile.querySelector('.tile-menu-btn').click();
   assert.deepEqual(
     h.doc.getElementById('tile-menu').querySelectorAll('.tile-menu-item').map((el) => el.textContent),
-    ['View details', 'Edit', 'Hide tile', 'Delete tile']
+    ['View details', 'Edit', 'Move to Utilities', 'Hide tile', 'Delete tile']
   );
 
   // Guardrail: /apps/shell root is never uninstallable
