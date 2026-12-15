@@ -45,8 +45,13 @@
 ::  yours. The copy stops following the original, which is the point and
 ::  also the cost: it will not get the next fix.
 ::
+::  The source ships under a -bundle directory because that is the only
+::  form a /& can import: a .hoon anywhere else is compiled as this
+::  shell's own source and never becomes the mime a directory import
+::  reads (+is-bundle-dir). It is other namespaces that compile it.
+::
 /<  tools    /lib/tools.hoon
-/&  defs     /lib/nautilus-def/
+/&  defs     /lib/nautilus-bundle/
 /&  ui-html  /nex/shell/ui/nautilus/index.html
 /&  ui-js    /nex/shell/ui/nautilus/app.js
 /&  ui-css   /nex/shell/ui/nautilus/style.css
