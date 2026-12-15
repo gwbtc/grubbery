@@ -5,6 +5,6 @@
     <path d="M41 29c0 8-9 6-15 11"/>
     <circle cx="23" cy="20" r="4" fill="#272b36"/>
     <circle cx="23" cy="44" r="4" fill="#272b36"/>
-    <circle cx="41" cy="25" r="4" fill="#272b36" stroke="#a99bd4"/>
+    <circle cx="41" cy="25" r="4" fill="#a99bd4" fill-opacity="0.3"/>
   </g>
 </svg>
