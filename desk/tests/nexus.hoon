@@ -339,6 +339,68 @@
     %+  expect-eq  !>(`(unit cass:clay)``[7 ~2023.1.1])  !>((~(get-file pk:nexus same) [/a %file]))
   ==
 ::
+++  test-pk-remake-at-a-culled-rail
+  ::  A cull raises peak and leaves born alone, so the leaf it left
+  ::  behind is still born's top. Read as the current content, a remake
+  ::  with those same bytes deduped against it, wrote nothing, and the
+  ::  rail stayed dead however many times it was made -- certain for
+  ::  stock content, where a recreated thing writes its defaults byte
+  ::  for byte.
+  ::
+  ::  So the write takes its liveness the way every reader does, and
+  ::  numbers the new version above the HIGH-WATER MARK: the greater of
+  ::  born's top and peak, since a peak can stand several numbers clear.
+  ::  These are +record's own expressions, held to here.
+  =/  here=rail:tarball  [/a %file]
+  =/  =bask:tarball  [[/ %txt] 'last words']
+  =/  born-cass=cass:clay  [0 ~2024.1.1]
+  =/  [* silo1=silo:nexus hist1=hist:nexus]
+    %-  ~(record si:nexus *silo:nexus)
+    [q.bask p.bask 0v0 / %.y born-cass born-cass *hist:nexus]
+  =/  top=(unit cass:clay)  (top:hist:nexus hist1)
+  ::  live: peak stands level with born's top. dead: a cull raised it
+  =/  live=peak:nexus  (~(put-file pk:nexus *peak:nexus) here born-cass)
+  =/  dead=peak:nexus  (~(put-file pk:nexus live) here [1 ~2024.1.2])
+  =/  live-gone=?  ?&(?=(^ top) (~(gone-file pk:nexus live) here u.top))
+  =/  dead-gone=?  ?&(?=(^ top) (~(gone-file pk:nexus dead) here u.top))
+  ::  the version a write replaces: born's top while it lives, and
+  ::  nothing a hist entry holds once it is dead
+  =/  live-file-cass=cass:clay  ?:(|(?=(~ top) live-gone) [0 ~2024.1.9] u.top)
+  =/  dead-file-cass=cass:clay  ?:(|(?=(~ top) dead-gone) [0 ~2024.1.9] u.top)
+  ::  the high-water mark the remake is numbered above
+  =/  mark=(unit cass:clay)  (~(get-file pk:nexus dead) here)
+  =/  high=(unit cass:clay)
+    ?~  top  mark
+    ?~  mark  top
+    ?:((gth ud.u.mark ud.u.top) mark top)
+  ::  the same bytes written again, once at the dead rail and once at
+  ::  the living one
+  =/  [* * remade=hist:nexus]
+    %-  ~(record si:nexus silo1)
+    [q.bask p.bask 0v0 / %.y [2 ~2024.1.3] dead-file-cass hist1]
+  =/  [* * unchanged=hist:nexus]
+    %-  ~(record si:nexus silo1)
+    [q.bask p.bask 0v0 / %.y [1 ~2024.1.5] live-file-cass hist1]
+  ;:  weld
+    ::  a living rail is not gone, however much born remembers
+    %+  expect-eq  !>(%.n)  !>(live-gone)
+    ::  one whose peak stands above born's top holds nothing
+    %+  expect-eq  !>(%.y)  !>(dead-gone)
+    ::  the mark is clear of born's top, so top alone would under-number
+    %+  expect-eq  !>(`(unit cass:clay)``[1 ~2024.1.2])  !>(high)
+    ::  the remake lands, above the death
+    %+  expect-eq  !>(`(unit cass:clay)``[2 ~2024.1.3])
+      !>((top:hist:nexus remade))
+    ::  and the rail lives again
+    %+  expect-eq  !>(%.n)
+      !>((~(gone-file pk:nexus dead) here (need (top:hist:nexus remade))))
+    ::  the record the cull kept is still history
+    %+  expect-eq  !>(`@ud`2)  !>((lent (tap:hon:hist:nexus remade)))
+    ::  and a same-content write at a LIVING rail still dedupes: the
+    ::  fix must not turn every repeat into a new version
+    %+  expect-eq  !>(`@ud`1)  !>((lent (tap:hon:hist:nexus unchanged)))
+  ==
+::
 ++  test-bo-next-cass-future-da
   ::  next-cass uses +(da.cass) when da.cass >= now
   =/  now=@da  ~2024.1.1
