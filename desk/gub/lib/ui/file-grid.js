@@ -58,6 +58,11 @@ const STYLE = `
   .gl { font-size: 34px; line-height: 1.15; position: relative; }
   .gl .badge { position: absolute; right: -7px; bottom: -3px; font-size: 15px; }
   .gl img { width: 40px; height: 40px; object-fit: contain; display: block; }
+  /* a tile: the picture on its own ground, rounded like the launcher's.
+     A nexus says what it looks like and this draws it; a plain icon with
+     no ground declared is left as it was. */
+  .gl.tile img { width: 44px; height: 44px; border-radius: 11px; }
+  .gl.tile { border-radius: 11px; }
   .lb {
     font-size: 11px; line-height: 1.25; color: #3b434b; max-width: 80px;
     overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2;
@@ -195,9 +200,14 @@ class FileGrid extends HTMLElement {
 
       const gl = document.createElement('div');
       gl.className = 'gl';
-      const customIcon = this.#iconFn ? this.#iconFn(item) : null;
+      // the hook may answer with a url, or with {src, color}: a picture
+      // and the ground to draw it on
+      const asked = this.#iconFn ? this.#iconFn(item) : null;
+      const customIcon = (asked && typeof asked === 'object') ? asked.src : asked;
+      const iconColor = (asked && typeof asked === 'object') ? asked.color : null;
       if (customIcon) {
         const img = document.createElement('img');
+        if (iconColor) { gl.classList.add('tile'); img.style.background = iconColor; }
         // a nexus that ships no icon.svg is the ordinary case, and a
         // broken image says less than the folder it replaced. Swap back
         // to the glyph, keeping the badge that marks what it is.

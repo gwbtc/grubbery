@@ -869,14 +869,37 @@ async function deskGrid() {
     if (!item) return;
     opening(item);
   });
-  // A nexus is not an ordinary directory: it is something the room runs.
-  // The listing says which (its neck) but not what it looks like, so the
-  // icon beside it is tried and the grid falls back to the marked folder
-  // when there is none. Nothing is fetched for an ordinary directory.
+  // A nexus is not an ordinary directory: it is something the room runs,
+  // and it says what it looks like in its own view.json -- the same
+  // declaration that names its tab and says how it opens. `icon` and
+  // `color` there are drawn here as a tile, the way the launcher draws
+  // an app; a nexus that declares neither keeps the marked folder.
+  //
+  // Read once per nexus and remembered: a desktop redraws on every drag.
+  const faces = new Map();
+  function nexusFace(dir) {
+    if (faces.has(dir)) return faces.get(dir);
+    faces.set(dir, null);                      // in flight: ask once
+    fetch(`${BALL}${dir}view.json`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j || typeof j !== 'object') return;
+        const src = typeof j.icon === 'string' && j.icon
+          ? `${BALL}${dir}${j.icon.replace(/^\.\//, '')}` : null;
+        const color = typeof j.color === 'string' ? j.color : null;
+        if (!src && !color) return;
+        faces.set(dir, { src, color });
+        // setting items redraws; the face is in hand now
+        if (desk.grid) desk.grid.items = desk.grid.items;
+      })
+      .catch(() => {});
+    return null;
+  }
   fg.icon = (it) => {
     if (!it || !it.neck || it.kind !== 'dir' || !it.name) return null;
     const base = String(fg.baseHref || '').replace(/\/$/, '');
-    return base ? base + '/' + it.name + '/icon.svg' : null;
+    if (!base) return null;
+    return nexusFace(`${base}/${it.name}/`);
   };
   // The badge says what a marked folder IS. In the explorer it means an
   // installed app; on a desktop it means a nexus, so it wears a gear
