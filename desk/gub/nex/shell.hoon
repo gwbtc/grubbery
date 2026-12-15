@@ -52,6 +52,7 @@
 /<  explorer       /lib/shell/explorer.hoon
 ::  tiles: launcher tile classification (Apps vs Boiler Room / Utilities)
 /<  tile-cat       /lib/shell/tiles.hoon
+/<  uninstall      /lib/shell/uninstall.hoon
 ::  docket: parse a classic desk's desk.docket-0 into a launcher tile,
 ::  read straight from clay (no %docket agent).
 /<  dock           /lib/docket.hoon
@@ -675,25 +676,15 @@
           (pure:m ~)
         ::  POST /uninstall {root}: delete an installed app from its tile.
         ::  A desk-nested root uninstalls the WHOLE desk (the UI says so
-        ::  and lists what ships with it). Consent records, followers, and
-        ::  caches all reconcile via the follower self-clean.
+        ::  and lists what ships with it). Built-in roots (/apps/shell)
+        ::  are refused by +uninstall-target. Consent records, followers,
+        ::  and caches all reconcile via the follower self-clean.
         ?:  &(=('POST' method.request.req) ?=([%uninstall ~] suffix))
           =/  jon=json
             %+  fall  (de:json:html ?~(body.request.req '' q.u.body.request.req))
             *json
           =/  rt=(unit path)  (soft-path (fall (jget jon 'root') ''))
-          ::  three spellings reach the same place. A desk-nested app names
-          ::  one nexus inside a desk and uninstalls the WHOLE desk, so walk
-          ::  up to the desk root; the desk root itself is already there (the
-          ::  Desks panel's "remove" sends this one); a bare /apps/<app> is a
-          ::  built-in app. Anything else is refused.
-          =/  target=(unit path)
-            ?~  rt  ~
-            ?:  ?=([%apps %shell %desks @ %desk %data @ ~] u.rt)
-              `/apps/shell/desks/[i.t.t.t.u.rt]
-            ?:  ?=([%apps %shell %desks @ ~] u.rt)  `u.rt
-            ?:  ?=([%apps @ ~] u.rt)  `u.rt
-            ~
+          =/  target=(unit path)  (uninstall-target:uninstall rt)
           ?~  target
             ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[400 ~] `(as-octs:mimes:html 'bad root')])
             (pure:m ~)

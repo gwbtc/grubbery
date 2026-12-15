@@ -465,11 +465,21 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     var acts = document.createElement('div');
     acts.className = 'tile-actions';
     var btn = document.createElement('button');
-    btn.className = 'tile-edit';
-    btn.textContent = 'view';
-    btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); viewTile(d, t.name); };
+    btn.type = 'button';
+    btn.className = 'tile-edit tile-menu-btn';
+    btn.title = isAppTile(t) ? 'App settings' : 'Tile settings';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+    btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); openTileMenu(d, btn, t.name); };
     acts.appendChild(btn);
     d.appendChild(acts);
+    d.addEventListener('contextmenu', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      openTileMenu(d, btn, t.name, { x: e.clientX, y: e.clientY });
+    });
     if (t.href) {
       var a = document.createElement('a');
       a.className = 'tile-link';
@@ -515,9 +525,10 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     var minKids = prefs['hide-solo-suites'] ? 2 : 1;
     return deskCards.filter(function(d) { return kidsOf(d).length >= minKids; });
   }
-  // a desk tile's root is /apps/shell/desks/<desk>/desk/data/<instance>
+  // a desk tile's root is /apps/shell/desks/<desk>/desk/data/<instance>, or
+  // the desk root /apps/shell/desks/<desk> itself
   function suiteOf(t) {
-    var m = /^\/apps\/shell\/desks\/([^/]+)\//.exec(t.root || '');
+    var m = /^\/apps\/shell\/desks\/([^/]+)(\/|$)/.exec(t.root || '');
     return m ? m[1] : null;
   }
   function buildSuite(d, kids) {
@@ -660,10 +671,10 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     if (!e.target.closest) return;
     if (e.target.closest('.tile, .suite-strip')) return;
     // an overlay sits on top of the grid rather than being part of it, so a
-    // click inside one — the tile card, a dialog, the desks panel — is not a
-    // click away from the open suite. That includes the backdrop itself,
-    // which dismisses the overlay and nothing behind it.
-    if (e.target.closest('#edit-backdrop, #get-backdrop, .dlg-back')) return;
+    // click inside one — the tile card, a dialog, the desks panel, a tile
+    // menu — is not a click away from the open suite. That includes the
+    // backdrop itself, which dismisses the overlay and nothing behind it.
+    if (e.target.closest('#edit-backdrop, #get-backdrop, .dlg-back, .tile-menu')) return;
     openSuite = null;
     paintTiles();
   });
@@ -762,6 +773,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     return el;
   }
   function paintTiles() {
+    closeTileMenu(false);
     while (tilesTop.firstChild) tilesTop.removeChild(tilesTop.firstChild);
     updateSuiteTab();
     var tabsEl = document.getElementById('tile-tabs');
@@ -862,6 +874,253 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       });
   }
 
+  function isPinnedLink(t) {
+    return !!(t && !t.root && t.source !== 'docket' && !t.own);
+  }
+  function isAppTile(t) {
+    return !!(t && !isPinnedLink(t));
+  }
+  function canUninstallTile(t) {
+    if (!t || !t.root || t.own || t.source === 'docket') return false;
+    var r = String(t.root);
+    if (/^\/apps\/shell\/desks\/[^/]+\/desk\/data\/[^/]+$/.test(r)) return true;
+    if (/^\/apps\/shell\/desks\/[^/]+$/.test(r)) return true;
+    if (/^\/apps\/[^/]+$/.test(r) && r !== '/apps/shell') return true;
+    return false;
+  }
+  function hideActionLabel(t) {
+    if (isAppTile(t)) return t.hidden ? 'Unhide app' : 'Hide app';
+    return t.hidden ? 'Unhide tile' : 'Hide tile';
+  }
+  function uninstallConfirmInfo(t, tiles) {
+    var label = t.title || t.name;
+    var desk = suiteOf(t);
+    if (desk) {
+      var word = desk.replace(/\.desk$/, '');
+      var shipped = (tiles || []).filter(function(x) {
+        return suiteOf(x) === desk;
+      }).map(function(x) { return x.title || x.name; });
+      var msg = shipped.length > 1
+        ? 'CAREFUL: "' + label + '" ships with the desk "' + word + '". Uninstalling removes the '
+          + 'whole desk and every app it ships:\n\n  ' + shipped.join('\n  ')
+          + '\n\nAll their data is permanently deleted. Type "' + word + '" to confirm:'
+        : 'CAREFUL: this permanently uninstalls "' + label + '" (the whole desk "' + word
+          + '") and deletes all its data. Type "' + word + '" to confirm:';
+      return { word: word, msg: msg };
+    }
+    var word = String(t.root).replace(/^\/apps\//, '');
+    var msg = 'CAREFUL: this permanently uninstalls "' + label + '" (' + t.root
+      + ') and deletes all its data. Type "' + word + '" to confirm:';
+    return { word: word, msg: msg };
+  }
+  function toggleHideTile(t) {
+    if (!t || !t.name) return Promise.resolve();
+    var nextHidden = !t.hidden;
+    return fetch('/grubbery/tiles/visibility', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: t.name, hidden: nextHidden })
+    }).then(function(r) {
+      if (!r.ok) {
+        return r.text().then(function(err) {
+          dialog((nextHidden ? 'hide' : 'unhide') + ' failed (' + r.status + '): ' + (err || 'no reason given'), { notice: true });
+        });
+      }
+      loadTiles();
+    }).catch(function(e) {
+      dialog((nextHidden ? 'hide' : 'unhide') + ' failed: ' + String((e && e.message) || e), { notice: true });
+    });
+  }
+  function uninstallTile(t) {
+    if (!canUninstallTile(t)) return Promise.resolve();
+    var info = uninstallConfirmInfo(t, allTiles);
+    return dialog(info.msg, { input: true, ok: 'Uninstall', danger: true }).then(function(typed) {
+      if (typed == null) return;
+      var entered = typed.trim();
+      if (entered !== info.word) {
+        if (entered) {
+          return dialog('Uninstall cancelled: expected "' + info.word + '".', { notice: true });
+        }
+        return;
+      }
+      return fetch('/grubbery/tiles/uninstall', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ root: t.root })
+      }).then(function(r) {
+        if (!r.ok) {
+          return r.text().then(function(err) {
+            dialog('uninstall failed (' + r.status + '): ' + (err || 'no reason given'), { notice: true });
+          });
+        }
+        setTimeout(loadTiles, 800);
+      }).catch(function(e) {
+        dialog('uninstall failed: ' + String((e && e.message) || e), { notice: true });
+      });
+    });
+  }
+  function editTile(name) {
+    var t = tileData[name];
+    if (!t || !isPinnedLink(t)) return;
+    isNew = false;
+    editName = name;
+    var content = {};
+    FIELDS.forEach(function(k) { content[k] = t[k] || ''; });
+    content.kind = tabOf(t);  // carry the section into the editor
+    openPin('Edit ' + (t.title || name), content);
+  }
+
+  // One floating settings/context menu shared by all tiles. Mounted on
+  // document.body (position: fixed) so .tile's overflow: hidden and #tiles'
+  // scroll edge never clip it, even on narrow mobile screens.
+  var tileMenuEl = null;
+  var tileMenuState = null;  // { name, tileEl, triggerEl }
+
+  function tileMenuItems(t) {
+    var items = [
+      { action: 'details', label: 'View details' }
+    ];
+    if (isPinnedLink(t)) {
+      items.push({ action: 'edit', label: 'Edit' });
+    }
+    items.push({ action: 'hide', label: hideActionLabel(t) });
+    if (canUninstallTile(t)) {
+      items.push({ sep: true });
+      items.push({ action: 'uninstall', label: 'Uninstall app', danger: true });
+    } else if (isPinnedLink(t)) {
+      items.push({ sep: true });
+      items.push({ action: 'delete', label: 'Delete tile', danger: true });
+    }
+    return items;
+  }
+
+  function closeTileMenu(restoreFocus) {
+    if (tileMenuEl) {
+      tileMenuEl.remove();
+      tileMenuEl = null;
+    }
+    if (tileMenuState) {
+      if (tileMenuState.tileEl) tileMenuState.tileEl.classList.remove('menu-open');
+      if (tileMenuState.triggerEl) {
+        tileMenuState.triggerEl.setAttribute('aria-expanded', 'false');
+        if (restoreFocus && tileMenuState.triggerEl.focus) tileMenuState.triggerEl.focus();
+      }
+      tileMenuState = null;
+    }
+  }
+
+  function runTileMenuAction(action, tileEl, name) {
+    var t = tileData[name];
+    closeTileMenu(false);
+    if (!t) return;
+    if (action === 'details') viewTile(tileEl, name);
+    else if (action === 'edit') editTile(name);
+    else if (action === 'hide') toggleHideTile(t);
+    else if (action === 'uninstall') uninstallTile(t);
+    else if (action === 'delete') deleteTile(name);
+  }
+
+  function openTileMenu(tileEl, triggerEl, name, coords) {
+    var t = tileData[name];
+    if (!t) return;
+    // clicking the same tile's trigger button while open toggles it closed
+    if (!coords && tileMenuState && tileMenuState.name === name) {
+      closeTileMenu(false);
+      return;
+    }
+    closeTileMenu(false);
+    var menu = document.createElement('div');
+    menu.id = 'tile-menu';
+    menu.className = 'tile-menu';
+    menu.setAttribute('role', 'menu');
+    menu.dataset.tile = name;
+    tileMenuItems(t).forEach(function(item) {
+      if (item.sep) {
+        var sep = document.createElement('div');
+        sep.className = 'tile-menu-sep';
+        sep.setAttribute('role', 'separator');
+        menu.appendChild(sep);
+        return;
+      }
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tile-menu-item' + (item.danger ? ' danger' : '');
+      b.setAttribute('role', 'menuitem');
+      b.dataset.action = item.action;
+      b.textContent = item.label;
+      b.onclick = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        runTileMenuAction(item.action, tileEl, name);
+      };
+      menu.appendChild(b);
+    });
+    menu.onkeydown = function(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTileMenu(true);
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        var btns = Array.prototype.slice.call(menu.querySelectorAll('.tile-menu-item'));
+        if (!btns.length) return;
+        var idx = btns.indexOf(document.activeElement);
+        var next = e.key === 'ArrowDown'
+          ? (idx + 1) % btns.length
+          : (idx <= 0 ? btns.length - 1 : idx - 1);
+        btns[next].focus();
+      }
+    };
+    document.body.appendChild(menu);
+    var mw = menu.offsetWidth || 168;
+    var mh = menu.offsetHeight || 120;
+    var vw = window.innerWidth || 1024;
+    var vh = window.innerHeight || 768;
+    var pad = 8;
+    var left, top;
+    if (coords) {
+      left = coords.x;
+      top = coords.y;
+    } else if (triggerEl && triggerEl.getBoundingClientRect) {
+      var rect = triggerEl.getBoundingClientRect();
+      left = rect.right - mw;
+      top = rect.bottom + 6;
+      if (top + mh + pad > vh && rect.top - mh - 6 >= pad) {
+        top = rect.top - mh - 6;
+      }
+    } else {
+      left = pad;
+      top = pad;
+    }
+    if (left + mw + pad > vw) left = vw - mw - pad;
+    if (left < pad) left = pad;
+    if (top + mh + pad > vh) top = vh - mh - pad;
+    if (top < pad) top = pad;
+    menu.style.left = Math.round(left) + 'px';
+    menu.style.top = Math.round(top) + 'px';
+    tileMenuEl = menu;
+    tileMenuState = { name: name, tileEl: tileEl, triggerEl: triggerEl };
+    if (tileEl) tileEl.classList.add('menu-open');
+    if (triggerEl) triggerEl.setAttribute('aria-expanded', 'true');
+    var first = menu.querySelector('.tile-menu-item');
+    if (first && first.focus) first.focus();
+  }
+
+  document.addEventListener('click', function(e) {
+    if (!tileMenuEl) return;
+    if (e.target && e.target.closest && e.target.closest('.tile-menu, .tile-menu-btn')) return;
+    closeTileMenu(false);
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && tileMenuEl) closeTileMenu(true);
+  });
+  if (tilesDiv) {
+    tilesDiv.addEventListener('scroll', function() { if (tileMenuEl) closeTileMenu(false); });
+  }
+  window.addEventListener('resize', function() { if (tileMenuEl) closeTileMenu(false); });
+
   // the modal has three faces: a read-only card ('view'), a fields form
   // ('form') and a raw JSON editor ('json'). The two editors show the same
   // tile; switching between them carries the current values across.
@@ -873,7 +1132,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   function modalMode(m, t) {
     // only a pure pinned link is editable here. A grubbery desk app owns
     // its tile, and a docket app's fields come from its desk.docket-0.
-    show('edit-edit', t && !t.root && t.source !== 'docket' && !t.own);
+    show('edit-edit', isPinnedLink(t));
   }
   // the pin screen's two faces: the fields form or the raw json
   function pinMode(m) {
@@ -1027,6 +1286,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   // nothing here is editable, hideable or deletable, so the three header
   // buttons stay down and the desk itself is reached from a row.
   function viewSuite(d, kids) {
+    closeTileMenu(false);
     editTitle.textContent = d.title || d.name;
     editStatus.textContent = '';
     show('edit-edit', false);
@@ -1072,6 +1332,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   }
 
   function viewTile(el, name) {
+    closeTileMenu(false);
     var t = tileData[name];
     if (!t) return;
     // header shows the human name; the identity key (<slug>.json,
@@ -1082,37 +1343,37 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     modalMode('view', t);
     fillCard(t);
     // a pinned link is yours to change; an app's tile comes from its desk
-    document.getElementById('edit-edit').onclick = function() {
-      isNew = false;
-      editName = name;
-      var content = {};
-      FIELDS.forEach(function(k) { content[k] = t[k] || ''; });
-      content.kind = tabOf(t);  // carry the section into the editor
-      openPin('Edit ' + (t.title || name), content);
-    };
-    // an app comes and goes with its desk (grubbery desk removed from the
-    // Installed tab; a docket app from its own desk); only a pure pinned
-    // link is deleted here.
+    document.getElementById('edit-edit').onclick = function() { editTile(name); };
+    // an installed grubbery app can be uninstalled from here; a pure pinned
+    // link can be deleted; built-in shell tiles and classic docket apps cannot.
     var un = document.getElementById('edit-uninstall');
-    un.style.display = (t.root || t.source === 'docket' || t.own) ? 'none' : '';
-    un.textContent = 'delete tile';
-    un.onclick = function() {
-      editBack.classList.remove('open');
-      deleteTile(name);
-    };
+    if (canUninstallTile(t)) {
+      un.style.display = '';
+      un.textContent = 'Uninstall app';
+      un.onclick = function() {
+        editBack.classList.remove('open');
+        uninstallTile(t);
+      };
+    } else if (isPinnedLink(t)) {
+      un.style.display = '';
+      un.textContent = 'Delete tile';
+      un.onclick = function() {
+        editBack.classList.remove('open');
+        deleteTile(name);
+      };
+    } else {
+      un.style.display = 'none';
+      un.onclick = null;
+    }
     // hide / unhide this tile from the home grid (a user preference, stored
     // ship-side in hidden-tiles.json — any tile can be toggled)
     var hb = document.getElementById('edit-hide');
     // a suite's card puts this down; a tile's always offers it
     show('edit-hide', true);
-    hb.textContent = t.hidden ? 'unhide' : 'hide';
+    hb.textContent = hideActionLabel(t);
     hb.onclick = function() {
       editBack.classList.remove('open');
-      fetch('/grubbery/tiles/visibility', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: name, hidden: !t.hidden })
-      }).then(function() { loadTiles(); });
+      toggleHideTile(t);
     };
     editBack.classList.add('open');
   }
