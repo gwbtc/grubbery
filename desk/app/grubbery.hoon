@@ -4463,14 +4463,15 @@
   ?:  (is-nexus-banged here)
     ~?  dbg  [%spawn-skip-banged (snoc path.here name.here)]
     this
-  ::  an app nobody has granted anything does not start: it holds +stay,
-  ::  keeping its queue, until the grant's reload spawns it for real
+  ::  an app nobody has granted anything does not start. it holds a
+  ::  stopped process, keeping its queue: +process-take nacks a poke with
+  ::  the reason and queues the rest, and the grant's reload spawns it
   ?:  (unconsented path.here)
     ~?  dbg  [%spawn-hold-unconsented (snoc path.here name.here)]
     =/  =pipe:nexus  (fall (~(get of pool) path.here) *pipe:nexus)
     =/  old=(unit proc:fiber:nexus)  (~(get by proc.pipe) name.here)
     %+  store-proc  here
-    :+  &+stay:(fiber:fiber:nexus ,~)
+    :+  |+~[leaf+"not started: this app has no grant yet"]
       ?~(old ~ next.u.old)
     ?~(old ~ skip.u.old)
   ?:  ?=(%| -.spool-res)
@@ -4569,6 +4570,8 @@
   ::
   =^  proc  this
     ?.  ?=(%| -.process.proc)  [proc this]
+    ::  an app with no grant yet is stopped, not broken: nothing to rebuild
+    ?:  (unconsented path.here)  [proc this]
     ::  loud on purpose: a rebuild is a build-spool, and a grub that will
     ::  not build pays for one on EVERY take while it stays banged. If
     ::  this line repeats, that is the cost showing itself rather than
