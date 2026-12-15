@@ -81,7 +81,7 @@ function render() {
       card.style.cursor = 'pointer';
       card.onclick = function() {
         if (!acked) ack(n.id);
-        if (md.url) window.open(md.url, '_blank');
+        if (md.url) window.open(md.url, '_blank', 'noopener');
       };
     }
     el.appendChild(card);

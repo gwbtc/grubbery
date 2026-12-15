@@ -44,6 +44,7 @@
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %custom 'infra')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %custom 'infrastructure')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %custom 'system')))
+    (expect-eq:test !>('utility') !>((normalize-kind:tiles %custom 'boiler-room')))
   ==
 ::  +test-primary-apps-stay-in-apps: explicit app, omitted, and legacy other stay in app
 ::

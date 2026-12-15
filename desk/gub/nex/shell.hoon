@@ -3137,6 +3137,8 @@
       ::  source as "grubbery" and withholds edit/delete — the constructor
       ::  is the source of truth, so a hand edit would just revert on load.
       own=?
+      ::  optional live Bento widget summary endpoint URL (from tile.json)
+      widget=@t
   ==
 ::  +shell-routes: the url prefixes ui/http.sig binds
 ++  shell-routes
@@ -3278,6 +3280,8 @@
       (normalize-kind:tile-cat name raw-kind)
       ::  'own' marks a shell-shipped tile; a user's pinned link has none.
       (fall (bind (~(get by m) 'own') |=(=json ?>(?=(%b -.json) p.json))) %.n)
+      =/  wid=(unit json)  (~(get by m) 'widget')
+      ?.(?=([~ %s *] wid) '' p.u.wid)
   ==
 ::
 ++  read-app-tiles
@@ -4678,7 +4682,7 @@
       %glob  (cat 3 (cat 3 '/apps/' base.href.docket) '/')
     ==
   =/  kind=@t  (normalize-kind:tile-cat dk 'app')
-  [dk title.docket info.docket (color-hex color.docket) img url kind %.n]
+  [dk title.docket info.docket (color-hex color.docket) img url kind %.n '']
 ::  +read-docket-tiles: a tile for every desk that ships a desk.docket-0,
 ::  read straight from clay over the /sys/scry service. no desk is
 ::  mirrored for this: a whole-desk mirror of every desk ran a pill
@@ -4776,6 +4780,7 @@
       ::  grubbery desk 'desk' (it carries a root); a pure pinned link 'link'.
       source+s+?:(own.t 'grubbery' ?:(docket 'docket' ?~(root 'link' 'desk')))
       own+b+own.t
+      widget+s+widget.t
       root+?~(root ~ s+(crip (spud u.root)))
       hidden+b+(~(has in hidden) name.t)
   ==
