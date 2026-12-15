@@ -56,6 +56,8 @@
 ::  docket: parse a classic desk's desk.docket-0 into a launcher tile,
 ::  read straight from clay (no %docket agent).
 /<  dock           /lib/docket.hoon
+::  branding: ship brand detection and Groundwire / Grubbery favicons
+/<  branding       /lib/shell/brand.hoon
 /&  tool-bundle    /lib/tool-bundle/
 /&  tools-icon     shell/ui/tools/icon.svg
 /&  tools-html     shell/ui/tools/index.html
@@ -548,9 +550,18 @@
         ::  a url outside the shell's routes came in through eyre's /,
         ::  which the agent's %bind-root poke gave us: / itself is the
         ::  ship's front door and goes to the launcher, by way of the
-        ::  login page for a stranger; any other url is no one's
+        ::  login page for a stranger; /favicon.ico and /favicon.svg serve
+        ::  the ship's favicon; any other url is no one's
         ?.  (shell-url url.request.req)
           =/  url=@t  url.request.req
+          ?:  ?&  |(=('GET' method.request.req) =('HEAD' method.request.req))
+                  (is-root-favicon:branding url)
+              ==
+            ;<  ico=@t  bind:m  (ship-favicon rail)
+            =/  bod=octs  (as-octs:mimes:html ico)
+            ;<  ~  bind:m
+              (send-simple:http-res:io eyre-id [[200 ~[['content-type' 'image/svg+xml']]] `bod])
+            (pure:m ~)
           ?.  |(=('/' url) =('/?' (end [3 2] url)))
             ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[404 ~] `(as-octs:mimes:html 'Not Found')])
             (pure:m ~)
@@ -1073,9 +1084,11 @@
           ;<  ~  bind:m
             (send-simple:http-res:io eyre-id [[200 ~[['content-type' 'application/json']]] `bod])
           (pure:m ~)
-        ::  /icon.svg → the shell's favicon
+        ::  /icon.svg → the shell's favicon (Groundwire on Groundwire ships,
+        ::  default Grubbery launcher grid otherwise)
         ?:  ?=([%'icon.svg' ~] suffix)
-          =/  bod=octs  (as-octs:mimes:html shell-icon)
+          ;<  ico=@t  bind:m  (ship-favicon rail)
+          =/  bod=octs  (as-octs:mimes:html ico)
           ;<  ~  bind:m
             (send-simple:http-res:io eyre-id [[200 ~[['content-type' 'image/svg+xml']]] `bod])
           (pure:m ~)
@@ -2540,19 +2553,32 @@
   =/  idx=(unit @ud)  (find "." (flop t))
   ?~  idx  ''
   (crip (slag (sub (lent t) u.idx) t))
-::  the home favicon: the launcher grid itself
+::  +ship-brand: resolve the ship's brand (Groundwire or default Grubbery).
+::  An explicit `brand` key in launcher.json wins; otherwise any
+::  Groundwire system desk in clay (%gw-btc, %groundwire, %gw-base) marks
+::  a Groundwire ship.
 ::
-++  shell-icon
-  ^-  @t
-  '''
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-    <rect width="64" height="64" rx="14" fill="#7a5ac0"/>
-    <rect x="12" y="12" width="17" height="17" rx="5" fill="#fff"/>
-    <rect x="35" y="12" width="17" height="17" rx="5" fill="#fff"/>
-    <rect x="12" y="35" width="17" height="17" rx="5" fill="#fff"/>
-    <rect x="35" y="35" width="17" height="17" rx="5" fill="#ede7fa" opacity="0.75"/>
-  </svg>
-  '''
+++  ship-brand
+  |=  rail=rail:tarball
+  =/  m  (fiber:fiber:nexus ,brand:branding)
+  ^-  form:m
+  ;<  lv=(unit json)  bind:m
+    (peek-as:io (nex-road:io rail [%& / %'launcher.json']) ,json)
+  =/  explicit=(unit brand:branding)  (parse-brand:branding lv)
+  ?^  explicit  (pure:m u.explicit)
+  ;<  raw=*  bind:m  (typed-scry:io * %noun /cd/base)
+  =/  desks=(set desk)
+    =/  got=(each (set desk) tang)  (mule |.(;;((set desk) raw)))
+    ?:(?=(%| -.got) ~ p.got)
+  (pure:m (resolve-brand:branding lv desks))
+::  +ship-favicon: the SVG favicon for this ship's resolved brand
+::
+++  ship-favicon
+  |=  rail=rail:tarball
+  =/  m  (fiber:fiber:nexus ,@t)
+  ^-  form:m
+  ;<  b=brand:branding  bind:m  (ship-brand rail)
+  (pure:m (favicon-for:branding b))
 ::  +scan-public: derive the public desk directory from the /public
 ::  group's grants. A desk shared to /public grants peeks on its root
 ::  version.* files; the directories those grants sit in ARE the
