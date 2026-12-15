@@ -14,7 +14,7 @@
   #bell-count { position: absolute; top: -6px; right: -6px; background: #7a5ac0; color: white; font-size: 10px; font-weight: 700; min-width: 16px; height: 16px; border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
   #bell-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.25); z-index: 100; align-items: center; justify-content: center; }
   #bell-backdrop.open { display: flex; }
-  #bell-panel { width: min(460px, calc(100vw - 32px)); max-height: 80vh; background: white; border: 1px solid #bbb; border-radius: 14px; box-shadow: 0 16px 48px rgba(0,0,0,0.28); display: flex; flex-direction: column; overflow: hidden; }
+  #bell-panel { width: min(500px, calc(100vw - 32px)); max-height: 80vh; background: white; border: 1px solid #bbb; border-radius: 14px; box-shadow: 0 16px 48px rgba(0,0,0,0.28); display: flex; flex-direction: column; overflow: hidden; }
   #bell-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #ddd; }
   #bell-head > span { font-size: 15px; font-weight: 700; color: #111; }
   #bell-head > div { display: flex; gap: 6px; }
@@ -72,6 +72,43 @@
   .bn-del { visibility: hidden; font-size: 11px; width: 24px; height: 24px; border-radius: 6px; border: none; background: none; color: #bbb; cursor: pointer; font-family: inherit; }
   .bn:hover .bn-del { visibility: visible; }
   .bn-del:hover { background: #fbe9e9; color: #c0392b; }
+  .bn-ack-note { margin: 4px 4px 10px; padding: 9px 11px; border-radius: 9px; background: #eef5fd; border: 1px solid #cfe0f3; color: #2f5c8f; font-size: 12px; line-height: 1.45; }
+  .bn-sec-head { padding: 8px 8px 6px; }
+  .bn-sec-notes { margin-top: 8px; padding-top: 12px; border-top: 1px solid #eceef2; }
+  .bn-sec-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #556; }
+  .bn-sec-count { font-size: 10px; font-weight: 700; color: #3a72b0; background: #eaf2fd; border-radius: 10px; padding: 1px 7px; }
+  .bn-sec-sub { font-size: 12px; color: #6c7689; line-height: 1.45; margin-top: 3px; }
+  .bn.bn-ask { display: block; border-left-color: #4a90d9; background: #f6f9fe; margin-bottom: 6px; }
+  .bn.bn-ask:hover { background: #f0f6fd; }
+  .bn-ask-body { min-width: 0; }
+  .bn-ask-top { display: flex; align-items: center; gap: 8px; }
+  .bn-req-badge { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #8a6516; background: #fdf3e0; border: 1px solid #f0dbb4; border-radius: 6px; padding: 1px 7px; }
+  .bn-sum-list { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .bn-sum-item { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; line-height: 1.4; color: #223; }
+  .bn-sum-item.high { color: #8c261d; }
+  .bn-sum-item.caution { color: #7a5810; }
+  .bn-sum-dot { flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: #4a90d9; margin-top: 6px; }
+  .bn-sum-item.high .bn-sum-dot { background: #c0392b; }
+  .bn-sum-item.broad .bn-sum-dot { background: #cf7b1e; }
+  .bn-sum-item.caution .bn-sum-dot { background: #d6a010; }
+  .bn-sum-text { flex: 1; min-width: 0; }
+  .bn-sum-why { display: block; font-size: 11.5px; color: #6c7689; margin-top: 1px; }
+  .bn-sum-tag { display: inline-block; margin-left: 5px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; color: #6c7689; background: #e8edf4; border-radius: 4px; padding: 1px 5px; font-weight: 600; vertical-align: middle; }
+  .bn-sum-tag.bad { color: #c0392b; background: #fdeef0; }
+  .bn-sum-tag.high { color: #c0392b; background: #fdeef0; }
+  .bn-adv-panel { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: white; border: 1px solid #e2e7ee; }
+  .bn-adv-panel[hidden] { display: none; }
+  .bn-adv-path { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: #8a94a6; word-break: break-all; margin-bottom: 6px; }
+  .bn-adv-cat { font-size: 10.5px; color: #8a94a6; margin-top: 6px; }
+  .bn-adv-cat b { color: #4a90d9; text-transform: uppercase; letter-spacing: 0.03em; }
+  .bn-adv-row { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11.5px; }
+  .bn-adv-row code { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: #223; word-break: break-all; }
+  .bn-adv-tag { flex-shrink: 0; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; color: #7a8599; background: #f2f4f7; border-radius: 4px; padding: 1px 5px; }
+  .bn-adv-tag.bad { color: #c0392b; background: #fdeef0; font-weight: 600; }
+  .bn-ask-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  .bn-adv-btn { font-size: 12px; padding: 5px 10px; color: #556; background: white; }
+  .bn-adv-btn.open { background: #eaf2fd; border-color: #c8daef; color: #3a72b0; }
+  .bn-review-btn { font-size: 12px; padding: 5px 13px; }
   .hdr-btn { font-size: 13px; padding: 8px 16px; border-radius: 8px; border: 1px solid #ddd; background: white; color: #555; cursor: pointer; font-family: inherit; }
   .hdr-btn:hover { background: #f5f5f5; }
   /* padding-top so a hover/selected outline on the FIRST row is not
