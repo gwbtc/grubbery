@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>States</title>
+<link rel="icon" href="/grubbery/states/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/grubbery/states/style.css">
+</head>
+<body>
+<header>
+  <h1>States</h1>
+  <p id="summary">&hellip;</p>
+</header>
+
+<form id="add">
+  <input id="name" type="text" placeholder="Name" autocomplete="off" required>
+  <button type="submit" class="submit">Add</button>
+</form>
+
+<main>
+  <ul id="whams"></ul>
+  <p id="empty" hidden>Nothing here yet.</p>
+</main>
+
+
+<p id="error" hidden></p>
+
+<!-- the editor: a thing on one tab, the clock it runs on the other -->
+<dialog id="edit">
+  <header>
+    <h2 id="editTitle">&hellip;</h2>
+    <button type="button" id="editClose" aria-label="close">&times;</button>
+  </header>
+
+  <nav role="tablist">
+    <button type="button" role="tab" data-tab="state" aria-selected="true">State</button>
+    <button type="button" role="tab" data-tab="timer" aria-selected="false">Timer</button>
+  </nav>
+
+  <section id="paneState" role="tabpanel">
+    <div class="group">
+      <h3>Name</h3>
+      <input id="editName" type="text" autocomplete="off" required>
+    </div>
+
+    <div class="group">
+      <h3>Standing</h3>
+      <div class="marks" id="editMarks"></div>
+      <p class="standing" id="editSaid"></p>
+    </div>
+
+  </section>
+
+  <section id="paneTimer" role="tabpanel" hidden>
+    <div class="group">
+      <h3>Next Timer</h3>
+      <p class="readout" id="timerWhen">&hellip;</p>
+      <p class="sub" id="timerIn"></p>
+    </div>
+
+    <div class="group" id="groupIdx">
+      <h3>Instance</h3>
+      <input id="editIdx" type="number" min="0" step="1" value="0">
+    </div>
+
+
+    <div class="group">
+      <h3>Rule</h3>
+      <p>Changing the rule resets the timer.</p>
+      <label class="field">
+        <span>Repeats</span>
+        <select id="editKind">
+          <option value="none">does not repeat</option>
+          <option value="every">on a fixed period</option>
+          <option value="daily">daily</option>
+          <option value="weekly">weekly</option>
+          <option value="monthly">monthly</option>
+        </select>
+      </label>
+
+      <label class="field" id="rowPeriod">
+        <span>Every</span>
+        <select id="editPeriod">
+          <option value="60">hour</option>
+          <option value="360">6 hours</option>
+          <option value="720">12 hours</option>
+          <option value="1440">day</option>
+          <option value="2880">2 days</option>
+          <option value="4320">3 days</option>
+          <option value="10080">week</option>
+          <option value="20160">2 weeks</option>
+          <option value="43200">30 days</option>
+        </select>
+      </label>
+
+      <label class="field" id="rowStart">
+        <span>Starting</span>
+        <input id="editStart" type="datetime-local" step="60">
+      </label>
+
+      <div class="field" id="rowDays">
+        <span>On</span>
+        <div class="days">
+          <label><input type="checkbox" value="mon"><span>Mon</span></label>
+          <label><input type="checkbox" value="tue"><span>Tue</span></label>
+          <label><input type="checkbox" value="wed"><span>Wed</span></label>
+          <label><input type="checkbox" value="thu"><span>Thu</span></label>
+          <label><input type="checkbox" value="fri"><span>Fri</span></label>
+          <label><input type="checkbox" value="sat"><span>Sat</span></label>
+          <label><input type="checkbox" value="sun"><span>Sun</span></label>
+        </div>
+      </div>
+
+      <label class="field" id="rowDay">
+        <span>Day of month</span>
+        <input id="editDay" type="number" min="1" max="31" value="1">
+      </label>
+
+      <label class="field" id="rowAt">
+        <span>At</span>
+        <input id="editAt" type="time" value="09:00" step="60">
+      </label>
+
+      <label class="field" id="rowZone">
+        <span>Timezone</span>
+        <input id="editZone" type="text" autocomplete="off" spellcheck="false">
+      </label>
+    </div>
+
+  </section>
+
+  <footer>
+    <button type="button" id="editForget" class="danger">Delete</button>
+    <span class="spacer"></span>
+    <button type="button" id="editCancel">Cancel</button>
+    <button type="button" id="editSave" class="submit">Save</button>
+  </footer>
+</dialog>
+
+<!-- deleting cannot be undone, so it is asked before it is done -->
+<dialog id="confirm">
+  <h2>Delete this item?</h2>
+  <p id="confirmWhat"></p>
+  <p class="warn">This can't be undone.</p>
+  <footer>
+    <span class="spacer"></span>
+    <button type="button" id="confirmNo">Cancel</button>
+    <button type="button" id="confirmYes" class="danger">Delete</button>
+  </footer>
+</dialog>
+
+<script src="/grubbery/states/app.js"></script>
+</body>
+</html>

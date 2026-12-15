@@ -20,7 +20,7 @@
 ::  loader drops whatever the rows do not name.
 ::
 /&  ui-js    /nex/def/todo.js
-/&  ui-icon  /nex/def/icon.svg
+/&  ui-icon  /nex/def/todo-icon.svg
 =<  ^-  nexus:nexus
     |%
     ++  on-load
