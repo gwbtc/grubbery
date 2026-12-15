@@ -1440,11 +1440,21 @@
       (otakes-17-to-otakes owed.old)
       halt.old
   ==
-::  %18 -> %19: the kernel can hold a code namespace's build open across
-::  events. Nothing was held before, so the map starts empty.
+::  state-live: the state as the agent runs it -- %18's, and the code
+::  namespaces whose build is held open across events.
 ::
-+$  state-19
-  $:  %19
+::  A hold is half of a compile: artifacts and a changed set made by the
+::  compiler and the source as they stood. Carrying that across an
+::  upgrade would resume a build against code that has moved, which is
+::  the one thing +on-save already refuses for the pool. So it never
+::  reaches disk: +on-save writes a $state-18 without it, +on-load
+::  starts it empty, and the stored version stays %18.
+::
+::  Nothing is lost by dropping it. An empty hold is a build not yet
+::  begun, and the next write to the namespace begins it.
+::
++$  state-live
+  $:  %18
       =born:nexus
       =peak:nexus
       =silo:nexus
@@ -1461,15 +1471,26 @@
       halt=_|
       =held:nexus
   ==
-++  state-18-to-19
+::  +stored-to-live: what was saved, with no build under way.
+::
+++  stored-to-live
   |=  old=state-18
-  ^-  state-19
-  ~>  %slog.[0 leaf+"grubbery: migrating state %18 -> %19"]
-  :*  %19
+  ^-  state-live
+  :*  %18
       born.old  peak.old  silo.old  subs.old  pool.old
       code.old  bins.old  vale.old  remo.old
       upki.old  last.old  conns.old  owed.old  halt.old
       ~
+  ==
+::  +live-to-stored: what to keep, which is everything but the holds.
+::
+++  live-to-stored
+  |=  liv=state-live
+  ^-  state-18
+  :*  %18
+      born.liv  peak.liv  silo.liv  subs.liv  pool.liv
+      code.liv  bins.liv  vale.liv  remo.liv
+      upki.liv  last.liv  conns.liv  owed.liv  halt.liv
   ==
 ::  state-15: the tomb pace is gone from the type. Nothing minted one
 ::  since %9 except a silo repair, so a stored history should hold none;

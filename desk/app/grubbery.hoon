@@ -59,8 +59,7 @@
 /=  t-  /tests/loader
 |%
 +$  versioned-state
-  $%  state-19:migrations
-      state-18:migrations
+  $%  state-18:migrations
       state-17:migrations
       state-16:migrations
       state-15:migrations
@@ -186,7 +185,7 @@
 ::  reference, and it only changes with the agent itself.
 ::
 =/  sut-hash=@uv  (sham q:sut)
-=|  state-19:migrations
+=|  state-live:migrations
 =*  state  -
 ::
 =<
@@ -213,20 +212,18 @@
   ::
   ::  Emptying it would truncate a cascade the take budget had split
   ::  across events, and nack nobody: the caller would never hear.
-  !>(state)
+  ::
+  ::  A held build does NOT cross an upgrade: its chunks were compiled
+  ::  by the compiler and the source as they were. +live-to-stored
+  ::  drops them, for the same reason the pool is banged above.
+  !>((live-to-stored:migrations state))
 ::
 ++  on-load
   |=  old-state=vase
   ^-  (quip card _this)
   =/  old  !<(versioned-state old-state)
-  ?:  ?=(%19 -.old)
-    =.  state  old
-    =^  start-cards  state
-      abet:cold-start:hc
-    [start-cards this]
-  ::  %18 -> %19: a code namespace's build can be held open across events.
   ?:  ?=(%18 -.old)
-    =.  state  (state-18-to-19:migrations old)
+    =.  state  (stored-to-live:migrations old)
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -234,33 +231,33 @@
   ::  a watcher was told about is pinned until it reads. One queued before
   ::  keeps the versions alone.
   ?:  ?=(%17 -.old)
-    =.  state  (state-18-to-19:migrations (state-17-to-18:migrations old))
+    =.  state  (stored-to-live:migrations (state-17-to-18:migrations old))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %16 -> %17: ckey and namespace leave the ject; every stored ject is
   ::  rewritten to the new shape in place.
   ?:  ?=(%16 -.old)
-    =.  state  (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations old)))
+    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations old)))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %15 -> %17: the kernel gained a halt flag, and parked takes stopped
   ::  being discarded at save -- see +on-save.
   ?:  ?=(%15 -.old)
-    =.  state  (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations old))))
+    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations old))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %14 -> %15: no tomb pace; a dropped version is absent.
   ?:  ?=(%14 -.old)
-    =.  state  (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations old)))))
+    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations old)))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %13 -> %14: the take queue gets a place to wait between events.
   ?:  ?=(%13 -.old)
-    =.  state  (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations old))))))
+    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations old))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -268,21 +265,21 @@
   ::  reference goes, and a rail left with no versions goes with them --
   ::  peak still holds its number.
   ?:  ?=(%12 -.old)
-    =.  state  (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations old)))))))
+    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations old)))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %11 -> %12: the %firm load carries the labels to set on the
   ::  version it promotes. A queued %firm carried none, so it gets none.
   ?:  ?=(%11 -.old)
-    =.  state  (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations old))))))))
+    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations old))))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %10 -> %11: a %file cite carries the grub's position. A queued
   ::  peek is given its reader's, where its mark resolved from before.
   ?:  ?=(%10 -.old)
-    =.  state  (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations old)))))))))
+    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations old)))))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -290,7 +287,7 @@
   ::  but a suspended process is typed by it, so +proc-9-to-proc-10 replaces
   ::  live continuations with a crash tang and the reload rebuilds them.
   ?:  ?=(%9 -.old)
-    =.  state  (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations (state-9-to-10:migrations old))))))))))
+    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations (state-9-to-10:migrations old))))))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -323,7 +320,7 @@
       (state-6-to-7:migrations as-6)
     (state-7-to-8:migrations as-7)
   =.  state
-    %-  state-18-to-19:migrations
+    %-  stored-to-live:migrations
     %-  state-17-to-18:migrations
     %-  state-16-to-17:migrations
     %-  state-15-to-16:migrations
