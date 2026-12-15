@@ -19,18 +19,20 @@
     (expect-eq:test !>('') !>((bare-slug:tiles '')))
     (expect-eq:test !>('') !>((bare-slug:tiles 'gw-suite/')))
   ==
-::  +test-infra-desks-route-to-boiler-room: foundational desks always land in utility
+::  +test-infra-desks-route-to-utilities: foundational desks always land in utility
 ::
-++  test-infra-desks-route-to-boiler-room
+++  test-infra-desks-route-to-utilities
   |.  ^-  tang
   ;:  weld
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %trunk 'app')))
+    (expect-eq:test !>('utility') !>((normalize-kind:tiles %gevolut 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %nebula 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %nebulot 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %gabulote 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %gw-btc 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %forge 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles 'gw-suite/trunk.json' '')))
+    (expect-eq:test !>('utility') !>((normalize-kind:tiles 'gw-suite/gevolut.json' 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles 'gw-suite/gabulote.json' 'app')))
   ==
 ::  +test-explicit-utility-kinds: utility synonyms all normalize to utility
@@ -39,10 +41,10 @@
   |.  ^-  tang
   ;:  weld
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %custom 'utility')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles %custom 'boiler-room')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %custom 'infra')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %custom 'infrastructure')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %custom 'system')))
+    (expect-eq:test !>('utility') !>((normalize-kind:tiles %custom 'boiler-room')))
   ==
 ::  +test-primary-apps-stay-in-apps: explicit app, omitted, and legacy other stay in app
 ::

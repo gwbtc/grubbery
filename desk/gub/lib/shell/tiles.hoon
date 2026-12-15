@@ -1,17 +1,18 @@
 ::  lib/shell/tiles: launcher tile classification helpers.
 ::
 ::    Separates primary user apps from foundational infrastructure and
-::    system utilities (the "Boiler Room") so normal users only see
-::    primary apps on the main dashboard.
+::    system utilities ("Utilities") so normal users only see primary
+::    apps on the main dashboard.
 ::
 |%
-::  +boiler-room-desks: foundational infrastructure and system-utility
-::  desk/app slugs that belong in the Boiler Room rather than Apps
+::  +utility-desks: foundational infrastructure and system-utility
+::  desk/app slugs that belong in Utilities rather than Apps
 ::
-++  boiler-room-desks
+++  utility-desks
   ^-  (set @ta)
   %-  sy
   :~  %trunk
+      %gevolut
       %nebula
       %nebulot
       %nebulote
@@ -50,18 +51,18 @@
 ::  +normalize-kind: map a tile's name and declared kind to a launcher
 ::  section ('app' or 'utility')
 ::
-::    Infrastructure kinds ('utility', 'boiler-room', 'infra',
-::    'infrastructure', 'system') and known foundational desks in
-::    +boiler-room-desks go to 'utility' (the Boiler Room). Undeclared
-::    or 'other' tiles default to 'app' so primary apps that predate
-::    the kind field stay on the main dashboard.
+::    Infrastructure kinds ('utility', 'infra', 'infrastructure',
+::    'system') and known foundational desks in +utility-desks go to
+::    'utility' (Utilities). Undeclared or 'other' tiles default to
+::    'app' so primary apps that predate the kind field stay on the
+::    main dashboard.
 ::
 ++  normalize-kind
   |=  [name=@ta raw=@t]
   ^-  @t
-  ?:  ?=(?(%'utility' %'boiler-room' %'infra' %'infrastructure' %'system') raw)
+  ?:  ?=(?(%'utility' %'infra' %'infrastructure' %'system' %'boiler-room') raw)
     'utility'
-  ?:  (~(has in boiler-room-desks) (bare-slug name))
+  ?:  (~(has in utility-desks) (bare-slug name))
     'utility'
   ?:  |(=('' raw) =('other' raw))
     'app'

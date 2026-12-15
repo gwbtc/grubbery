@@ -5,25 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/svg+xml" href="/apps/grubbery/icon.svg">
   <link rel="stylesheet" href="/grubbery/tiles/style.css">
+  <script>(function(){try{var t=localStorage.getItem('grubbery-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 </head>
 <body>
   <div id="app">
-    <div id="header">
-      <button id="settings-btn" class="icon-btn" onclick="openSettings()" title="Settings">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-settings"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-      </button>
-      <a id="profile-btn" class="icon-btn" href="#" onclick="openMe(event)" title="You">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-user"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-      </a>
-      <a id="bell" href="#" onclick="openBell(event)" title="Notifications">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-bell"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-        <span id="bell-count" style="display:none"></span>
-      </a>
-      <button id="add-btn" class="icon-btn" onclick="openAdd('ships')" title="Install apps">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-plus"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-      </button>
-      <button id="hidden-btn" class="hdr-btn" onclick="toggleHiddenView()" style="display:none">Hidden</button>
-    </div>
+    <header id="header">
+      <div class="ship-id">
+        <a class="brand-mark" href="/apps/grubbery" title="Home">
+          <img src="/apps/grubbery/icon.svg" alt="">
+        </a>
+        <div class="ship-meta">
+          <div class="ship-patp"><span class="live-dot"></span><span id="ship-patp">…</span></div>
+          <div id="ship-date" class="ship-date"></div>
+        </div>
+      </div>
+      <div class="cmd-bar">
+        <svg class="cmd-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input id="cmd-input" type="text" placeholder="Jump to app or utility…" autocomplete="off" spellcheck="false" aria-label="Filter apps and utilities">
+        <button id="cmd-clear" class="cmd-clear" type="button" onclick="clearCmdSearch()" style="display:none" aria-label="Clear filter">&times;</button>
+        <span class="kbd" aria-hidden="true">&#8984;K</span>
+      </div>
+      <div class="top-actions">
+        <a id="bell" class="icon-pill" href="#" onclick="openBell(event)" title="Notifications">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-bell"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          <span class="act-label">Inbox</span>
+          <span id="bell-count" style="display:none"></span>
+        </a>
+        <button id="add-btn" class="icon-btn icon-pill" onclick="openAdd('ships')" title="Install apps">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-plus"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          <span class="act-label">Install</span>
+        </button>
+        <a id="profile-btn" class="icon-btn icon-pill sq" href="#" onclick="openMe(event)" title="You">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-user"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+        </a>
+        <button id="theme-btn" class="icon-btn icon-pill sq" type="button" onclick="toggleTheme()" title="Toggle light or dark theme" aria-label="Toggle theme">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+        </button>
+        <button id="settings-btn" class="icon-btn icon-pill sq" onclick="openSettings()" title="Settings">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-settings"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        </button>
+      </div>
+    </header>
     <div id="profile-backdrop" onclick="closeProfile(event)">
       <div id="profile-panel">
         <div id="profile-head">
@@ -157,7 +179,7 @@
               <label>Image<input id="f-image" type="text" placeholder="Image URL (optional)"></label>
               <label>Section<select id="f-kind">
                 <option value="app">Apps</option>
-                <option value="utility">Boiler Room (Utilities)</option>
+                <option value="utility">Utilities</option>
               </select></label>
             </div>
             <textarea id="edit-json" rows="10" placeholder="{}"></textarea>
@@ -189,17 +211,41 @@
         </div>
       </div>
     </div>
-    <div id="tile-tabs">
-      <button class="ttab active" data-kind="app" onclick="setTileTab('app')">Apps</button>
-      <button class="ttab" data-kind="suite" onclick="setTileTab('suite')" style="display:none">Suites</button>
-      <button class="ttab" data-kind="utility" onclick="setTileTab('utility')" title="Infrastructure &amp; system utilities">Boiler Room</button>
-    </div>
-    <div id="tiles-top"></div>
-    <div id="tiles">
-      <div id="loading-tile">
-        <div class="spinner"></div>
-      </div>
-    </div>
+    <main id="home-main">
+      <section id="bento-section" aria-label="Today on your ship">
+        <div class="bento-section-head">
+          <span class="eyebrow">Today</span>
+          <span id="bento-subtitle" class="bento-hint">Live ship pulse</span>
+        </div>
+        <div id="bento-grid" class="bento-grid"></div>
+      </section>
+      <section id="apps-section" aria-label="Applications">
+        <div class="picker-bar">
+          <div class="picker-left">
+            <div id="tile-tabs">
+              <button class="ttab active" data-kind="app" onclick="setTileTab('app')">Apps</button>
+              <button class="ttab" data-kind="suite" onclick="setTileTab('suite')" style="display:none">Suites</button>
+              <button class="ttab" data-kind="utility" onclick="setTileTab('utility')" title="Infrastructure &amp; system utilities">Utilities</button>
+            </div>
+            <button id="hidden-btn" class="hdr-btn" onclick="toggleHiddenView()" style="display:none">Hidden</button>
+          </div>
+          <span id="picker-hint" class="picker-hint">Pinned first &middot; Drag to reorder</span>
+        </div>
+        <div id="tiles-top"></div>
+        <div id="tiles">
+          <div id="loading-tile">
+            <div class="spinner"></div>
+          </div>
+        </div>
+      </section>
+      <footer id="utilities-dock" class="utilities-dock" style="display:none" aria-label="System utilities">
+        <div class="util-label">
+          <strong>Utilities</strong>
+          <span>System &amp; infra</span>
+        </div>
+        <div id="utilities-strip" class="util-strip"></div>
+      </footer>
+    </main>
   </div>
   <script src="/apps/grubbery/push.js"></script>
   <script src="/apps/grubbery/permit-summary.js"></script>

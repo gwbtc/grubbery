@@ -55,7 +55,7 @@
 ::  the explorer's, its page at /grubbery/nautilus, the ship itself under
 ::  /nautilus/at
 /<  nautilus       /lib/shell/nautilus.hoon
-::  tiles: launcher tile classification (Apps vs Boiler Room / Utilities)
+::  tiles: launcher tile classification (Apps vs Utilities)
 /<  tile-cat       /lib/shell/tiles.hoon
 /<  uninstall      /lib/shell/uninstall.hoon
 ::  docket: parse a classic desk's desk.docket-0 into a launcher tile,
@@ -3129,14 +3129,16 @@
       image=@t
       href=@t
       ::  which launcher section the tile sits in: 'app' (primary apps)
-      ::  or 'utility' (Boiler Room / system utilities). Undeclared tiles
-      ::  default to 'app' unless their slug is in +boiler-room-desks:tile-cat.
+      ::  or 'utility' (Utilities / system utilities). Undeclared tiles
+      ::  default to 'app' unless their slug is in +utility-desks:tile-cat.
       kind=@t
       ::  system-owned: a tile the shell itself ships and the loader keeps
       ::  current (%over), not a user's pinned link. The card shows its
       ::  source as "grubbery" and withholds edit/delete — the constructor
       ::  is the source of truth, so a hand edit would just revert on load.
       own=?
+      ::  optional live Bento widget summary endpoint URL (from tile.json)
+      widget=@t
   ==
 ::  +shell-routes: the url prefixes ui/http.sig binds
 ++  shell-routes
@@ -3278,6 +3280,8 @@
       (normalize-kind:tile-cat name raw-kind)
       ::  'own' marks a shell-shipped tile; a user's pinned link has none.
       (fall (bind (~(get by m) 'own') |=(=json ?>(?=(%b -.json) p.json))) %.n)
+      =/  wid=(unit json)  (~(get by m) 'widget')
+      ?.(?=([~ %s *] wid) '' p.u.wid)
   ==
 ::
 ++  read-app-tiles
@@ -4667,7 +4671,7 @@
 ::  +docket-tile: a classic app's docket as a launcher tile. The href is
 ::  /apps/<base>/ for a globbed app, or the %site path verbatim; known
 ::  infrastructure desks (Trunk, Nebula, Terminal, etc.) route to the
-::  Boiler Room ('utility'), while primary apps stay in 'app'.
+::  Utilities ('utility'), while primary apps stay in 'app'.
 ++  docket-tile
   |=  [dk=@ta =docket:dock]
   ^-  tile
@@ -4678,7 +4682,7 @@
       %glob  (cat 3 (cat 3 '/apps/' base.href.docket) '/')
     ==
   =/  kind=@t  (normalize-kind:tile-cat dk 'app')
-  [dk title.docket info.docket (color-hex color.docket) img url kind %.n]
+  [dk title.docket info.docket (color-hex color.docket) img url kind %.n '']
 ::  +read-docket-tiles: a tile for every desk that ships a desk.docket-0,
 ::  read straight from clay over the /sys/scry service. no desk is
 ::  mirrored for this: a whole-desk mirror of every desk ran a pill
@@ -4776,6 +4780,7 @@
       ::  grubbery desk 'desk' (it carries a root); a pure pinned link 'link'.
       source+s+?:(own.t 'grubbery' ?:(docket 'docket' ?~(root 'link' 'desk')))
       own+b+own.t
+      widget+s+widget.t
       root+?~(root ~ s+(crip (spud u.root)))
       hidden+b+(~(has in hidden) name.t)
   ==
