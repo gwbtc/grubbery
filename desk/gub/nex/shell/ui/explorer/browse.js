@@ -1929,6 +1929,10 @@ function setup(root, opts) {
         /* a pane waiting on the ship (a layout being fetched): a quiet ring and a
            label, centered; the same block names a failure with the ring stopped */
         /* shown only after a beat, so a fast answer never flashes it */
+        /* a pane waiting on its file: the viewer is laid out but not shown,
+           and the spinner sits over whatever ground the pane already has */
+        '.ps-cover{position:absolute;inset:0;z-index:5;background:none}' +
+        '.ps-unready > *:not(.ps-cover){visibility:hidden}' +
         '.ps-wait{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#8b949e;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fff;user-select:none;animation:ps-wait-in .25s .2s both}' +
         '@keyframes ps-wait-in{from{opacity:0}to{opacity:1}}' +
         '.ps-wait.fail{animation:none}' +
@@ -3028,6 +3032,14 @@ function setup(root, opts) {
       .then((spec) => { if (ps.srcOf(paneId) === src) ps.reapplyLayout(paneId, spec, src); })
       .catch((e) => ps.hint('could not re-read the layout: ' + e));
   }
+  // a hint that goes away on its own, and that a click can dismiss early
+  let hintGone = null;
+  function saidFor(msg, ms) {
+    clearTimeout(hintGone);
+    ps.hint(msg);
+    hintGone = setTimeout(() => ps.hint(''), ms);
+  }
+
   // follow a layout pane's source for as long as the pane shows it. By
   // default a shown layout is the user's (their resizes, folds and tabs): a
   // change to the file only says so in the hint, and ↻ or ⌃B R re-applies
@@ -3039,9 +3051,13 @@ function setup(root, opts) {
     psResolve(ns).then((abs) => {
       const un = live([{ road: abs }], (ev) => {
         if (ps.srcOf(paneId) !== src) { un(); return; }                 // the pane moved on: this follow is done
-        if (ev.kind === 'del') { un(); ps.hint('layout source deleted: ' + ns); return; }
+        // gmux's hint() takes no duration, and #flashHint only sets a
+        // clear-timer when given one -- so a hint raised this way stays up
+        // for good, and .ps-hint is pointer-events:none so it cannot be
+        // clicked away either. Say it, then take it back.
+        if (ev.kind === 'del') { un(); saidFor('layout source deleted: ' + ns, 6000); return; }
         if (follow) psReloadLayout(ps, paneId, src);
-        else ps.hint('layout source changed · ↻ or ⌃B R to re-apply · ' + ns);
+        else saidFor('layout source changed · ↻ or ⌃B R to re-apply · ' + ns, 8000);
       }, null);
     }).catch(() => {});
   }
@@ -3197,18 +3213,25 @@ function setup(root, opts) {
   // a spinner; onReady (see file-view.js) is the cue that the bytes are in.
   function mountFileCovered(el, opts, ns) {
     let ready = false;
-    // an OPAQUE block from the first frame: the viewer draws its bar at once
-    // and the content under it lands later, so a block that showed through
-    // would just reveal the bar with nothing beneath. psWait's own fade-in
-    // rides a child, so the spinner still waits a beat (no flash on a fast
-    // open) while the white is there the whole time to hide the chrome.
+    // The viewer draws its bar at once and the bytes land after, so until
+    // they do its chrome is a claim about a file that is not here yet. The
+    // answer is to not SHOW the chrome rather than to hide it behind
+    // something: an opaque block has to be some colour, and whatever colour
+    // it is, it is not whatever ground the pane is standing on.
+    //
+    // So the viewer is held invisible -- it still lays out, so nothing jumps
+    // when it appears -- and the spinner sits over the pane as it is.
+    //
+    // psWait ASSIGNS className, so the cover is marked AFTER it is built and
+    // not before: marked first, the mark is wiped, and the rule that hides
+    // everything but the cover then hides the cover too, leaving a pane that
+    // waits with nothing in it at all.
     const cover = document.createElement('div');
-    cover.style.cssText = 'position:absolute;inset:0;z-index:5;background:#fff';
-    const spin = document.createElement('div'); spin.style.cssText = 'height:100%';
-    psWait(spin, 'loading', ns); cover.appendChild(spin);
-    opts.onReady = () => { ready = true; cover.remove(); };
+    psWait(cover, 'loading', ns);
+    cover.classList.add('ps-cover');
+    opts.onReady = () => { ready = true; cover.remove(); el.classList.remove('ps-unready'); };
     const fv = window.FileView.mount(el, opts);
-    if (!ready) { el.style.position = 'relative'; el.appendChild(cover); }
+    if (!ready) { el.style.position = 'relative'; el.classList.add('ps-unready'); el.appendChild(cover); }
     return fv;
   }
   // render a moment whose place is known: ns is the moment's own path (what
@@ -5620,11 +5643,28 @@ function setup(root, opts) {
     // Nothing else is a workspace: a session is the ship's record, and a
     // name is one keystroke away on the sessions page.
     while (root.firstChild) root.removeChild(root.firstChild);
-    root.style.cssText = 'display:block;height:100vh;height:100dvh';
-    document.body.classList.add('cols');
+    // A workspace page, or a workspace inside somebody else's page.
+    //
+    // The explorer's own page owns the window: it fills the viewport, marks
+    // up <body>, finds its session in the url and talks to the ship about
+    // it. A HOST instead names the session, sizes the element, and holds
+    // the arrangement itself -- which is what lets a workspace be a place
+    // rather than a session. A session needs a protocol because it is flat
+    // and anonymous and two tabs may claim it; something with a name, a
+    // place and an owner needs none of that.
+    //
+    // Both are this function. Nothing below asks which it is except where
+    // the answer actually differs.
+    const hosted = typeof opts.session === 'string' && opts.session !== '';
+    if (hosted) {
+      root.style.cssText = 'display:block;height:100%';
+    } else {
+      root.style.cssText = 'display:block;height:100vh;height:100dvh';
+      document.body.classList.add('cols');
+    }
     const here = location.pathname.replace(/\/+$/, '');
     const sm = here.match(/^\/grubbery\/explorer\/s\/([a-z][a-z0-9-]*)$/);
-    const sessionName = sm ? sm[1] : null;
+    const sessionName = hosted ? opts.session : (sm ? sm[1] : null);
     if (!sessionName) { sessionsPage(root, SESSION_API, psWait, psWaitFail); return; }
     // A phone walks the palace instead of tiling it. What makes it a phone is
     // the POINTER, not the width: a finger cannot hit a pane bar or drag a
@@ -5741,9 +5781,53 @@ function setup(root, opts) {
       e.preventDefault();
       showMenu(items, e.clientX, e.clientY);
     }, true);
+    // What a host can reach that has no panes of its own: the waiting block
+    // (a ring over a line, so it says "still reading" in the same hand the
+    // panes do) and the listing menus. dirMenu/itemMenu route every action
+    // through el._ctx.route, so a shim whose route() is the host's opener
+    // gets the same menu doing the same things somewhere there are none.
+    window.PsWait = psWait;
+    window.PsMenu = {
+      dir: (dirUrl, route) => dirMenu({ _ctx: { route } }, dirUrl),
+      item: (it, dirUrl, route) => itemMenu({ _ctx: { route } }, { ...it, __dir: dirUrl }),
+      // The menu is one element, made once and parked in the mount root --
+      // which for a host is the workspace, and a host may hide that. It is
+      // position:fixed, so where it hangs costs it nothing and the caller
+      // says where: somewhere not hidden, carrying the colours it should
+      // be wearing.
+      show: (items, x, y, into) => {
+        const m = psChrome();
+        const home = into || document.body;
+        if (m.parentNode !== home) home.appendChild(m);
+        showMenu(items, x, y);
+      },
+    };
+    const settled = () => { booted(); ps.layoutSources().forEach(({ id, src }) => psFollowLayout(ps, id, src)); };
+    if (hosted) {
+      // ---- hosted: the host holds the arrangement, so there is no client ----
+      // No attach, no ops queue, no write-back, nobody to be passive to. The
+      // host hands the arrangement in and takes it back out; the title is
+      // the host's too, because what this workspace IS belongs to it.
+      psSnaps(ps, () => null);
+      (async () => {
+        if (opts.spec && typeof opts.spec === 'object') {
+          await prefetchSpec(opts.spec);
+          ps.restore(opts.spec);
+        } else {
+          ps.open('/', 'here');
+        }
+        settled();
+      })();
+      // what the host saves, whenever the arrangement moves
+      if (typeof opts.onLayout === 'function') {
+        ps.addEventListener('gmux-change', () => opts.onLayout(ps.serialize()));
+        opts.onLayout(ps.serialize());
+      }
+      return;
+    }
     // ---- a session: this tab is its one client ----
     document.title = sessionName + ' · gmux';
-    const client = sessionClient(ps, root, sessionName, () => { booted(); ps.layoutSources().forEach(({ id, src }) => psFollowLayout(ps, id, src)); });
+    const client = sessionClient(ps, root, sessionName, settled);
     psSnaps(ps, (session) => session === sessionName ? client.active() : null);   // the attached client's id, or nothing
     client.attach();
     return;
