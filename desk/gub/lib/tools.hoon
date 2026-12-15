@@ -99,7 +99,13 @@
     %-  ~(urn by u.fil.a)
     |=  [name=@ta =mime]
     ^-  [bask:tarball ?]
-    [[?:((hoon-named name) [/ %hoon] [/ %mime]) q.q.mime] %.y]
+    ::  a %hoon grub holds its SOURCE TEXT, which is the bytes; a %mime
+    ::  grub holds the mime itself, mite and all. +grub-mime clams one,
+    ::  and a grub blotted %mime over bare bytes fails that clam -- so it
+    ::  never enters the build graph, and whatever imports it is a file
+    ::  with an unresolved dependency on a file plainly sitting there.
+    ?:  (hoon-named name)  [[[/ %hoon] q.q.mime] %.y]
+    [[[/ %mime] mime] %.y]
   =/  kids=(map @ta bole:tarball)
     %-  ~(urn by dir.a)
     |=([* kid=(axal (map @ta mime))] (mimes-to-bole kid))
