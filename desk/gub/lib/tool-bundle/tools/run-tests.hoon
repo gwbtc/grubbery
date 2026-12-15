@@ -113,7 +113,7 @@
   ^-  (map @t parameter-def:tools)
   %-  ~(gas by *(map @t parameter-def:tools))
   :~  ['desk' [%string 'Desk name (e.g. "grubbery")']]
-      ['path' [%string 'Path prefix or specific test (e.g. "/tests", "/tests/lib/foo/test-bar")']]
+      ['path' [%string 'Path prefix or specific test under /tests (e.g. "/tests", "/tests/lib/foo/test-bar"). Must start with /tests.']]
   ==
 ++  required  ~['desk' 'path']
 ++  handler
@@ -131,6 +131,19 @@
     (pure:m [%error 'path must be a string'])
   =/  dek=desk  (slav %tas p.u.desk-json)
   =/  test-path=path  (stab p.u.path-json)
+  ::  only under /tests. +scry-build asks clay to BUILD what it is given,
+  ::  and a faulting scry bails the event rather than returning: a path
+  ::  whose file clay's parser cannot read takes the whole event down,
+  ::  and the run is driven again on the next wake, forever. Every
+  ::  nexus-side file opens with /< -- grubbery's import rune, which clay
+  ::  does not parse -- so a path like /gub/lib/tests/shell-tiles wedges
+  ::  the ship. An argument must never be able to do that, and tests live
+  ::  under /tests anyway (nexus-side suites are build products, read
+  ::  from the artifact, not run from here).
+  ?.  ?=([%tests *] test-path)
+    %-  pure:m
+    :-  %error
+    'path must be under /tests (a nexus suite is a build product, not a clay build)'
   ::  Resolve test files, following ted/test.hoon's find-test-files:
   ::  1. Is it a .hoon file? Use it directly.
   ::  2. Is it a directory? Find all .hoon files under it.
