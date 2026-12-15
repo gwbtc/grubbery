@@ -1,16 +1,20 @@
 var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell's own root
   // inbox bell: landscape-style notifications panel over the tiles
   var NBALL = 'apps/shell/notifications';
+  var PS = window.grubberyPermitSummary;
   var bellNotes = [];
+  var bellAdvOpen = {};
+  var bellAckNote = '';
 
   // Pending permission requests belong in the bell too. An app that has asked
   // for roads and not been answered is exactly the thing this panel exists to
   // draw the user to. The bell reads the permissions caches directly and
-  // lists each unanswered ask as an item that opens the permissions page on
-  // that app, beside the inbox's own notes. They are not read or dismissed
-  // here; they resolve by being granted.
-  function sameRoads(a, b) { a = (a || []).slice().sort(); b = (b || []).slice().sort(); return a.length === b.length && a.every(function(x, i) { return x === b[i]; }); }
-  function roadsOf(x) { return (x || []).map(function(r) { return typeof r === 'string' ? r : r.road; }); }
+  // lists each unanswered ask as a manual-grant card that opens the
+  // permissions page on that app, in its own section above regular inbox
+  // notes. They are not dismissed by "Mark all as read"; they resolve only
+  // when you review and approve (or freeze) them.
+  function sameRoads(a, b) { return PS.sameRoads(a, b); }
+  function roadsOf(x) { return (x || []).map(PS.roadOf); }
   // the asks nobody has ruled on: never approved, or approved against a
   // different declaration than the one standing now. The bell counts these
   // and the tiles warn on them, so the test lives in one place.
@@ -20,20 +24,17 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       fetch('/apps/grubbery/approved.json').then(function(r) { return r.json(); }).catch(function() { return {}; })
     ]).then(function(res) {
       var asks = res[0] || [], approved = res[1] || {};
-      return asks.filter(function(a) {
-        var ap = approved[a.app], dec = ap && ap.declared;
-        return !ap || !(dec && sameRoads(roadsOf(a.poke), roadsOf(dec.poke)) && sameRoads(roadsOf(a.peek), roadsOf(dec.peek)) && sameRoads(roadsOf(a.make), roadsOf(dec.make)));
-      });
+      return asks.filter(function(a) { return PS.isAskPending(a, approved[a.app]); });
     });
   }
   function pendingAsks() {
     return unansweredAsks().then(function(asks) {
       return asks.map(function(a) {
-        var n = roadsOf(a.poke).length + roadsOf(a.peek).length + roadsOf(a.make).length;
-        var leaf = a.app.split('/').pop();
-        return { id: 'ask:' + a.app, app: leaf, created_ms: 0, mack: null, ask: true,
-                 metadata: { title: 'wants ' + n + ' permission' + (n === 1 ? '' : 's'),
-                             body: 'Open to review and grant.',
+        var sum = PS.summarizeAsk(a);
+        return { id: 'ask:' + a.app, app: PS.displayAppName(a.app), created_ms: 0, mack: null, ask: true,
+                 askData: a, summary: sum,
+                 metadata: { title: 'This app wants to do these things:',
+                             body: '',
                              url: '/apps/grubbery/permits?app=' + encodeURIComponent(a.app) } };
       });
     });
@@ -64,17 +65,132 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     return Math.floor(s / 86400) + 'd';
   }
 
+  function bellAdvHTML(a) {
+    if (!a) return '';
+    var unres = {};
+    (a.unresolved || []).forEach(function(r) { unres[r] = true; });
+    var parts = ['<div class="bn-adv-path">' + esc(a.app || '') + '</div>'];
+    if (a.groups && a.groups.length) {
+      parts.push('<div class="bn-adv-cat">may use <b>usergroups</b></div>' +
+        a.groups.map(function(g) {
+          var k = PS.roadOf(g);
+          var pre = k.charAt(k.length - 1) === '/';
+          return '<div class="bn-adv-row"><code>' + esc(k) + '</code><span class="bn-adv-tag">' + (pre ? 'runs groups under' : 'opens paths to') + '</span></div>';
+        }).join(''));
+    }
+    if (a.names && a.names.length) {
+      parts.push('<div class="bn-adv-cat">open <b>names</b> to groups</div>' +
+        a.names.map(function(s) {
+          return '<div class="bn-adv-row"><code>@' + esc(s.alias) + '</code><span class="bn-adv-tag">' + esc((s.groups || []).join(', ')) + '</span></div>';
+        }).join(''));
+    }
+    ['poke', 'peek', 'make'].forEach(function(cat) {
+      var list = a[cat] || [];
+      if (!list.length) return;
+      parts.push('<div class="bn-adv-cat">may <b>' + esc(PS.VERBS[cat] || cat) + '</b></div>' +
+        list.map(function(it) {
+          var road = PS.roadOf(it), opt = PS.optOf(it), bad = !!unres[road];
+          var tags = (bad ? '<span class="bn-adv-tag bad">unresolvable</span>' : '') +
+            (opt ? '<span class="bn-adv-tag">optional</span>' : '');
+          return '<div class="bn-adv-row"><code>' + esc(road) + '</code>' + tags + '</div>';
+        }).join(''));
+    });
+    return parts.join('');
+  }
+
+  function renderAskCard(n) {
+    var md = n.metadata || {};
+    var sum = n.summary || PS.summarizeAsk(n.askData);
+    var advOpen = !!bellAdvOpen[n.id];
+    var d = document.createElement('div');
+    d.className = 'bn bn-ask';
+    var itemsHTML = sum.items.length
+      ? '<ul class="bn-sum-list">' + sum.items.map(function(it) {
+          var isBroadAccess = it.kind === 'root' || it.kind === 'sys-all' || it.kind === 'cross';
+          var isHigh = isBroadAccess || it.level === 'severe' || it.unresolved;
+          var cls = 'bn-sum-item' + (isHigh ? ' high' : (it.level === 'broad' ? ' broad' : (it.level === 'caution' ? ' caution' : '')));
+          var whyHTML = (it.whys && it.whys.length) ? '<span class="bn-sum-why">' + esc(it.whys.join(' \u00b7 ')) + '</span>' : '';
+          var sevHTML = '';
+          if (it.unresolved) sevHTML = '<span class="bn-sum-tag bad">unresolvable</span>';
+          else if (isBroadAccess) sevHTML = '<span class="bn-sum-tag high">broad access</span>';
+          else if (it.level === 'severe') sevHTML = '<span class="bn-sum-tag high">high privilege</span>';
+          var optHTML = it.optional ? '<span class="bn-sum-tag">optional</span>' : '';
+          return '<li class="' + cls + '"><span class="bn-sum-dot" aria-hidden="true"></span><span class="bn-sum-text">' + esc(it.label) + sevHTML + optHTML + whyHTML + '</span></li>';
+        }).join('') + '</ul>'
+      : '<div class="bn-body">This app does not request any extra permissions.</div>';
+    d.innerHTML =
+      '<div class="bn-ask-body">' +
+        '<div class="bn-ask-top">' +
+          '<span class="bn-app">' + esc(n.app) + '</span>' +
+          '<span class="bn-req-badge">Manual approval</span>' +
+        '</div>' +
+        '<div class="bn-title">' + esc(md.title || 'This app wants to do these things:') + '</div>' +
+        itemsHTML +
+        '<div class="bn-adv-panel"' + (advOpen ? '' : ' hidden') + '>' + bellAdvHTML(n.askData) + '</div>' +
+        '<div class="bn-ask-foot">' +
+          '<button type="button" class="hdr-btn bn-adv-btn' + (advOpen ? ' open' : '') + '" aria-expanded="' + (advOpen ? 'true' : 'false') + '">Advanced ' + (advOpen ? '&#9662;' : '&#9656;') + '</button>' +
+          '<button type="button" class="hdr-btn primary bn-review-btn">Review</button>' +
+        '</div>' +
+      '</div>';
+    var advBtn = d.querySelector('.bn-adv-btn');
+    var advPanel = d.querySelector('.bn-adv-panel');
+    advBtn.onclick = function(e) {
+      e.stopPropagation();
+      var next = !bellAdvOpen[n.id];
+      if (next) bellAdvOpen[n.id] = true; else delete bellAdvOpen[n.id];
+      advPanel.hidden = !next;
+      advBtn.classList.toggle('open', next);
+      advBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
+      advBtn.innerHTML = 'Advanced ' + (next ? '&#9662;' : '&#9656;');
+    };
+    var revBtn = d.querySelector('.bn-review-btn');
+    revBtn.onclick = function(e) {
+      e.stopPropagation();
+      location.href = md.url;
+    };
+    return d;
+  }
+
   function bellRender() {
     var el = document.getElementById('bell-notes');
     el.innerHTML = '';
-    var anyUnacked = bellNotes.some(function(n) { return n.mack == null && !n.ask; });
-    document.getElementById('bell-ack-all').style.display = anyUnacked ? '' : 'none';
-    if (!bellNotes.length) {
+    var asks = bellNotes.filter(function(n) { return !!n.ask; })
+      .sort(function(a, b) { return String(a.app || '').localeCompare(String(b.app || '')); });
+    var notes = bellNotes.filter(function(n) { return !n.ask; })
+      .sort(function(a, b) { return (b.created_ms || 0) - (a.created_ms || 0); });
+    var anyUnacked = notes.some(function(n) { return n.mack == null; });
+    var ackBtn = document.getElementById('bell-ack-all');
+    ackBtn.style.display = anyUnacked ? '' : 'none';
+    ackBtn.title = asks.length
+      ? 'Marks notifications as read. Permission requests require manual review and are not dismissed.'
+      : 'Mark all notifications as read';
+    if (!asks.length && !notes.length) {
       el.innerHTML = '<div class="bn-empty">nothing here — a quiet ship</div>';
       return;
     }
-    bellNotes.slice().sort(function(a, b) { return b.created_ms - a.created_ms; })
-      .forEach(function(n) {
+    if (bellAckNote && asks.length) {
+      var banner = document.createElement('div');
+      banner.className = 'bn-ack-note';
+      banner.textContent = bellAckNote;
+      el.appendChild(banner);
+    }
+    if (asks.length) {
+      var secHead = document.createElement('div');
+      secHead.className = 'bn-sec-head';
+      secHead.innerHTML =
+        '<div class="bn-sec-title">Permission requests <span class="bn-sec-count">' + asks.length + '</span></div>' +
+        '<div class="bn-sec-sub">Manual approval required — these are not dismissed by \u201cMark all as read\u201d and stay until you review and grant (or freeze) them.</div>';
+      el.appendChild(secHead);
+      asks.forEach(function(n) { el.appendChild(renderAskCard(n)); });
+    }
+    if (notes.length) {
+      if (asks.length) {
+        var noteHead = document.createElement('div');
+        noteHead.className = 'bn-sec-head bn-sec-notes';
+        noteHead.innerHTML = '<div class="bn-sec-title">Notifications</div>';
+        el.appendChild(noteHead);
+      }
+      notes.forEach(function(n) {
         var md = n.metadata || {};
         var acked = n.mack != null;
         var d = document.createElement('div');
@@ -88,18 +204,6 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
           '</div>';
         var acts = document.createElement('div');
         acts.className = 'bn-acts';
-        if (n.ask) {
-          var g = document.createElement('button');
-          g.className = 'hdr-btn';
-          g.textContent = 'Review';
-          g.onclick = function(e) { e.stopPropagation(); location.href = md.url; };
-          acts.appendChild(g);
-          d.appendChild(acts);
-          d.style.cursor = 'pointer';
-          d.onclick = function() { location.href = md.url; };
-          el.appendChild(d);
-          return;
-        }
         if (!acked) {
           var b = document.createElement('button');
           b.className = 'hdr-btn';
@@ -123,6 +227,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
         }
         el.appendChild(d);
       });
+    }
   }
 
   function bellPoke(body, cb) {
@@ -140,6 +245,10 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   function openSettings() {
     setMenu();
     document.getElementById('pref-solo').checked = !prefs['hide-solo-suites'];
+    var resetBtn = document.getElementById('reset-layout-btn');
+    if (resetBtn) {
+      resetBtn.style.display = (getPinned().length || getOrder().length) ? '' : 'none';
+    }
     document.getElementById('profile-backdrop').classList.add('open');
     document.getElementById('prof-copied').textContent = '';
     fetch('/apps/grubbery/profile.json')
@@ -345,6 +454,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     if (e.target === document.getElementById('bell-backdrop')) closeBellNow();
   }
   function closeBellNow() {
+    bellAckNote = '';
     document.getElementById('bell-backdrop').classList.remove('open');
   }
   function bellClear(id) {
@@ -360,8 +470,13 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   }
   function bellAckAll() {
     var un = bellNotes.filter(function(n) { return n.mack == null && !n.ask; });
+    var hasAsks = bellNotes.some(function(n) { return !!n.ask; });
     var left = un.length;
     if (!left) return;
+    if (hasAsks) {
+      bellAckNote = 'Notifications marked as read. Permission requests require manual review and stay until approved or frozen.';
+      bellRender();
+    }
     un.forEach(function(n) {
       bellPoke({ action: 'ack', id: n.id }, function() {
         if (--left <= 0) setTimeout(function() { bellFetch().then(bellRender); }, 350);
@@ -389,10 +504,238 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   // app root -> its weir.json ask is unanswered. Filled by loadTiles.
   var needsGrant = {};
 
+  // Relative luminance check for hex colors (#rgb or #rrggbb) so solid-color
+  // tiles with bright backgrounds switch to dark text instead of white-on-light.
+  function isLightColor(hex) {
+    if (typeof hex !== 'string') return false;
+    var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return false;
+    var h = m[1];
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var r = parseInt(h.slice(0, 2), 16) / 255;
+    var g = parseInt(h.slice(2, 4), 16) / 255;
+    var b = parseInt(h.slice(4, 6), 16) / 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 0.62;
+  }
+
+  var PIN_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path></svg>';
+  var suppressClickUntil = 0;
+
+  // pure tile layout helpers: ordering, pinning, drag-drop transitions and
+  // keyboard steps. Kept side-effect-free so the same rules drive desktop
+  // drag-and-drop, touch long-press, keyboard reordering and unit tests.
+  var tileLayout = (function() {
+    function cleanNames(arr) {
+      if (!Array.isArray(arr)) return [];
+      var seen = {}, out = [];
+      for (var i = 0; i < arr.length; i++) {
+        var n = arr[i];
+        if (typeof n !== 'string' || !n || seen[n]) continue;
+        seen[n] = true;
+        out.push(n);
+      }
+      return out;
+    }
+    function sameList(a, b) {
+      if (a.length !== b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i] !== b[i]) return false;
+      }
+      return true;
+    }
+    function isPinned(name, pinned) {
+      return cleanNames(pinned).indexOf(name) !== -1;
+    }
+    function indexMap(list) {
+      var m = {};
+      for (var i = 0; i < list.length; i++) m[list[i]] = i;
+      return m;
+    }
+    function cmpAlpha(a, b) {
+      return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+    }
+    // split a visible tile list into pinned (in pinned order) and unpinned
+    // (in custom order, with new/unordered tiles appended alphabetically).
+    function partitionAndOrder(tiles, pinned, order) {
+      var pList = cleanNames(pinned);
+      var oList = cleanNames(order);
+      var pIdx = indexMap(pList);
+      var oIdx = indexMap(oList);
+      var pinnedTiles = [], unpinnedTiles = [];
+      for (var i = 0; i < tiles.length; i++) {
+        var t = tiles[i];
+        if (pIdx[t.name] !== undefined) pinnedTiles.push(t);
+        else unpinnedTiles.push(t);
+      }
+      pinnedTiles.sort(function(a, b) { return pIdx[a.name] - pIdx[b.name]; });
+      unpinnedTiles.sort(function(a, b) {
+        var ia = oIdx[a.name], ib = oIdx[b.name];
+        if (ia !== undefined && ib !== undefined) return ia - ib;
+        if (ia !== undefined) return -1;
+        if (ib !== undefined) return 1;
+        return cmpAlpha(a, b);
+      });
+      return {
+        pinned: pinnedTiles,
+        unpinned: unpinnedTiles,
+        all: pinnedTiles.concat(unpinnedTiles)
+      };
+    }
+    // weave a reordered subset back into a global order list without
+    // disturbing the relative order of tiles from other tabs or hidden tiles.
+    function mergeGroupOrder(globalList, newGroupOrder) {
+      var cur = cleanNames(globalList);
+      var grp = cleanNames(newGroupOrder);
+      var inGrp = indexMap(grp);
+      var out = [], gi = 0;
+      for (var i = 0; i < cur.length; i++) {
+        if (inGrp[cur[i]] !== undefined) {
+          if (gi < grp.length) out.push(grp[gi++]);
+        } else {
+          out.push(cur[i]);
+        }
+      }
+      while (gi < grp.length) out.push(grp[gi++]);
+      return cleanNames(out);
+    }
+    function insertRelative(list, item, target, after) {
+      var rest = list.filter(function(n) { return n !== item; });
+      var idx = rest.indexOf(target);
+      if (idx < 0) {
+        rest.push(item);
+        return rest;
+      }
+      rest.splice(after ? idx + 1 : idx, 0, item);
+      return rest;
+    }
+    function togglePin(name, pinned, order) {
+      var p = cleanNames(pinned);
+      var o = cleanNames(order);
+      if (!name) return { pinned: p, order: o, changed: false };
+      var idx = p.indexOf(name);
+      var nextPinned = idx >= 0
+        ? p.slice(0, idx).concat(p.slice(idx + 1))
+        : p.concat([name]);
+      return { pinned: nextPinned, order: o, changed: true };
+    }
+    function namesOf(tiles) {
+      return tiles.map(function(t) { return t.name; });
+    }
+    function reorderByDrop(draggedName, targetName, placeAfter, visibleTiles, pinned, order) {
+      var p = cleanNames(pinned);
+      var o = cleanNames(order);
+      if (!draggedName || !targetName || draggedName === targetName) {
+        return { pinned: p, order: o, changed: false };
+      }
+      var grouped = partitionAndOrder(visibleTiles, p, o);
+      var curPinned = namesOf(grouped.pinned);
+      var curUnpinned = namesOf(grouped.unpinned);
+      var dragWasPinned = curPinned.indexOf(draggedName) !== -1;
+      var dragWasUnpinned = curUnpinned.indexOf(draggedName) !== -1;
+      var targetIsPinned = curPinned.indexOf(targetName) !== -1;
+      var targetIsUnpinned = curUnpinned.indexOf(targetName) !== -1;
+      if ((!dragWasPinned && !dragWasUnpinned) || (!targetIsPinned && !targetIsUnpinned)) {
+        return { pinned: p, order: o, changed: false };
+      }
+      var nextPinned = p, nextOrder = o, nextGroup;
+      if (dragWasPinned && targetIsPinned) {
+        nextGroup = insertRelative(curPinned, draggedName, targetName, placeAfter);
+        if (sameList(nextGroup, curPinned)) return { pinned: p, order: o, changed: false };
+        nextPinned = mergeGroupOrder(p, nextGroup);
+      } else if (!dragWasPinned && !targetIsPinned) {
+        nextGroup = insertRelative(curUnpinned, draggedName, targetName, placeAfter);
+        if (sameList(nextGroup, curUnpinned)) return { pinned: p, order: o, changed: false };
+        nextOrder = mergeGroupOrder(o, nextGroup);
+      } else if (!dragWasPinned && targetIsPinned) {
+        nextGroup = insertRelative(curPinned, draggedName, targetName, placeAfter);
+        nextPinned = mergeGroupOrder(p, nextGroup);
+      } else {
+        nextPinned = p.filter(function(n) { return n !== draggedName; });
+        nextGroup = insertRelative(curUnpinned, draggedName, targetName, placeAfter);
+        nextOrder = mergeGroupOrder(o, nextGroup);
+      }
+      return {
+        pinned: nextPinned,
+        order: nextOrder,
+        changed: !sameList(nextPinned, p) || !sameList(nextOrder, o)
+      };
+    }
+    function dropOnSection(draggedName, targetSection, visibleTiles, pinned, order) {
+      var p = cleanNames(pinned);
+      var o = cleanNames(order);
+      if (!draggedName) return { pinned: p, order: o, changed: false };
+      var grouped = partitionAndOrder(visibleTiles, p, o);
+      var curPinned = namesOf(grouped.pinned);
+      var curUnpinned = namesOf(grouped.unpinned);
+      var inPinned = curPinned.indexOf(draggedName) !== -1;
+      var inUnpinned = curUnpinned.indexOf(draggedName) !== -1;
+      if (!inPinned && !inUnpinned) return { pinned: p, order: o, changed: false };
+      if (targetSection === 'pinned') {
+        var nextPinGrp = [draggedName].concat(curPinned.filter(function(n) { return n !== draggedName; }));
+        if (inPinned && sameList(nextPinGrp, curPinned)) return { pinned: p, order: o, changed: false };
+        var nextPinned = mergeGroupOrder(p, nextPinGrp);
+        return { pinned: nextPinned, order: o, changed: !sameList(nextPinned, p) };
+      }
+      if (targetSection === 'unpinned') {
+        var unpinned = p.filter(function(n) { return n !== draggedName; });
+        var nextUnpGrp = [draggedName].concat(curUnpinned.filter(function(n) { return n !== draggedName; }));
+        if (inUnpinned && sameList(nextUnpGrp, curUnpinned)) return { pinned: p, order: o, changed: false };
+        var nextOrder = mergeGroupOrder(o, nextUnpGrp);
+        return {
+          pinned: unpinned,
+          order: nextOrder,
+          changed: !sameList(unpinned, p) || !sameList(nextOrder, o)
+        };
+      }
+      return { pinned: p, order: o, changed: false };
+    }
+    function moveByStep(name, delta, visibleTiles, pinned, order) {
+      var p = cleanNames(pinned);
+      var o = cleanNames(order);
+      if (!name || !delta) return { pinned: p, order: o, changed: false };
+      var grouped = partitionAndOrder(visibleTiles, p, o);
+      var curPinned = namesOf(grouped.pinned);
+      var curUnpinned = namesOf(grouped.unpinned);
+      var inPinned = curPinned.indexOf(name);
+      if (inPinned !== -1) {
+        var ni = inPinned + delta;
+        if (ni < 0 || ni >= curPinned.length) return { pinned: p, order: o, changed: false };
+        var nextP = curPinned.slice();
+        nextP.splice(inPinned, 1);
+        nextP.splice(ni, 0, name);
+        return { pinned: mergeGroupOrder(p, nextP), order: o, changed: true };
+      }
+      var inUnpinned = curUnpinned.indexOf(name);
+      if (inUnpinned !== -1) {
+        var nu = inUnpinned + delta;
+        if (nu < 0 || nu >= curUnpinned.length) return { pinned: p, order: o, changed: false };
+        var nextU = curUnpinned.slice();
+        nextU.splice(inUnpinned, 1);
+        nextU.splice(nu, 0, name);
+        return { pinned: p, order: mergeGroupOrder(o, nextU), changed: true };
+      }
+      return { pinned: p, order: o, changed: false };
+    }
+    return {
+      cleanNames: cleanNames,
+      sameList: sameList,
+      isPinned: isPinned,
+      partitionAndOrder: partitionAndOrder,
+      mergeGroupOrder: mergeGroupOrder,
+      insertRelative: insertRelative,
+      togglePin: togglePin,
+      reorderByDrop: reorderByDrop,
+      dropOnSection: dropOnSection,
+      moveByStep: moveByStep
+    };
+  })();
+
   function buildTile(t) {
     var d = document.createElement('div');
     d.className = t.image ? 'tile has-img' : 'tile';
     if (!t.root) d.classList.add('pinned'); // a link you pinned, not an app's tile
+    if (t.own || t.source === 'grubbery') d.classList.add('tile-core');
+    if (isLightColor(t.color)) d.classList.add('light-bg');
     d.dataset.tile = t.name;
     var bg = document.createElement('div');
     bg.className = 'tile-bg';
@@ -406,6 +749,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       d.classList.add('ungranted');
       var warn = document.createElement('a');
       warn.className = 'tile-warn';
+      warn.draggable = false;
       warn.href = '/apps/grubbery/permits?app=' + encodeURIComponent(t.root);
       warn.onclick = function(e) { e.stopPropagation(); };
       warn.title = 'Review and grant this app\'s permissions';
@@ -415,9 +759,15 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     if (t.image) {
       var img = document.createElement('img');
       img.className = 'tile-img';
+      img.draggable = false;
       img.src = t.image;
       img.onload = function() { this.closest('.tile').classList.add('loaded'); };
-      img.onerror = function() { this.style.display='none'; this.closest('.tile').classList.add('loaded'); };
+      img.onerror = function() {
+        var tile = this.closest('.tile');
+        this.style.display = 'none';
+        tile.classList.remove('has-img');
+        tile.classList.add('loaded');
+      };
       d.appendChild(img);
     }
     var lbl = document.createElement('div');
@@ -443,17 +793,42 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     d.appendChild(lbl);
     var acts = document.createElement('div');
     acts.className = 'tile-actions';
+    var pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'tile-pin-btn';
+    pinBtn.draggable = false;
+    pinBtn.innerHTML = PIN_SVG;
+    pinBtn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); togglePinTile(t.name); };
+    acts.appendChild(pinBtn);
     var btn = document.createElement('button');
-    btn.className = 'tile-edit';
-    btn.textContent = 'view';
-    btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); viewTile(d, t.name); };
+    btn.type = 'button';
+    btn.className = 'tile-edit tile-menu-btn';
+    btn.draggable = false;
+    btn.title = isAppTile(t) ? 'App settings' : 'Tile settings';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+    btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); openTileMenu(d, btn, t.name); };
     acts.appendChild(btn);
     d.appendChild(acts);
+    d.addEventListener('contextmenu', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      openTileMenu(d, btn, t.name, { x: e.clientX, y: e.clientY });
+    });
     if (t.href) {
       var a = document.createElement('a');
       a.className = 'tile-link';
+      a.draggable = false;
       a.href = t.href;
       a.target = '_blank';
+      a.onclick = function(e) {
+        if (Date.now() < suppressClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      };
       d.appendChild(a);
     }
     return d;
@@ -470,32 +845,81 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   // launcher preferences, kept on the ship (see +read-launcher). The page
   // never holds the defaults: what the endpoint answers IS the setting.
   var prefs = {};
+  var prefFlushInFlight = false;
+  var prefPendingPatch = null;
+  function getPinned() { return tileLayout.cleanNames(prefs.pinned); }
+  function getOrder() { return tileLayout.cleanNames(prefs.order); }
+  function isTilePinned(name) { return tileLayout.isPinned(name, prefs.pinned); }
   function loadPrefs() {
     return fetch('/apps/grubbery/launcher.json')
       .then(function(r) { return r.json(); })
-      .then(function(p) { prefs = p || {}; })
-      .catch(function() { prefs = {}; });
+      .then(function(p) {
+        prefs = p || {};
+        if (prefPendingPatch) {
+          Object.keys(prefPendingPatch).forEach(function(k) {
+            prefs[k] = prefPendingPatch[k];
+          });
+        }
+      })
+      .catch(function() { prefs = prefs || {}; });
   }
-  function savePref(key, val) {
-    prefs[key] = val;
-    var body = {}; body[key] = val;
+  // serialize preference POSTs and coalesce rapid drags/pins so an older
+  // write can never land after a newer one on the ship.
+  function flushPrefs() {
+    if (prefFlushInFlight || !prefPendingPatch) return;
+    var body = prefPendingPatch;
+    prefPendingPatch = null;
+    prefFlushInFlight = true;
     fetch('/grubbery/tiles/launcher', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body)
-    }).then(function() { paintTiles(); });
+    })
+      .catch(function() {})
+      .then(function() {
+        prefFlushInFlight = false;
+        if (prefPendingPatch) flushPrefs();
+      });
+  }
+  function savePrefs(patch) {
+    if (!patch || typeof patch !== 'object') return;
+    if (!prefPendingPatch) prefPendingPatch = {};
+    Object.keys(patch).forEach(function(k) {
+      prefs[k] = patch[k];
+      prefPendingPatch[k] = patch[k];
+    });
     paintTiles();
+    flushPrefs();
   }
-  // a desk that ships exactly one app is that app; its tile is already in
-  // the grid. A desk with none still shows — that is the only place the
-  // launcher tells you something you installed is not running.
+  function savePref(key, val) {
+    var patch = {};
+    patch[key] = val;
+    savePrefs(patch);
+  }
+  function togglePinTile(name) {
+    var next = tileLayout.togglePin(name, getPinned(), getOrder());
+    if (!next.changed) return;
+    savePrefs({ pinned: next.pinned });
+  }
+  function resetTileLayout() {
+    dialog('Clear pinned tiles and restore alphabetical order?', { ok: 'Reset', danger: true }).then(function(yes) {
+      if (!yes) return;
+      savePrefs({ pinned: [], order: [] });
+      closeProfileNow();
+    });
+  }
+  // Empty suites (0 visible apps, e.g. an unpopulated Groundwire Suite) are
+  // never shown on the dashboard; admins can still inspect or remove them
+  // under Installed Apps. When hide-solo-suites is on (the default),
+  // single-app desks are folded away too so Suites only shows multi-app desks.
   function suitesShown() {
-    if (!prefs['hide-solo-suites']) return deskCards;
-    return deskCards.filter(function(d) { return kidsOf(d).length !== 1; });
+    var minKids = prefs['hide-solo-suites'] ? 2 : 1;
+    return deskCards.filter(function(d) { return kidsOf(d).length >= minKids; });
   }
-  // a desk tile's root is /apps/shell/desks/<desk>/desk/data/<instance>
+  // a desk tile's root is /apps/shell/desks/<desk>/desk/data/<instance>, or
+  // the desk root /apps/shell/desks/<desk> itself
   function suiteOf(t) {
-    var m = /^\/apps\/shell\/desks\/([^/]+)\//.exec(t.root || '');
+    var m = /^\/apps\/shell\/desks\/([^/]+)(\/|$)/.exec(t.root || '');
     return m ? m[1] : null;
   }
   function buildSuite(d, kids) {
@@ -627,7 +1051,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       tilesDiv.appendChild(e);
       return;
     }
-    kids.forEach(function(t) { tilesDiv.appendChild(getTileEl(t)); });
+    paintTileGroup(kids, 'More', true);
   }
 
   // clicking away closes the open suite: anywhere that is not a tile and
@@ -636,12 +1060,12 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   document.addEventListener('click', function(e) {
     if (!openSuite || tileTab !== 'suite') return;
     if (!e.target.closest) return;
-    if (e.target.closest('.tile, .suite-strip')) return;
+    if (e.target.closest('.tile, .suite-strip, .tiles-sep')) return;
     // an overlay sits on top of the grid rather than being part of it, so a
-    // click inside one — the tile card, a dialog, the desks panel — is not a
-    // click away from the open suite. That includes the backdrop itself,
-    // which dismisses the overlay and nothing behind it.
-    if (e.target.closest('#edit-backdrop, #get-backdrop, .dlg-back')) return;
+    // click inside one — the tile card, a dialog, the desks panel, a tile
+    // menu — is not a click away from the open suite. That includes the
+    // backdrop itself, which dismisses the overlay and nothing behind it.
+    if (e.target.closest('#edit-backdrop, #get-backdrop, .dlg-back, .tile-menu')) return;
     openSuite = null;
     paintTiles();
   });
@@ -670,15 +1094,43 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     }
     return d;
   }
-  // which launcher tab is showing. A tile with no kind reads as 'other',
-  // so an app that never declared one lands in the junk drawer.
+  // Which launcher section is showing: 'app' (primary apps), 'suite'
+  // (non-empty multi-app desks), or 'utility' (Boiler Room: foundational
+  // infrastructure and system utilities). Any tile whose kind is not
+  // explicitly an infrastructure/utility kind lands in 'app' so primary
+  // third-party apps never vanish into a junk drawer.
+  var BOILER_KINDS = {
+    utility: true,
+    'boiler-room': true,
+    infra: true,
+    infrastructure: true,
+    system: true
+  };
   var tileTab = 'app';
-  function kindOf(t) { return t.kind || 'other'; }
-  function setTileTab(k) {
-    tileTab = k;
+  function kindOf(t) { return (t && t.kind) || 'app'; }
+  function tabOf(t) {
+    var k = String(kindOf(t)).toLowerCase();
+    return BOILER_KINDS[k] ? 'utility' : 'app';
+  }
+  function syncTabButtons() {
     Array.prototype.forEach.call(document.querySelectorAll('#tile-tabs .ttab'), function(b) {
-      b.classList.toggle('active', b.getAttribute('data-kind') === k);
+      b.classList.toggle('active', b.getAttribute('data-kind') === tileTab);
     });
+  }
+  function updateSuiteTab() {
+    var btn = document.querySelector('#tile-tabs .ttab[data-kind="suite"]');
+    var hasSuites = suitesShown().length > 0;
+    if (btn) btn.style.display = hasSuites ? '' : 'none';
+    if (!hasSuites && tileTab === 'suite') {
+      openSuite = null;
+      tileTab = 'app';
+      syncTabButtons();
+    }
+  }
+  function setTileTab(k) {
+    if (k === 'suite' && !suitesShown().length) k = 'app';
+    tileTab = k;
+    syncTabButtons();
     paintTiles();
   }
   function toggleHiddenView() { showingHidden = !showingHidden; paintTiles(); }
@@ -711,8 +1163,67 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     tileEls[t.name] = { el: el, sig: sig };
     return el;
   }
+  function syncTileEl(el, pinned, reorderable) {
+    el.classList.toggle('is-pinned', !!pinned);
+    el.classList.toggle('reorderable', !!reorderable);
+    el.draggable = !!reorderable;
+    var pb = el.querySelector('.tile-pin-btn');
+    if (pb) {
+      pb.title = pinned ? 'Unpin' : 'Pin to top';
+      pb.setAttribute('aria-label', pinned ? 'Unpin' : 'Pin to top');
+      pb.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    }
+    return el;
+  }
+  function makeSectionSep(label, section) {
+    var sep = document.createElement('div');
+    sep.className = 'tiles-sep';
+    sep.dataset.section = section;
+    sep.textContent = label;
+    return sep;
+  }
+  function paintTileGroup(list, unpinnedLabel, reorderable) {
+    if (!reorderable) {
+      list.forEach(function(t) {
+        tilesDiv.appendChild(syncTileEl(getTileEl(t), isTilePinned(t.name), false));
+      });
+      return;
+    }
+    var grouped = tileLayout.partitionAndOrder(list, getPinned(), getOrder());
+    if (grouped.pinned.length) {
+      tilesDiv.appendChild(makeSectionSep('Pinned', 'pinned'));
+      grouped.pinned.forEach(function(t) {
+        tilesDiv.appendChild(syncTileEl(getTileEl(t), true, true));
+      });
+      if (grouped.unpinned.length) {
+        tilesDiv.appendChild(makeSectionSep(unpinnedLabel || 'All', 'unpinned'));
+      }
+    }
+    grouped.unpinned.forEach(function(t) {
+      tilesDiv.appendChild(syncTileEl(getTileEl(t), false, true));
+    });
+  }
+  function tabSectionLabel(tab) {
+    if (tab === 'utility') return 'Boiler Room';
+    return 'Apps';
+  }
+  function currentGridTiles() {
+    if (showingHidden) return [];
+    if (tileTab === 'suite') {
+      if (!openSuite) return [];
+      var open = suitesShown().filter(function(d) { return d.name === openSuite; })[0];
+      return open ? kidsOf(open) : [];
+    }
+    return allTiles.filter(function(t) {
+      if (t.hidden) return false;
+      return tabOf(t) === tileTab;
+    });
+  }
   function paintTiles() {
+    closeTileMenu(false);
     while (tilesTop.firstChild) tilesTop.removeChild(tilesTop.firstChild);
+    updateSuiteTab();
+    tilesDiv.classList.toggle('hidden-view', showingHidden);
     var tabsEl = document.getElementById('tile-tabs');
     if (tileTab === 'suite' && !showingHidden) {
       if (tabsEl) tabsEl.style.display = '';
@@ -723,31 +1234,244 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     var visible = allTiles.filter(function(t) { return !t.hidden; });
     var hidden = allTiles.filter(function(t) { return t.hidden; });
     if (showingHidden && !hidden.length) showingHidden = false;
-    // the hidden view shows every hidden tile regardless of tab; the normal
-    // view is filtered to the current tab. 'Other' is the catch-all: any
-    // kind that is not 'app' or 'utility' lands there — a missing kind, or
-    // a deliberate one like 'experiment'. So only two tabs name a kind;
-    // the third sweeps up everything else.
-    var inTab = function(t) {
-      var k = kindOf(t);
-      return tileTab === 'other' ? (k !== 'app' && k !== 'utility') : k === tileTab;
-    };
-    var list = showingHidden ? hidden : visible.filter(inTab);
+    tilesDiv.classList.toggle('hidden-view', showingHidden);
+    // the hidden view shows every hidden tile regardless of section; the
+    // normal view splits into Apps and Boiler Room (Utilities).
+    var list = showingHidden ? hidden : visible.filter(function(t) { return tabOf(t) === tileTab; });
     // the tab bar is only meaningful in the normal view.
-    var tabs = document.getElementById('tile-tabs');
-    if (tabs) tabs.style.display = showingHidden ? 'none' : '';
+    if (tabsEl) tabsEl.style.display = showingHidden ? 'none' : '';
+    if (tileTab === 'utility' && !showingHidden) {
+      var banner = document.createElement('div');
+      banner.className = 'section-banner';
+      var blbl = document.createElement('span');
+      blbl.className = 'section-banner-label';
+      var bname = document.createElement('b');
+      bname.textContent = 'Boiler Room';
+      blbl.appendChild(bname);
+      blbl.appendChild(document.createTextNode(' \u00b7 Infrastructure & system utilities'));
+      banner.appendChild(blbl);
+      tilesTop.appendChild(banner);
+    }
     // detach current children WITHOUT destroying the cached nodes (innerHTML
     // '' would delete them and force an image reload next time).
     while (tilesDiv.firstChild) tilesDiv.removeChild(tilesDiv.firstChild);
     if (!list.length) {
-      tilesDiv.appendChild(emptyNote(showingHidden ? 'no hidden tiles'
-        : (tileTab === 'other' ? 'nothing here' : 'no ' + tileTab + ' tiles yet')));
+      var msg = showingHidden
+        ? 'No hidden tiles'
+        : (tileTab === 'utility' ? 'No utilities in the Boiler Room' : 'No apps yet');
+      tilesDiv.appendChild(emptyNote(msg));
     } else {
-      list.forEach(function(t) { tilesDiv.appendChild(getTileEl(t)); });
+      paintTileGroup(list, tabSectionLabel(tileTab), !showingHidden);
       if (loadingTile && !showingHidden) tilesDiv.appendChild(loadingTile);
     }
     updateHiddenBtn(hidden.length);
   }
+
+  // drag-and-drop reordering on the tile grid: desktop HTML5 drag events,
+  // touch long-press fallback, and Alt+Arrow keyboard steps.
+  var dragState = null;
+  var dropIndicatorEl = null;
+  var touchHoldTimer = null;
+  var touchStartPos = null;
+  function clearDropIndicator() {
+    if (!dropIndicatorEl) return;
+    dropIndicatorEl.classList.remove('drop-before', 'drop-after', 'drop-over');
+    dropIndicatorEl = null;
+  }
+  function clearDragUI() {
+    clearDropIndicator();
+    tilesDiv.classList.remove('drag-active');
+    Array.prototype.forEach.call(tilesDiv.querySelectorAll('.tile.dragging'), function(el) {
+      el.classList.remove('dragging');
+    });
+    dragState = null;
+  }
+  // find the nearest reorderable tile when the pointer is over the grid gap
+  // between tiles, so dropping in a 20px gutter still lands cleanly.
+  function nearestTileAt(clientX, clientY) {
+    var best = null, bestDist = 52;
+    var nodes = tilesDiv.querySelectorAll('.tile.reorderable[data-tile]');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (!el.getBoundingClientRect) continue;
+      var r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      var dx = clientX < r.left ? (r.left - clientX) : (clientX > r.right ? (clientX - r.right) : 0);
+      var dy = clientY < r.top ? (r.top - clientY) : (clientY > r.bottom ? (clientY - r.bottom) : 0);
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = el;
+      }
+    }
+    return best;
+  }
+  function updateDropTarget(clientX, clientY, directTarget) {
+    if (!dragState) return;
+    var sep = directTarget && directTarget.closest ? directTarget.closest('.tiles-sep[data-section]') : null;
+    if (sep && sep.parentNode === tilesDiv) {
+      if (dropIndicatorEl !== sep) {
+        clearDropIndicator();
+        dropIndicatorEl = sep;
+      }
+      sep.classList.add('drop-over');
+      dragState.section = sep.dataset.section;
+      dragState.targetName = null;
+      return;
+    }
+    var tile = directTarget && directTarget.closest ? directTarget.closest('.tile.reorderable[data-tile]') : null;
+    if (!tile || tile.parentNode !== tilesDiv) {
+      tile = nearestTileAt(clientX, clientY);
+    }
+    if (!tile || tile.dataset.tile === dragState.name) {
+      clearDropIndicator();
+      dragState.targetName = null;
+      dragState.section = null;
+      return;
+    }
+    var rect = tile.getBoundingClientRect ? tile.getBoundingClientRect() : { left: 0, width: 256 };
+    var after = (clientX - rect.left) > (rect.width / 2);
+    if (dropIndicatorEl !== tile) {
+      clearDropIndicator();
+      dropIndicatorEl = tile;
+    }
+    tile.classList.toggle('drop-before', !after);
+    tile.classList.toggle('drop-after', after);
+    dragState.targetName = tile.dataset.tile;
+    dragState.after = after;
+    dragState.section = null;
+  }
+  function commitDrop(st) {
+    if (!st || !st.name) return;
+    var visible = currentGridTiles();
+    var res = null;
+    if (st.section) {
+      res = tileLayout.dropOnSection(st.name, st.section, visible, getPinned(), getOrder());
+    } else if (st.targetName && st.targetName !== st.name) {
+      res = tileLayout.reorderByDrop(st.name, st.targetName, st.after, visible, getPinned(), getOrder());
+    }
+    if (res && res.changed) {
+      savePrefs({ pinned: res.pinned, order: res.order });
+    }
+  }
+  tilesDiv.addEventListener('dragstart', function(e) {
+    if (showingHidden) return;
+    var target = e.target;
+    if (target && target.closest && target.closest('.tile-actions, .tile-warn')) {
+      e.preventDefault();
+      return;
+    }
+    var tile = target && target.closest ? target.closest('.tile.reorderable[data-tile]') : null;
+    if (!tile || tile.parentNode !== tilesDiv) return;
+    dragState = { name: tile.dataset.tile, targetName: null, after: false, section: null };
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', dragState.name); } catch (_) {}
+    }
+    tilesDiv.classList.add('drag-active');
+    var markDragging = function() {
+      if (dragState && dragState.name === tile.dataset.tile) tile.classList.add('dragging');
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(markDragging);
+    else markDragging();
+  });
+  tilesDiv.addEventListener('dragover', function(e) {
+    if (!dragState) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    updateDropTarget(e.clientX, e.clientY, e.target);
+  });
+  tilesDiv.addEventListener('dragleave', function(e) {
+    if (!dragState) return;
+    if (e.relatedTarget && tilesDiv.contains(e.relatedTarget)) return;
+    clearDropIndicator();
+    dragState.targetName = null;
+    dragState.section = null;
+  });
+  tilesDiv.addEventListener('drop', function(e) {
+    if (!dragState) return;
+    e.preventDefault();
+    updateDropTarget(e.clientX, e.clientY, e.target);
+    var st = dragState;
+    suppressClickUntil = Date.now() + 250;
+    clearDragUI();
+    commitDrop(st);
+  });
+  tilesDiv.addEventListener('dragend', function() {
+    if (dragState) suppressClickUntil = Date.now() + 250;
+    clearDragUI();
+  });
+
+  // touch long-press reordering: a 350ms hold without scrolling picks up a
+  // tile so normal vertical swipes still scroll the grid uninterrupted.
+  function cancelTouchHold() {
+    if (touchHoldTimer) { clearTimeout(touchHoldTimer); touchHoldTimer = null; }
+    touchStartPos = null;
+  }
+  tilesDiv.addEventListener('touchstart', function(e) {
+    if (showingHidden || !e.touches || e.touches.length !== 1) return;
+    var target = e.target;
+    if (target && target.closest && target.closest('.tile-actions, .tile-warn')) return;
+    var tile = target && target.closest ? target.closest('.tile.reorderable[data-tile]') : null;
+    if (!tile || tile.parentNode !== tilesDiv) return;
+    var t0 = e.touches[0];
+    touchStartPos = { x: t0.clientX, y: t0.clientY, name: tile.dataset.tile, el: tile };
+    touchHoldTimer = setTimeout(function() {
+      touchHoldTimer = null;
+      if (!touchStartPos) return;
+      dragState = { name: touchStartPos.name, targetName: null, after: false, section: null, touch: true };
+      tilesDiv.classList.add('drag-active');
+      touchStartPos.el.classList.add('dragging');
+      if (navigator.vibrate) try { navigator.vibrate(15); } catch (_) {}
+    }, 350);
+  }, { passive: true });
+  tilesDiv.addEventListener('touchmove', function(e) {
+    if (!e.touches || !e.touches.length) return;
+    var t0 = e.touches[0];
+    if (touchHoldTimer && touchStartPos) {
+      if (Math.abs(t0.clientX - touchStartPos.x) > 8 || Math.abs(t0.clientY - touchStartPos.y) > 8) {
+        cancelTouchHold();
+      }
+      return;
+    }
+    if (dragState && dragState.touch) {
+      e.preventDefault();
+      var under = document.elementFromPoint ? document.elementFromPoint(t0.clientX, t0.clientY) : null;
+      updateDropTarget(t0.clientX, t0.clientY, under);
+    }
+  }, { passive: false });
+  tilesDiv.addEventListener('touchend', function() {
+    cancelTouchHold();
+    if (!dragState || !dragState.touch) return;
+    var st = dragState;
+    suppressClickUntil = Date.now() + 250;
+    clearDragUI();
+    commitDrop(st);
+  });
+  tilesDiv.addEventListener('touchcancel', function() {
+    cancelTouchHold();
+    if (dragState && dragState.touch) clearDragUI();
+  });
+
+  // keyboard reordering: Alt+ArrowLeft / Alt+ArrowRight moves the focused
+  // tile within its section (pinned or unpinned).
+  tilesDiv.addEventListener('keydown', function(e) {
+    if (showingHidden || !e.altKey) return;
+    var delta = e.key === 'ArrowLeft' ? -1 : (e.key === 'ArrowRight' ? 1 : 0);
+    if (!delta) return;
+    var tile = e.target && e.target.closest ? e.target.closest('.tile.reorderable[data-tile]') : null;
+    if (!tile || tile.parentNode !== tilesDiv) return;
+    e.preventDefault();
+    var name = tile.dataset.tile;
+    var res = tileLayout.moveByStep(name, delta, currentGridTiles(), getPinned(), getOrder());
+    if (!res.changed) return;
+    savePrefs({ pinned: res.pinned, order: res.order });
+    var moved = tileEls[name] && tileEls[name].el;
+    if (moved) {
+      var focusTarget = moved.querySelector('.tile-link') || moved.querySelector('.tile-pin-btn');
+      if (focusTarget && focusTarget.focus) focusTarget.focus();
+    }
+  });
   // after the active tab has painted, build the remaining tiles in the
   // background, one per idle tick. Building a tile creates its <img> and
   // sets .src, which starts the download even though the node is not in
@@ -805,6 +1529,255 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       });
   }
 
+  function isPinnedLink(t) {
+    return !!(t && !t.root && t.source !== 'docket' && !t.own);
+  }
+  function isAppTile(t) {
+    return !!(t && !isPinnedLink(t));
+  }
+  function canUninstallTile(t) {
+    if (!t || !t.root || t.own || t.source === 'docket') return false;
+    var r = String(t.root);
+    if (/^\/apps\/shell\/desks\/[^/]+\/desk\/data\/[^/]+$/.test(r)) return true;
+    if (/^\/apps\/shell\/desks\/[^/]+$/.test(r)) return true;
+    if (/^\/apps\/[^/]+$/.test(r) && r !== '/apps/shell') return true;
+    return false;
+  }
+  function hideActionLabel(t) {
+    if (isAppTile(t)) return t.hidden ? 'Unhide app' : 'Hide app';
+    return t.hidden ? 'Unhide tile' : 'Hide tile';
+  }
+  function uninstallConfirmInfo(t, tiles) {
+    var label = t.title || t.name;
+    var desk = suiteOf(t);
+    if (desk) {
+      var word = desk.replace(/\.desk$/, '');
+      var shipped = (tiles || []).filter(function(x) {
+        return suiteOf(x) === desk;
+      }).map(function(x) { return x.title || x.name; });
+      var msg = shipped.length > 1
+        ? 'CAREFUL: "' + label + '" ships with the desk "' + word + '". Uninstalling removes the '
+          + 'whole desk and every app it ships:\n\n  ' + shipped.join('\n  ')
+          + '\n\nAll their data is permanently deleted. Type "' + word + '" to confirm:'
+        : 'CAREFUL: this permanently uninstalls "' + label + '" (the whole desk "' + word
+          + '") and deletes all its data. Type "' + word + '" to confirm:';
+      return { word: word, msg: msg };
+    }
+    var word = String(t.root).replace(/^\/apps\//, '');
+    var msg = 'CAREFUL: this permanently uninstalls "' + label + '" (' + t.root
+      + ') and deletes all its data. Type "' + word + '" to confirm:';
+    return { word: word, msg: msg };
+  }
+  function toggleHideTile(t) {
+    if (!t || !t.name) return Promise.resolve();
+    var nextHidden = !t.hidden;
+    return fetch('/grubbery/tiles/visibility', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: t.name, hidden: nextHidden })
+    }).then(function(r) {
+      if (!r.ok) {
+        return r.text().then(function(err) {
+          dialog((nextHidden ? 'hide' : 'unhide') + ' failed (' + r.status + '): ' + (err || 'no reason given'), { notice: true });
+        });
+      }
+      loadTiles();
+    }).catch(function(e) {
+      dialog((nextHidden ? 'hide' : 'unhide') + ' failed: ' + String((e && e.message) || e), { notice: true });
+    });
+  }
+  function uninstallTile(t) {
+    if (!canUninstallTile(t)) return Promise.resolve();
+    var info = uninstallConfirmInfo(t, allTiles);
+    return dialog(info.msg, { input: true, ok: 'Uninstall', danger: true }).then(function(typed) {
+      if (typed == null) return;
+      var entered = typed.trim();
+      if (entered !== info.word) {
+        if (entered) {
+          return dialog('Uninstall cancelled: expected "' + info.word + '".', { notice: true });
+        }
+        return;
+      }
+      return fetch('/grubbery/tiles/uninstall', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ root: t.root })
+      }).then(function(r) {
+        if (!r.ok) {
+          return r.text().then(function(err) {
+            dialog('uninstall failed (' + r.status + '): ' + (err || 'no reason given'), { notice: true });
+          });
+        }
+        setTimeout(loadTiles, 800);
+      }).catch(function(e) {
+        dialog('uninstall failed: ' + String((e && e.message) || e), { notice: true });
+      });
+    });
+  }
+  function editTile(name) {
+    var t = tileData[name];
+    if (!t || !isPinnedLink(t)) return;
+    isNew = false;
+    editName = name;
+    var content = {};
+    FIELDS.forEach(function(k) { content[k] = t[k] || ''; });
+    content.kind = tabOf(t);  // carry the section into the editor
+    openPin('Edit ' + (t.title || name), content);
+  }
+
+  // One floating settings/context menu shared by all tiles. Mounted on
+  // document.body (position: fixed) so .tile's overflow: hidden and #tiles'
+  // scroll edge never clip it, even on narrow mobile screens.
+  var tileMenuEl = null;
+  var tileMenuState = null;  // { name, tileEl, triggerEl }
+
+  function tileMenuItems(t) {
+    var items = [
+      { action: 'details', label: 'View details' }
+    ];
+    if (isPinnedLink(t)) {
+      items.push({ action: 'edit', label: 'Edit' });
+    }
+    items.push({ action: 'hide', label: hideActionLabel(t) });
+    if (canUninstallTile(t)) {
+      items.push({ sep: true });
+      items.push({ action: 'uninstall', label: 'Uninstall app', danger: true });
+    } else if (isPinnedLink(t)) {
+      items.push({ sep: true });
+      items.push({ action: 'delete', label: 'Delete tile', danger: true });
+    }
+    return items;
+  }
+
+  function closeTileMenu(restoreFocus) {
+    if (tileMenuEl) {
+      tileMenuEl.remove();
+      tileMenuEl = null;
+    }
+    if (tileMenuState) {
+      if (tileMenuState.tileEl) tileMenuState.tileEl.classList.remove('menu-open');
+      if (tileMenuState.triggerEl) {
+        tileMenuState.triggerEl.setAttribute('aria-expanded', 'false');
+        if (restoreFocus && tileMenuState.triggerEl.focus) tileMenuState.triggerEl.focus();
+      }
+      tileMenuState = null;
+    }
+  }
+
+  function runTileMenuAction(action, tileEl, name) {
+    var t = tileData[name];
+    closeTileMenu(false);
+    if (!t) return;
+    if (action === 'details') viewTile(tileEl, name);
+    else if (action === 'edit') editTile(name);
+    else if (action === 'hide') toggleHideTile(t);
+    else if (action === 'uninstall') uninstallTile(t);
+    else if (action === 'delete') deleteTile(name);
+  }
+
+  function openTileMenu(tileEl, triggerEl, name, coords) {
+    var t = tileData[name];
+    if (!t) return;
+    // clicking the same tile's trigger button while open toggles it closed
+    if (!coords && tileMenuState && tileMenuState.name === name) {
+      closeTileMenu(false);
+      return;
+    }
+    closeTileMenu(false);
+    var menu = document.createElement('div');
+    menu.id = 'tile-menu';
+    menu.className = 'tile-menu';
+    menu.setAttribute('role', 'menu');
+    menu.dataset.tile = name;
+    tileMenuItems(t).forEach(function(item) {
+      if (item.sep) {
+        var sep = document.createElement('div');
+        sep.className = 'tile-menu-sep';
+        sep.setAttribute('role', 'separator');
+        menu.appendChild(sep);
+        return;
+      }
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tile-menu-item' + (item.danger ? ' danger' : '');
+      b.setAttribute('role', 'menuitem');
+      b.dataset.action = item.action;
+      b.textContent = item.label;
+      b.onclick = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        runTileMenuAction(item.action, tileEl, name);
+      };
+      menu.appendChild(b);
+    });
+    menu.onkeydown = function(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTileMenu(true);
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        var btns = Array.prototype.slice.call(menu.querySelectorAll('.tile-menu-item'));
+        if (!btns.length) return;
+        var idx = btns.indexOf(document.activeElement);
+        var next = e.key === 'ArrowDown'
+          ? (idx + 1) % btns.length
+          : (idx <= 0 ? btns.length - 1 : idx - 1);
+        btns[next].focus();
+      }
+    };
+    document.body.appendChild(menu);
+    var mw = menu.offsetWidth || 168;
+    var mh = menu.offsetHeight || 120;
+    var vw = window.innerWidth || 1024;
+    var vh = window.innerHeight || 768;
+    var pad = 8;
+    var left, top;
+    if (coords) {
+      left = coords.x;
+      top = coords.y;
+    } else if (triggerEl && triggerEl.getBoundingClientRect) {
+      var rect = triggerEl.getBoundingClientRect();
+      left = rect.right - mw;
+      top = rect.bottom + 6;
+      if (top + mh + pad > vh && rect.top - mh - 6 >= pad) {
+        top = rect.top - mh - 6;
+      }
+    } else {
+      left = pad;
+      top = pad;
+    }
+    if (left + mw + pad > vw) left = vw - mw - pad;
+    if (left < pad) left = pad;
+    if (top + mh + pad > vh) top = vh - mh - pad;
+    if (top < pad) top = pad;
+    menu.style.left = Math.round(left) + 'px';
+    menu.style.top = Math.round(top) + 'px';
+    tileMenuEl = menu;
+    tileMenuState = { name: name, tileEl: tileEl, triggerEl: triggerEl };
+    if (tileEl) tileEl.classList.add('menu-open');
+    if (triggerEl) triggerEl.setAttribute('aria-expanded', 'true');
+    var first = menu.querySelector('.tile-menu-item');
+    if (first && first.focus) first.focus();
+  }
+
+  document.addEventListener('click', function(e) {
+    if (!tileMenuEl) return;
+    if (e.target && e.target.closest && e.target.closest('.tile-menu, .tile-menu-btn')) return;
+    closeTileMenu(false);
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && tileMenuEl) closeTileMenu(true);
+  });
+  if (tilesDiv) {
+    tilesDiv.addEventListener('scroll', function() { if (tileMenuEl) closeTileMenu(false); });
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', function() { if (tileMenuEl) closeTileMenu(false); });
+  }
+
   // the modal has three faces: a read-only card ('view'), a fields form
   // ('form') and a raw JSON editor ('json'). The two editors show the same
   // tile; switching between them carries the current values across.
@@ -816,7 +1789,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   function modalMode(m, t) {
     // only a pure pinned link is editable here. A grubbery desk app owns
     // its tile, and a docket app's fields come from its desk.docket-0.
-    show('edit-edit', t && !t.root && t.source !== 'docket' && !t.own);
+    show('edit-edit', isPinnedLink(t));
   }
   // the pin screen's two faces: the fields form or the raw json
   function pinMode(m) {
@@ -838,11 +1811,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   }
   function formFill(t) {
     FIELDS.forEach(function(k) { document.getElementById('f-' + k).value = t[k] || ''; });
-    // the Tab selector: an undeclared tile reads as 'other'. The select
-    // only offers app/utility/other, so a tile carrying another kind
-    // (e.g. a docket 'experiment') falls back to 'other' in the picker.
-    var k = t.kind || 'other';
-    document.getElementById('f-kind').value = (k === 'app' || k === 'utility') ? k : 'other';
+    document.getElementById('f-kind').value = tabOf(t);
     pickFromHex();
   }
   function formRead() {
@@ -891,7 +1860,14 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   function addTile() {
     isNew = true;
     editName = 'tile-' + Date.now().toString(36);
-    openPin('Pin a link', { title: '', href: '', info: '', color: '#333333', image: '' });
+    openPin('Pin a link', { title: '', href: '', info: '', color: '#333333', image: '', kind: 'app' });
+  }
+
+  function sectionLabel(t) {
+    if (tabOf(t) === 'utility') return 'Boiler Room (Utilities)';
+    var k = String(kindOf(t)).toLowerCase();
+    if (k === 'experiment') return 'Apps (Experiment)';
+    return 'Apps';
   }
 
   // the read-only card: a preview of the tile as it sits on the grid, then
@@ -899,12 +1875,16 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   function fillCard(t) {
     var pv = document.getElementById('edit-preview');
     pv.style.background = t.color || '#333';
+    pv.classList.toggle('light-bg', !t.image && isLightColor(t.color));
     var old = pv.querySelector('img');
     if (old) old.remove();
     if (t.image) {
       var im = document.createElement('img');
       im.src = t.image;
-      im.onerror = function() { this.remove(); };
+      im.onerror = function() {
+        this.remove();
+        pv.classList.toggle('light-bg', isLightColor(t.color));
+      };
       pv.insertBefore(im, pv.firstChild);
     }
     document.getElementById('edit-preview-title').textContent = t.title || '';
@@ -932,21 +1912,17 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       a.textContent = t.href;
       row('Opens', a);
     }
-    // the tile's declared kind, shown as-is (experiment, etc.) — not collapsed
-    // to the Other *tab* it happens to live in
-    var kindLabels = { app: 'App', utility: 'Utility', experiment: 'Experiment', other: 'Other' };
-    var k = kindOf(t);
-    row('Kind', text(kindLabels[k] || (k.charAt(0).toUpperCase() + k.slice(1))));
+    row('Section', text(sectionLabel(t)));
     // where the tile comes from
     if (t.source === 'docket') {
-      row('Source', text('docket app'));
+      row('Source', text('Urbit app'));
     } else if (t.source === 'grubbery' || t.own) {
-      row('Source', text('grubbery'));
+      row('Source', text('Built-in'));
     } else if (t.root) {
-      row('Source', text('grubbery desk'));
+      row('Source', text('Installed app'));
       row('App', mono(t.root));
     } else {
-      row('Source', text('pinned link'));
+      row('Source', text('Pinned link'));
     }
     if (t.color) {
       var sw = document.createElement('span');
@@ -960,17 +1936,20 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     // an app's icon is served by the shell itself; only a pinned link's
     // image is something you chose
     if (t.image && t.image.indexOf('/grubbery/tiles/icon/') !== 0) row('Image', mono(t.image));
+    if (isTilePinned(t.name)) row('Pinned', text('pinned to top of grid'));
     if (t.hidden) row('Shown', text('hidden from the home grid'));
   }
 
   // the same modal a tile uses, filled from a desk. A desk is not a tile:
-  // nothing here is editable, hideable or deletable, so the three header
+  // nothing here is editable, hideable or deletable, so the header
   // buttons stay down and the desk itself is reached from a row.
   function viewSuite(d, kids) {
+    closeTileMenu(false);
     editTitle.textContent = d.title || d.name;
     editStatus.textContent = '';
     show('edit-edit', false);
     show('edit-uninstall', false);
+    show('edit-pin', false);
     show('edit-hide', false);
     var pv = document.getElementById('edit-preview');
     pv.style.background = d.color || '#333';
@@ -1012,6 +1991,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   }
 
   function viewTile(el, name) {
+    closeTileMenu(false);
     var t = tileData[name];
     if (!t) return;
     // header shows the human name; the identity key (<slug>.json,
@@ -1022,37 +2002,48 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     modalMode('view', t);
     fillCard(t);
     // a pinned link is yours to change; an app's tile comes from its desk
-    document.getElementById('edit-edit').onclick = function() {
-      isNew = false;
-      editName = name;
-      var content = {};
-      FIELDS.forEach(function(k) { content[k] = t[k] || ''; });
-      content.kind = t.kind || 'other';  // carry the tab into the editor
-      openPin('Edit ' + (t.title || name), content);
-    };
-    // an app comes and goes with its desk (grubbery desk removed from the
-    // Installed tab; a docket app from its own desk); only a pure pinned
-    // link is deleted here.
+    document.getElementById('edit-edit').onclick = function() { editTile(name); };
+    // an installed grubbery app can be uninstalled from here; a pure pinned
+    // link can be deleted; built-in shell tiles and classic docket apps cannot.
     var un = document.getElementById('edit-uninstall');
-    un.style.display = (t.root || t.source === 'docket' || t.own) ? 'none' : '';
-    un.textContent = 'delete tile';
-    un.onclick = function() {
-      editBack.classList.remove('open');
-      deleteTile(name);
-    };
+    if (canUninstallTile(t)) {
+      un.style.display = '';
+      un.textContent = 'Uninstall app';
+      un.onclick = function() {
+        editBack.classList.remove('open');
+        uninstallTile(t);
+      };
+    } else if (isPinnedLink(t)) {
+      un.style.display = '';
+      un.textContent = 'Delete tile';
+      un.onclick = function() {
+        editBack.classList.remove('open');
+        deleteTile(name);
+      };
+    } else {
+      un.style.display = 'none';
+      un.onclick = null;
+    }
+    // pin / unpin this tile to the top of the home grid (stored ship-side
+    // in launcher.json — any visible tile can be toggled)
+    var pb = document.getElementById('edit-pin');
+    if (pb) {
+      show('edit-pin', !t.hidden);
+      pb.textContent = isTilePinned(name) ? 'unpin' : 'pin';
+      pb.onclick = function() {
+        editBack.classList.remove('open');
+        togglePinTile(name);
+      };
+    }
     // hide / unhide this tile from the home grid (a user preference, stored
     // ship-side in hidden-tiles.json — any tile can be toggled)
     var hb = document.getElementById('edit-hide');
     // a suite's card puts this down; a tile's always offers it
     show('edit-hide', true);
-    hb.textContent = t.hidden ? 'unhide' : 'hide';
+    hb.textContent = hideActionLabel(t);
     hb.onclick = function() {
       editBack.classList.remove('open');
-      fetch('/grubbery/tiles/visibility', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: name, hidden: !t.hidden })
-      }).then(function() { loadTiles(); });
+      toggleHideTile(t);
     };
     editBack.classList.add('open');
   }
@@ -1116,6 +2107,12 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     var title = el ? (el.querySelector('.tile-title') || {}).textContent || name : name;
     dialog('Delete ' + title + '?', { ok: 'Delete', danger: true }).then(function(yes) {
       if (!yes) return;
+      var p = getPinned(), o = getOrder();
+      var nextP = p.filter(function(n) { return n !== name; });
+      var nextO = o.filter(function(n) { return n !== name; });
+      if (!tileLayout.sameList(nextP, p) || !tileLayout.sameList(nextO, o)) {
+        savePrefs({ pinned: nextP, order: nextO });
+      }
       fetch(API + '/cull/' + BALL + '/tiles/' + name + '/tile.json', {method: 'DELETE'})
         .then(function() { loadTiles(); });
     });

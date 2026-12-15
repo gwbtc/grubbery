@@ -57,7 +57,7 @@
   %-  pairs:enjs:format
   :~  title+s+'Tools'
       info+s+'tool registry & runs'
-      color+s+'#232630'
+      color+s+'#272b36'
       image+s+'/grubbery/tools/icon.svg'
       href+s+'/grubbery/tools'
       kind+s+'utility'

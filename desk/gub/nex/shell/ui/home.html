@@ -36,7 +36,8 @@
             <button class="set-item" onclick="setWindow()">Software Update Window<span class="set-sub">When this ship takes app updates</span></button>
             <a class="set-item" href="/apps/grubbery/permits">Permission Management<span class="set-sub">What each app may reach</span></a>
             <button class="set-item" onclick="closeProfileNow(); openAdd('mine')">Installed Apps<span class="set-sub">The apps on this ship</span></button>
-            <label class="set-item set-check"><input type="checkbox" id="pref-solo" onchange="savePref('hide-solo-suites', !this.checked)"><span>Show single-app suites<span class="set-sub">A desk that installs one app gets a card of its own in Suites</span></span></label>
+            <label class="set-item set-check"><input type="checkbox" id="pref-solo" onchange="savePref('hide-solo-suites', !this.checked)"><span>Show single-app suites<span class="set-sub">Show desks that install one app as their own card in Suites (empty desks stay hidden)</span></span></label>
+            <button id="reset-layout-btn" class="set-item" onclick="resetTileLayout()" style="display:none">Reset Tile Order<span class="set-sub">Clear pinned tiles and restore alphabetical order</span></button>
             <div class="prof-label">this ship</div>
             <button id="prof-ship" class="prof-ship" onclick="copyShip()">…</button>
             <div id="prof-copied" class="prof-copied"></div>
@@ -154,10 +155,9 @@
               <label>About<input id="f-info" type="text" placeholder="One line, shown on hover"></label>
               <label>Color<span class="color-row"><input id="f-color-pick" type="color"><input id="f-color" type="text" placeholder="#333"></span></label>
               <label>Image<input id="f-image" type="text" placeholder="Image URL (optional)"></label>
-              <label>Tab<select id="f-kind">
+              <label>Section<select id="f-kind">
                 <option value="app">Apps</option>
-                <option value="utility">Utilities</option>
-                <option value="other">Other</option>
+                <option value="utility">Boiler Room (Utilities)</option>
               </select></label>
             </div>
             <textarea id="edit-json" rows="10" placeholder="{}"></textarea>
@@ -182,6 +182,7 @@
           <dl id="edit-fields"></dl>
         </div>
         <div id="card-actions">
+          <button id="edit-pin" class="hdr-btn">pin</button>
           <button id="edit-hide" class="hdr-btn">hide</button>
           <button id="edit-uninstall" class="hdr-btn danger">delete tile</button>
           <button id="edit-edit" class="hdr-btn">edit</button>
@@ -189,10 +190,9 @@
       </div>
     </div>
     <div id="tile-tabs">
-      <button class="ttab" data-kind="suite" onclick="setTileTab('suite')">Suites</button>
       <button class="ttab active" data-kind="app" onclick="setTileTab('app')">Apps</button>
-      <button class="ttab" data-kind="utility" onclick="setTileTab('utility')">Utilities</button>
-      <button class="ttab" data-kind="other" onclick="setTileTab('other')">Other</button>
+      <button class="ttab" data-kind="suite" onclick="setTileTab('suite')" style="display:none">Suites</button>
+      <button class="ttab" data-kind="utility" onclick="setTileTab('utility')" title="Infrastructure &amp; system utilities">Boiler Room</button>
     </div>
     <div id="tiles-top"></div>
     <div id="tiles">
@@ -202,6 +202,7 @@
     </div>
   </div>
   <script src="/apps/grubbery/push.js"></script>
+  <script src="/apps/grubbery/permit-summary.js"></script>
   <script src="/grubbery/tiles/app.js"></script>
 </body>
 </html>
