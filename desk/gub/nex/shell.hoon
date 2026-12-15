@@ -209,8 +209,9 @@
           ::  own root's tile.json), edited from the home page.
           [%fall %| /tiles empty-dir:loader]
           ::  launcher.json: the launcher's own preferences, as an object of
-          ::  named flags. Seeded empty; +read-launcher supplies the
-          ::  defaults, so a flag nobody has touched is not written down.
+          ::  named settings (flags, pinned tiles, tile order). Seeded empty;
+          ::  +read-launcher supplies the defaults, so a setting nobody has
+          ::  touched is not written down.
           [%fall %& [/ %'launcher.json'] [[/ %json] [%o ~]]]
           ::  hidden-tiles.json: the user's launcher preference — the set of
           ::  tile names hidden from the home grid, toggled from the UI. This
@@ -712,9 +713,9 @@
             [[/ %json] [%a (turn ~(tap in next) |=(n=@t s+n))]]
           ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[200 ~] `(as-octs:mimes:html 'ok')])
           (pure:m ~)
-        ::  POST /launcher {<flag>: <bool>}: set launcher preferences. The
+        ::  POST /launcher {<pref>: <value>}: set launcher preferences. The
         ::  keys sent are merged into what is there, so a page that knows
-        ::  one flag never clobbers another.
+        ::  one preference never clobbers another.
         ?:  &(=('POST' method.request.req) ?=([%launcher ~] suffix))
           =/  jon=json
             %+  fall  (de:json:html ?~(body.request.req '' q.u.body.request.req))
@@ -724,9 +725,10 @@
             (pure:m ~)
           ;<  cur=json  bind:m  (read-launcher rail)
           =/  base=(map @t json)  ?.(?=([%o *] cur) ~ p.cur)
+          =/  next=json  (clean-launcher (~(uni by base) p.jon))
           ;<  ~  bind:m
             %+  over:io  (nex-road:io rail [%& / %'launcher.json'])
-            [[/ %json] [%o (~(uni by base) p.jon)]]
+            [[/ %json] next]
           ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[200 ~] `(as-octs:mimes:html 'ok')])
           (pure:m ~)
         ::  POST /desks/peers {add|del: ship}: forward to our own peers.json
@@ -4681,6 +4683,38 @@
       root+?~(root ~ s+(crip (spud u.root)))
       hidden+b+(~(has in hidden) name.t)
   ==
+::  +clean-name-list: deduplicated non-empty cords from a json array
+::
+++  clean-name-list
+  |=  j=json
+  ^-  json
+  ?.  ?=([%a *] j)  a+~
+  =|  seen=(set @t)
+  =|  out=(list json)
+  =/  rem=(list json)  p.j
+  |-
+  ?~  rem  [%a (flop out)]
+  ?.  ?=([%s *] i.rem)  $(rem t.rem)
+  ?:  |(=('' p.i.rem) (~(has in seen) p.i.rem))
+    $(rem t.rem)
+  $(rem t.rem, seen (~(put in seen) p.i.rem), out [i.rem out])
+::  +clean-launcher: fill launcher defaults and normalize list fields
+::
+++  clean-launcher
+  |=  have=(map @t json)
+  ^-  json
+  =/  dflt=(map @t json)
+    %-  malt
+    ^-  (list [@t json])
+    ~[['hide-solo-suites' b+&] ['pinned' a+~] ['order' a+~]]
+  =/  merged=(map @t json)  (~(uni by dflt) have)
+  =.  merged
+    %+  ~(put by merged)  'pinned'
+    (clean-name-list (fall (~(get by merged) 'pinned') a+~))
+  =.  merged
+    %+  ~(put by merged)  'order'
+    (clean-name-list (fall (~(get by merged) 'order') a+~))
+  [%o merged]
 ::  +read-launcher: the launcher's preferences, defaults filled in.
 ::
 ::    hide-solo-suites: a desk that installs exactly ONE app is not a
@@ -4689,6 +4723,11 @@
 ::    (no visible apps) are always hidden from Suites and remain visible
 ::    under Installed Apps.
 ::
+::    pinned: ordered list of tile names kept at the top of the grid.
+::
+::    order: ordered list of tile names recording user arrangement; any
+::    tile absent from it falls back to alphabetical order.
+::
 ++  read-launcher
   |=  rail=rail:tarball
   =/  m  (fiber:fiber:nexus ,json)
@@ -4696,8 +4735,7 @@
   ;<  v=(unit json)  bind:m
     (peek-as:io (nex-road:io rail [%& / %'launcher.json']) ,json)
   =/  have=(map @t json)  ?.(?=([~ %o *] v) ~ p.u.v)
-  =/  dflt=(map @t json)  (malt ~[['hide-solo-suites' b+&]])
-  (pure:m [%o (~(uni by dflt) have)])
+  (pure:m (clean-launcher have))
 ::  +read-hidden-tiles: the user's hidden-tile preference — the set of tile
 ::  names suppressed from the home grid, from /hidden-tiles.json. ~ = none.
 ++  read-hidden-tiles
