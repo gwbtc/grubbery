@@ -198,11 +198,25 @@ class FileGrid extends HTMLElement {
       const customIcon = this.#iconFn ? this.#iconFn(item) : null;
       if (customIcon) {
         const img = document.createElement('img');
+        // a nexus that ships no icon.svg is the ordinary case, and a
+        // broken image says less than the folder it replaced. Swap back
+        // to the glyph, keeping the badge that marks what it is.
+        img.addEventListener('error', () => {
+          img.remove();
+          gl.textContent = this.#glyphs.dir || '\u{1F4C1}';
+          const b = document.createElement('span');
+          b.className = 'badge';
+          b.textContent = this.#glyphs.badge || '\u2600\uFE0F';
+          gl.appendChild(b);
+        });
         img.src = customIcon;
         gl.appendChild(img);
       } else {
         const g = this.#glyphs;
-        const isApp = item.kind === 'dir' && (item.icon || item.tile);
+        // a neck is a directory that is a NEXUS: something the room
+        // runs. It earns the marked folder for the same reason an app
+        // dir does -- opening it is not opening a folder.
+        const isApp = item.kind === 'dir' && (item.icon || item.tile || item.neck);
         if (item.kind === 'dir') {
           gl.textContent = isApp ? (g['dir-app'] || g.dir) : (g.dir || '\u{1F4C1}');
           if (isApp) {
