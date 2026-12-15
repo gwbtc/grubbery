@@ -64,6 +64,11 @@
       :~  ['protocolVersion' s+'2024-11-05']
           :-  'capabilities'
           %-  pairs:enjs:format
+          ::  TODO: nothing sends notifications/tools/list_changed yet.
+          ::  the server has no channel to a client: a GET for the
+          ::  event stream gets 405 (see +serve-request in
+          ::  /lib/shell/mcp.hoon)
+          ::
           :~  :-  'tools'
               (pairs:enjs:format ~[['listChanged' b+%.y]])
           ==
@@ -86,8 +91,11 @@
     %object   'object'
   ==
 ::
+::  +tool-def-to-mcp: one tool as a tools/list entry, under .name, the
+::  name a client calls it by, which need not be the tool's own
+::
 ++  tool-def-to-mcp
-  |=  =tool:tools
+  |=  [name=@t =tool:tools]
   ^-  json
   =/  properties=(map @t json)
     %-  ~(run by parameters:tool)
@@ -99,7 +107,7 @@
   =/  required-array=(list json)
     (turn required:tool |=(f=@t s+f))
   %-  pairs:enjs:format
-  :~  ['name' s+name:tool]
+  :~  ['name' s+name]
       ['description' s+description:tool]
       :-  'inputSchema'
       %-  pairs:enjs:format
@@ -112,7 +120,7 @@
 ++  tool-definitions
   |=  dynamic=(map @t tool:tools)
   ^-  (list json)
-  (turn ~(val by dynamic) tool-def-to-mcp)
+  (turn ~(tap by dynamic) tool-def-to-mcp)
 ::
 ++  mcp-tools-list
   |=  [dynamic=(map @t tool:tools) id=(unit json)]
@@ -125,10 +133,12 @@
       :~  ['tools' [%a (tool-definitions dynamic)]]
       ==
   ==
-::  Main MCP request handler
+::  +handle-request: answer one MCP protocol request. tools/list shows
+::  every tool when .all is set, and otherwise only the three that
+::  lead to the rest (list_tools, call_tool, echo).
 ::
 ++  handle-request
-  |=  [jon=json dynamic=(map @t tool:tools)]
+  |=  [jon=json dynamic=(map @t tool:tools) all=?]
   =/  m  (fiber:fiber:nexus ,(unit json))
   ^-  form:m
   =/  method=(unit json)  (~(get jo:json-utils jon) /method)
@@ -143,6 +153,7 @@
     (pure:m ~)
   ::
       [~ [%s %'tools/list']]
+    ?:  all  (pure:m `(mcp-tools-list dynamic id))
     =/  advertised=(map @t tool:tools)
       %-  ~(gas by *(map @t tool:tools))
       %+  skim  ~(tap by dynamic)
