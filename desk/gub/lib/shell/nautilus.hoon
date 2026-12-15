@@ -64,8 +64,42 @@
 ++  seed-code
   |=  srcs=(axal (map @ta mime))
   ^-  bole:tarball
-  =/  tree=bole:tarball  (mimes-to-bole:tools srcs)
+  =/  tree=bole:tarball  (bundle-to-code srcs)
   [`[`[/ %code] ~ %.n ~] dir.tree]
+::  +bundle-to-code: a /& directory import as the bole a code nexus
+::  wants.
+::
+::    NOT +mimes-to-bole:tools, which blots every file %hoon. That is
+::    right for the tool bundle, which is all source; here a nexus
+::    ships its face as well -- the pane that draws it, the icon the
+::    desktop wears -- and a .js landing as hoon is a file that cannot
+::    compile and a /code failure with it.
+::
+::    So the name decides: .hoon is source, anything else is the bytes
+::    it already was. A nexus reaches its own assets with a /& and
+::    serves them from its rows.
+::
+++  bundle-to-code
+  |=  a=(axal (map @ta mime))
+  ^-  bole:tarball
+  =/  files=(map @ta [=bask:tarball gain=?])
+    ?~  fil.a  ~
+    %-  ~(urn by u.fil.a)
+    |=  [name=@ta =mime]
+    ^-  [bask:tarball ?]
+    [[?:((hoon-named name) [/ %hoon] [/ %mime]) q.q.mime] %.y]
+  =/  kids=(map @ta bole:tarball)
+    %-  ~(urn by dir.a)
+    |=([* kid=(axal (map @ta mime))] (bundle-to-code kid))
+  [`[~ ~ %.n files] kids]
+::  +hoon-named: does this file name end in .hoon?
+::
+++  hoon-named
+  |=  name=@ta
+  ^-  ?
+  =/  t=tape  (trip name)
+  =/  len=@ud  (lent t)
+  &((gth len 5) =(".hoon" (slag (sub len 5) t)))
 ::  +code-bole: the defaults laid over what is there. The live subtree is
 ::  read back and the fresh defaults merged ON TOP, so a def/ file
 ::  returns to what ships and a file the user put beside it survives.
