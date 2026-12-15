@@ -202,7 +202,10 @@ class FileGrid extends HTMLElement {
         gl.appendChild(img);
       } else {
         const g = this.#glyphs;
-        const isApp = item.kind === 'dir' && (item.icon || item.tile);
+        // a neck is a directory that is a nexus: something the room
+        // runs. It gets the marked folder for the same reason an app
+        // dir does -- opening it is not opening a folder.
+        const isApp = item.kind === 'dir' && (item.icon || item.tile || item.neck);
         if (item.kind === 'dir') {
           gl.textContent = isApp ? (g['dir-app'] || g.dir) : (g.dir || '\u{1F4C1}');
           if (isApp) {
