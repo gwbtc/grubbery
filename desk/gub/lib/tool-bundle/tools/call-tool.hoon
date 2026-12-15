@@ -103,6 +103,14 @@
       $(misses +(misses))
     =/  got  (mule |.(!<(tool-state:tools (need-vase:tarball sang.v))))
     ?:  ?=(%| -.got)  $(misses +(misses))
+    ::  a handler that crashed bangs its run and never writes %done
+    ?:  &(!=(%done step.p.got) ?=(^ bang.v))
+      %-  pure:mr
+      :-  ~
+      %-  pairs:enjs:format
+      :~  ['type' s+'error']
+          ['message' s+(cat 3 'the tool crashed:\0a' (render-tang:build (need bang.v)))]
+      ==
     ?.  =(%done step.p.got)  $
     (pure:mr update.p.got)
   ;<  ~  bind:m  (drop:io /relay run-road)

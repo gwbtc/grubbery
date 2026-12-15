@@ -32,6 +32,18 @@
 ::
 +$  lode  [=keys =deps]
 +$  code  (map fold:tarball lode)
+::  held: code namespaces whose live build was too big for one event.
+::  Each builds a chunk per event until it is done, and until then
+::  runs its last finished lode. A hold keeps what changed since that
+::  lode (~ is unknown: a full sweep) and what its chunks compiled so
+::  far, artifacts and failures, by the key the next chunk computes.
+::
++$  hold
+  $:  changed=(unit (set rail:tarball))
+      made=(map @uv vase)
+      fails=(map @uv tang)
+  ==
++$  held  (map fold:tarball hold)
 ::  +artifacts: the keys that have an artifact in bins — every rail
 ::  but the subject node, which is an input.
 ::

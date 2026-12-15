@@ -37,11 +37,18 @@
   ==
 +$  build-result  (each vase tang)
 +$  build-cache  (map @uv vase)
+::  $build-out: a build's products. fails holds the failures it compiled
+::  or was given, by key. done is no when the budget ran out first: then
+::  only cache and fails are whole, and the rest is a partial pass to be
+::  thrown away and run again.
+::
 +$  build-out
   $:  results=(map rail:tarball build-result)
       cache=build-cache
       deps=(map rail:tarball (set rail:tarball))
       keys=(map rail:tarball @uv)
+      fails=(map @uv tang)
+      done=?
   ==
 ::  +reverse-closure: seed plus everything transitively depending on it.
 ::
@@ -66,20 +73,20 @@
     %+  skim  ~(tap in (~(gut by rev) i.frontier ~))
     |=(r=rail:tarball !(~(has in seen) r))
   $(frontier (weld t.frontier fresh), seen (~(gas in seen) fresh))
-::  +bins-to-cache: reconstruct the build-cache from a lode's keys —
-::  a key is both the cache address and the bins address. Rails with no
-::  artifact (the subject node, mimes) simply miss.
+::  +bins-to-cache: the build-cache, as every compiled artifact in bins.
+::  A key is both the cache address and the bins address, and it hashes
+::  the source, the file's path within its fold and its deps' keys, none
+::  of which names the fold. So a library that another code namespace
+::  already built from the same source is the same build here, and is a
+::  hit rather than a second compile. Failures (%tang) and mimes miss.
 ::
 ++  bins-to-cache
-  |=  [=keys:nexus =bins:nexus]
+  |=  =bins:nexus
   ^-  build-cache
-  %+  roll  ~(tap by keys)
-  |=  [[=rail:tarball key=@uv] acc=build-cache]
-  ?:  (~(has by acc) key)  acc
-  =/  entry=(unit [refs=@ud =built:nexus])  (~(get by bins) key)
-  ?~  entry  acc
-  ?.  ?=(%vase -.built.u.entry)  acc
-  (~(put by acc) key vase.built.u.entry)
+  %-  ~(rep by bins)
+  |=  [[key=@uv refs=@ud =built:nexus] acc=build-cache]
+  ?.  ?=(%vase -.built)  acc
+  (~(put by acc) key vase.built)
 ::  +parse-imports: extract /<  imports from source text
 ::
 ::    Returns list of imports and remaining source (as cord).
@@ -387,7 +394,7 @@
 ++  build-all
   |=  [sut=vase =ball:tarball =build-cache]
   ^-  build-out
-  (build-inc sut ball build-cache ~ ~)
+  (build-inc sut ball build-cache ~ ~ 0 ~)
 ::  +grub-mime: a [/ %mime] grub as its mime; anything else is not a
 ::  mime. The only way a grub enters a build as data — by file import or
 ::  under a /& directory. Source that other namespaces will compile
@@ -411,6 +418,15 @@
 ::    (reverse closure of the changed set over the prior deps graph).
 ::    Mimes must never be in reuse.
 ::
+::    budget caps the source, in bytes, that one call compiles; 0 is
+::    no cap. A cache hit costs nothing against it, and the first
+::    compile always runs, so a build called again with the cache and
+::    fails it returned gets further each time. Spent with work left,
+::    it stops and returns done=| with every compile so far in cache
+::    or fails, keyed as the next call keys them. fails is the caller's
+::    to keep: the cache holds artifacts only, so a later build that is
+::    not given the failures compiles them again.
+::
 ::    Phases, each an arm below: sources -> parse -> mimes -> graph ->
 ::    seed -> compile. The compile loop closes over the phase products.
 ::
@@ -420,6 +436,8 @@
           =build-cache
           reuse=(map rail:tarball [key=@uv res=build-result])
           reuse-deps=(map rail:tarball (set rail:tarball))
+          budget=@ud
+          fails=(map @uv tang)
       ==
   ^-  build-out
   ~?  dbg  "build-all: {<~(wyt by build-cache)>} cached, {<~(wyt by reuse)>} reused"
@@ -437,16 +455,18 @@
   =/  sorted  (topo-sort deps)
   =/  [results=(map rail:tarball build-result) keys=(map rail:tarball @uv)]
     (seed-results sut mimes errors deps cycle.sorted reuse)
-  |^  (compile-loop order.sorted results keys build-cache)
+  |^  (compile-loop order.sorted results keys build-cache fails 0)
   ::  +compile-loop: walk the topological order; reused and given
   ::  inputs are already in results, everything else is keyed and then
-  ::  cache-hit or compiled
+  ::  cache-hit or compiled. spent counts the source bytes compiled.
   ::
   ++  compile-loop
     |=  $:  order=(list rail:tarball)
             results=(map rail:tarball build-result)
             keys=(map rail:tarball @uv)
             cache=(map @uv vase)
+            failed=(map @uv tang)
+            spent=@ud
         ==
     ^-  build-out
     =/  given=(set rail:tarball)  (~(put in ~(key by mimes)) sut-rail:nexus)
@@ -454,7 +474,7 @@
     ?~  order
       ::  the subject is an input: it has a key (so it can be checked
       ::  like any dep) but no result to index or store
-      [(~(del by results) sut-rail:nexus) cache deps keys]
+      [(~(del by results) sut-rail:nexus) cache deps keys failed &]
     =/  =rail:tarball  i.order
     ?:  |((~(has by reuse) rail) (~(has in given) rail))
       $(order t.order)
@@ -473,6 +493,11 @@
     ?^  hit=(~(get by cache) key)
       ~?  dbg  "build: cache hit {(spud (snoc path.rail name.rail))}"
       $(order t.order, results (~(put by results) rail [%& u.hit]), keys (~(put by keys) rail key))
+    ?^  was=(~(get by failed) key)
+      $(order t.order, results (~(put by results) rail [%| u.was]), keys (~(put by keys) rail key))
+    ?:  &(!=(0 budget) (gte spent budget))
+      ~?  dbg  "build: out of budget at {(spud (snoc path.rail name.rail))}"
+      [results cache deps keys failed |]
     ~?  dbg  "build: cache MISS {(spud (snoc path.rail name.rail))}"
     =/  res=build-result  (compile-one rail fi results)
     %=  $
@@ -480,6 +505,8 @@
       results  (~(put by results) rail res)
       keys     (~(put by keys) rail key)
       cache    ?:(?=(%& -.res) (~(put by cache) key p.res) cache)
+      failed   ?:(?=(%| -.res) (~(put by failed) key p.res) failed)
+      spent    (add spent (met 3 src.fi))
     ==
   ::  +compile-one: augment the subject with the file's imports, compile,
   ::  and for a mark turn the raw door into a marc

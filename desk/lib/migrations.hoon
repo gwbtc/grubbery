@@ -1440,6 +1440,37 @@
       (otakes-17-to-otakes owed.old)
       halt.old
   ==
+::  %18 -> %19: the kernel can hold a code namespace's build open across
+::  events. Nothing was held before, so the map starts empty.
+::
++$  state-19
+  $:  %19
+      =born:nexus
+      =peak:nexus
+      =silo:nexus
+      =subs:nexus
+      =pool:nexus
+      =code:nexus
+      =bins:nexus
+      =vale:nexus
+      =remo:nexus
+      =upki:nexus
+      =last:nexus
+      conns=(map @ta binding:eyre)
+      owed=(qeu take:nexus)
+      halt=_|
+      =held:nexus
+  ==
+++  state-18-to-19
+  |=  old=state-18
+  ^-  state-19
+  ~>  %slog.[0 leaf+"grubbery: migrating state %18 -> %19"]
+  :*  %19
+      born.old  peak.old  silo.old  subs.old  pool.old
+      code.old  bins.old  vale.old  remo.old
+      upki.old  last.old  conns.old  owed.old  halt.old
+      ~
+  ==
 ::  state-15: the tomb pace is gone from the type. Nothing minted one
 ::  since %9 except a silo repair, so a stored history should hold none;
 ::  one that does loses that entry, which referenced nothing anyway.
