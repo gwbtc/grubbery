@@ -399,9 +399,7 @@
         (walk [%| /nautilus/at/[name.command]/[as.command]])
       ;<  live=?  bind:m  (peek-exists:io at)
       ?:  live  (pure:m ~)
-      %-  (make:io at)
-      :-  %&
-      `bole:tarball`[`[`[/def what.command] ~ %.n ~] ~]
+      (make:io at &+`bole:tarball`[`[`[/def what.command] ~ %.n ~] ~])
         %rename
       ::  A room's name is its directory, its url and the key its workspace
       ::  is kept under, so renaming is a move rather than a relabel: the
