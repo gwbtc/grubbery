@@ -71,18 +71,35 @@
 ::  flat list of [name mime] across all levels. Tool scripts are flat
 ::  under the imported dir, but this handles nesting harmlessly.
 ::
+++  hoon-named
+  ::  does this file name end in .hoon? The name is what a bundle has to
+  ::  go on: everything in one is stored as mime, so the blot it should
+  ::  land under cannot be read off what it already is.
+  ::
+  |=  name=@ta
+  ^-  ?
+  =/  t=tape  (trip name)
+  =/  len=@ud  (lent t)
+  &((gth len 5) =(".hoon" (slag (sub len 5) t)))
 ++  mimes-to-bole
   ::  convert an (axal (map @ta mime)) dir-import into a bole subtree,
-  ::  PRESERVING directory structure. Each imported file becomes a %hoon
-  ::  source grub (its raw mime bytes are the source text). Used to lay a
-  ::  source directory into a nexus's own /code.
+  ::  PRESERVING directory structure. Used to lay a source directory into
+  ::  a nexus's own /code.
+  ::
+  ::  A .hoon is source and lands as one; anything else lands as the
+  ::  bytes it already was. Blotting everything %hoon was right only while
+  ::  a bundle held nothing but source -- the first .js or .svg in one is
+  ::  a grub that cannot compile, and a /code failure for a file nobody
+  ::  meant to build.
   ::
   |=  a=(axal (map @ta mime))
   ^-  bole:tarball
   =/  files=(map @ta [=bask:tarball gain=?])
     ?~  fil.a  ~
-    %-  ~(run by u.fil.a)
-    |=(=mime `[bask:tarball ?]`[[[/ %hoon] q.q.mime] %.y])
+    %-  ~(urn by u.fil.a)
+    |=  [name=@ta =mime]
+    ^-  [bask:tarball ?]
+    [[?:((hoon-named name) [/ %hoon] [/ %mime]) q.q.mime] %.y]
   =/  kids=(map @ta bole:tarball)
     %-  ~(urn by dir.a)
     |=([* kid=(axal (map @ta mime))] (mimes-to-bole kid))
