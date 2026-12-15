@@ -28,7 +28,6 @@
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %nebula 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %nebulot 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %gabulote 'app')))
-    (expect-eq:test !>('utility') !>((normalize-kind:tiles %webterm 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %gw-btc 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles %forge 'app')))
     (expect-eq:test !>('utility') !>((normalize-kind:tiles 'gw-suite/trunk.json' '')))
@@ -57,6 +56,10 @@
     (expect-eq:test !>('app') !>((normalize-kind:tiles %furum 'other')))
     (expect-eq:test !>('app') !>((normalize-kind:tiles %groups 'app')))
     (expect-eq:test !>('app') !>((normalize-kind:tiles 'gw-suite/wallet.json' '')))
+    ::  a terminal is something you open to do work, like the explorer
+    ::  beside it, so it is reached from Apps and declares its own kind
+    (expect-eq:test !>('app') !>((normalize-kind:tiles %webterm '')))
+    (expect-eq:test !>('app') !>((normalize-kind:tiles %terminal '')))
     (expect-eq:test !>('experiment') !>((normalize-kind:tiles %lab 'experiment')))
   ==
 --

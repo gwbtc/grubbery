@@ -17,8 +17,6 @@
       %nebulote
       %gabulote
       %gabulot
-      %webterm
-      %terminal
       %gw-btc
       %groundwire
       %node
