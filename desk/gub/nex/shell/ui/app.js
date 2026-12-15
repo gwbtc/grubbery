@@ -1774,7 +1774,9 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   if (tilesDiv) {
     tilesDiv.addEventListener('scroll', function() { if (tileMenuEl) closeTileMenu(false); });
   }
-  window.addEventListener('resize', function() { if (tileMenuEl) closeTileMenu(false); });
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', function() { if (tileMenuEl) closeTileMenu(false); });
+  }
 
   // the modal has three faces: a read-only card ('view'), a fields form
   // ('form') and a raw JSON editor ('json'). The two editors show the same

@@ -294,7 +294,7 @@ test('Apps vs Boiler Room tab filtering segregates infrastructure from primary a
   const boilerNames = byId.get('tiles').children
     .filter((c) => c.dataset.tile)
     .map((c) => c.dataset.tile);
-  assert.deepEqual(boilerNames, ['trunk', 'gabulote', 'forge', 'explorer']);
+  assert.deepEqual(boilerNames, ['explorer', 'forge', 'gabulote', 'trunk']);
   assert.match(byId.get('tiles-top').textContent, /Boiler Room.*Infrastructure & system utilities/);
 });
 

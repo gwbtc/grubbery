@@ -182,6 +182,7 @@
   .tile-pin-btn { display: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 8px; border: none; background: rgba(0,0,0,0.45); color: white; cursor: pointer; backdrop-filter: blur(8px); font-family: inherit; }
   .tile-pin-btn svg { width: 14px; height: 14px; display: block; }
   .tile-pin-btn:hover { background: rgba(0,0,0,0.65); }
+  .tile.menu-open .tile-actions,
   .tile:hover .tile-edit, .tile:hover .tile-del, .tile:hover .tile-pin-btn,
   .tile:focus-within .tile-edit, .tile:focus-within .tile-del, .tile:focus-within .tile-pin-btn,
   .tile.menu-open .tile-edit, .tile.menu-open .tile-pin-btn { display: flex; }
