@@ -310,7 +310,36 @@
     align-items: center;
     gap: 10px;
     margin-bottom: 10px;
+    flex: none;
   }
+  /* the chevron sits at the far end of the head, so the head reads as a
+     band you can shut rather than a label with a button stuck to it */
+  .bento-toggle {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .bento-toggle:hover {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text);
+  }
+  .bento-toggle .chev { transition: transform 0.18s ease; }
+  /* shut: the head stays, the cards go, and the grid takes the room */
+  #bento-section.is-collapsed > .bento-grid { display: none; }
+  #bento-section.is-collapsed { overflow: visible; }
+  #bento-section.is-collapsed .bento-section-head { margin-bottom: 0; }
+  #bento-section.is-collapsed .bento-toggle .chev { transform: rotate(-90deg); }
   .eyebrow {
     font-size: 11.5px;
     font-weight: 650;

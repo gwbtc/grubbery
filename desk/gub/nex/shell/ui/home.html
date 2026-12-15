@@ -217,6 +217,11 @@
         <div class="bento-section-head">
           <span class="eyebrow">Today</span>
           <span id="bento-subtitle" class="bento-hint">Live ship pulse</span>
+          <button id="bento-toggle" class="bento-toggle" type="button"
+                  onclick="toggleBento()" aria-expanded="true"
+                  aria-controls="bento-grid" title="Collapse Today (gives the room to your apps)">
+            <svg class="chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
         </div>
         <div id="bento-grid" class="bento-grid"></div>
       </section>

@@ -950,6 +950,17 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     applyTheme(next);
     savePrefs({ theme: next });
   }
+  // Today can be shut, which hands its height to the tile grid -- the
+  // only thing that scrolls. The head stays either way, carrying a count
+  // of what is waiting, so shutting it hides the cards and not the news.
+  function bentoCollapsed() {
+    return !!(prefs && prefs['bento-collapsed']);
+  }
+  function toggleBento() {
+    var next = !bentoCollapsed();
+    savePrefs({ 'bento-collapsed': next });
+    renderBento();
+  }
   function clearCmdSearch() {
     cmdQuery = '';
     var inp = document.getElementById('cmd-input');
@@ -1401,11 +1412,30 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       } catch (e) {}
     });
 
+    var collapsed = bentoCollapsed();
+    sec.classList.toggle('is-collapsed', collapsed);
+    var tog = document.getElementById('bento-toggle');
+    if (tog) {
+      tog.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      tog.title = collapsed
+        ? 'Show Today'
+        : 'Collapse Today (gives the room to your apps)';
+    }
+
     var sub = document.getElementById('bento-subtitle');
     if (sub) {
-      sub.textContent = appWidgets.length
-        ? ('Live summary from ' + appWidgets.map(function(t) { return t.title || t.name; }).join(', ') + ' and shell')
-        : 'Live notifications, permissions, and ship status';
+      if (collapsed) {
+        // shut, the head is all there is: say what is waiting, or that
+        // nothing is. A bare "Today" with no cards says neither.
+        var bits = [];
+        if (asks.length) bits.push(asks.length + ' permission' + (asks.length === 1 ? '' : 's') + ' to review');
+        if (unread.length) bits.push(unread.length + ' unread');
+        sub.textContent = bits.length ? bits.join(' \u00b7 ') : 'Nothing waiting';
+      } else {
+        sub.textContent = appWidgets.length
+          ? ('Live summary from ' + appWidgets.map(function(t) { return t.title || t.name; }).join(', ') + ' and shell')
+          : 'Live notifications, permissions, and ship status';
+      }
     }
   }
 

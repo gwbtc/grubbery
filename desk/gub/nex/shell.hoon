@@ -4856,7 +4856,14 @@
   =/  dflt=(map @t json)
     %-  malt
     ^-  (list [@t json])
-    ~[['hide-solo-suites' b+&] ['pinned' a+~] ['order' a+~]]
+    :~  ['hide-solo-suites' b+&]
+        ['pinned' a+~]
+        ['order' a+~]
+        ::  bento-collapsed: Today is shut, and the tile grid -- the one
+        ::  thing that scrolls -- has its height. Off: a ship you have
+        ::  not told otherwise opens showing what is waiting.
+        ['bento-collapsed' b+|]
+    ==
   =/  merged=(map @t json)  (~(uni by dflt) have)
   =.  merged
     %+  ~(put by merged)  'pinned'
