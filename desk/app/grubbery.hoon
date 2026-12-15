@@ -2888,7 +2888,12 @@
 ++  bang-nexus
   |=  [dest=fold:tarball err=tang]
   ^+  this
-  %-  (slog [leaf+"BANG nexus {(spud dest)}" err])
+  ::  a nexus whose code namespace is still mid-build is not broken: its
+  ::  code lands with the last chunk, and +reload-changed-nexuses brings
+  ::  it up then. it is marked inert the same way, without the noise; if
+  ::  the finished build still cannot make it, that reload bangs aloud.
+  =/  loud=?  !(building dest)
+  %-  ?.(loud same (slog [leaf+"BANG nexus {(spud dest)}" err]))
   ::  Set bang on the pipe at dest
   =/  old=pipe:nexus  (fall (~(get of pool) dest) *pipe:nexus)
   =.  pool  (~(put of pool) dest old(bang `err))
@@ -2900,13 +2905,20 @@
   ::  once above, and a nexus with a thousand grubs must not print a
   ::  thousand lines
   =/  files=(list [=rail:tarball *])  ~(tap ba:tarball sub)
-  ~&  >>>  "BANG nexus {(spud dest)}: {<(lent files)>} files marked"
+  ~?  >>>  loud  "BANG nexus {(spud dest)}: {<(lent files)>} files marked"
   =.  this
     %+  roll  files
     |=  [[=rail:tarball *] acc=_this]
     (mark-bang:acc [(weld dest path.rail) name.rail] err %.n)
   ::  Replace all processes under dest with +stay
   (stay-all-procs dest)
+::  +building: a code namespace that governs .pax has a build held open
+::
+++  building
+  |=  pax=path
+  ^-  ?
+  %+  lien  (code-candidates:tarball pax)
+  |=(cod=fold:tarball (~(has by held) cod))
 ::  Bang a file — store tang on its process and persist to ject.
 ::  Records trees and notifies subscribers. Loud (a file failing on
 ::  its own) prints the head of the tang; the line always prints.
