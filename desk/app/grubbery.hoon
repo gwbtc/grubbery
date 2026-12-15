@@ -4463,6 +4463,16 @@
   ?:  (is-nexus-banged here)
     ~?  dbg  [%spawn-skip-banged (snoc path.here name.here)]
     this
+  ::  an app nobody has granted anything does not start: it holds +stay,
+  ::  keeping its queue, until the grant's reload spawns it for real
+  ?:  (unconsented path.here)
+    ~?  dbg  [%spawn-hold-unconsented (snoc path.here name.here)]
+    =/  =pipe:nexus  (fall (~(get of pool) path.here) *pipe:nexus)
+    =/  old=(unit proc:fiber:nexus)  (~(get by proc.pipe) name.here)
+    %+  store-proc  here
+    :+  &+stay:(fiber:fiber:nexus ,~)
+      ?~(old ~ next.u.old)
+    ?~(old ~ skip.u.old)
   ?:  ?=(%| -.spool-res)
     ~&  >>  "spawn-proc: bang {(spud (snoc path.here name.here))} — on-file crash"
     (bang-file here p.spool-res)
@@ -5313,6 +5323,41 @@
   =/  entry  (~(get by dir.tree.ject.u.jot) child-name)
   ?~  entry  ~
   weir.u.entry
+::  +peek-neck: a directory's neck, from its own tree ject
+::
+++  peek-neck
+  |=  here=fold:tarball
+  ^-  (unit neck:tarball)
+  =/  hb=born:nexus  (~(dip of born) here)
+  ?~  fil.hb  ~
+  =/  fold-top=(unit cass:clay)  (top:hist:nexus fold.u.fil.hb)
+  ?~  fold-top  ~
+  =/  got=(unit pace:hist:nexus)
+    (get-pace:hist:nexus fold.u.fil.hb u.fold-top)
+  ?~  got  ~
+  =/  jot  (~(get by jects.silo) lobe.u.got)
+  ?~  jot  ~
+  ?.  ?=(%tree -.ject.u.jot)  ~
+  nek.tree.ject.u.jot
+::  +unconsented: .pax sits in a nexus whose own weir permits nothing.
+::
+::    A desk's app is made so (+apply-bill), and stays so until the user
+::    grants it something. Every fiber's first dart -- the entropy poke to
+::    /sys/bowl.sig behind each nonce -- would be vetoed there, so such an
+::    app has nothing it could run: it is left unstarted rather than left
+::    to bang. A grant reloads the app, and this answers no.
+::
+++  unconsented
+  |=  pax=path
+  ^-  ?
+  |-
+  ?~  pax  |
+  ?:  ?&  =(`[~ ~ ~] (peek-weir pax))
+          =/  nek=(unit neck:tarball)  (peek-neck pax)
+          &(?=(^ nek) !=([/ %code] u.nek))
+      ==
+    &
+  $(pax (snip `path`pax))
 ::  =born: Thin wrappers around ++bo in lib/nexus.hoon
 ::  See ++bo for documentation of semantics and invariants.
 ::
