@@ -10,7 +10,7 @@
 export const panes = (function () {
   'use strict';
   const CSS_ID = 'def-states-css';
-  const CSS = `:root {
+  const CSS = `.def-states {
   --bg: #111;
   --panel: #191919;
   --line: #262626;
@@ -20,14 +20,13 @@ export const panes = (function () {
   --bad: #d4564f;
   --unknown: #d9a227;
 }
-
-* { box-sizing: border-box; }
+.def-states, .def-states * { box-sizing: border-box; }
 
 /* a class that sets display beats the UA's [hidden] rule, so say it louder:
    the kind rows are .field (flex) and would otherwise never hide */
-[hidden] { display: none !important; }
 
-body {
+.def-states [hidden] { display: none !important; }
+.def-states {
   margin: 0 auto;
   padding: 32px 20px 80px;
   max-width: 660px;
@@ -35,22 +34,18 @@ body {
   color: var(--text);
   font: 16px/1.5 -apple-system, system-ui, sans-serif;
 }
-
-header h1 {
+.def-states header h1 {
   margin: 0;
   font-size: 22px;
   letter-spacing: -0.01em;
 }
-
-#summary {
+.def-states #summary {
   margin: 4px 0 24px;
   color: var(--dim);
   font-size: 14px;
 }
-
-ul { margin: 0; padding: 0; list-style: none; }
-
-li {
+.def-states ul { margin: 0; padding: 0; list-style: none; }
+.def-states li {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -62,14 +57,15 @@ li {
 }
 
 /* an unknown thing is the one to go and look at */
-li.unknown { border-color: #44341a; }
-li.unknown button.name { color: var(--text); }
-li:not(.unknown) button.name { color: #b4b4b4; }
 
-.what { flex: 1; min-width: 0; }
+.def-states li.unknown { border-color: #44341a; }
+.def-states li.unknown button.name { color: var(--text); }
+.def-states li:not(.unknown) button.name { color: #b4b4b4; }
+.def-states .what { flex: 1; min-width: 0; }
 
 /* the name opens the editor, so it is a button that does not look like one */
-button.name {
+
+.def-states button.name {
   display: block;
   width: 100%;
   padding: 0;
@@ -83,15 +79,13 @@ button.name {
   border: none;
   cursor: pointer;
 }
-button.name:hover { text-decoration: underline; text-decoration-color: var(--dim); }
-
-.told {
+.def-states button.name:hover { text-decoration: underline; text-decoration-color: var(--dim); }
+.def-states .told {
   display: block;
   color: var(--dim);
   font-size: 12.5px;
 }
-
-.acts {
+.def-states .acts {
   flex: none;
   display: flex;
   align-items: center;
@@ -99,7 +93,8 @@ button.name:hover { text-decoration: underline; text-decoration-color: var(--dim
 }
 
 /* the three marks: an outlined glyph, filled in when it is what was said */
-button.mark {
+
+.def-states button.mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -116,26 +111,22 @@ button.mark {
   opacity: 0.45;
   transition: opacity 0.12s, background 0.12s;
 }
-button.mark.ok      { color: var(--ok); }
-button.mark.unknown { color: var(--unknown); }
-button.mark.bad     { color: var(--bad); }
-
-button.mark:hover { opacity: 1; }
-
-button.mark.said {
+.def-states button.mark.ok { color: var(--ok); }
+.def-states button.mark.unknown { color: var(--unknown); }
+.def-states button.mark.bad { color: var(--bad); }
+.def-states button.mark:hover { opacity: 1; }
+.def-states button.mark.said {
   opacity: 1;
   background: currentColor;
 }
-button.mark.said.ok      { color: var(--ok); }
-button.mark.said.unknown { color: var(--unknown); }
-button.mark.said.bad     { color: var(--bad); }
+.def-states button.mark.said.ok { color: var(--ok); }
+.def-states button.mark.said.unknown { color: var(--unknown); }
+.def-states button.mark.said.bad { color: var(--bad); }
 /* the glyph has to come back off the filled disc */
-button.mark.said { -webkit-text-fill-color: #111; }
 
-button.mark:disabled { cursor: default; }
-
-
-button.drop {
+.def-states button.mark.said { -webkit-text-fill-color: #111; }
+.def-states button.mark:disabled { cursor: default; }
+.def-states button.drop {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -148,20 +139,19 @@ button.drop {
   border: none;
   cursor: pointer;
 }
-button.drop:hover { color: var(--bad); }
-
-#empty { color: var(--dim); font-size: 14px; }
+.def-states button.drop:hover { color: var(--bad); }
+.def-states #empty { color: var(--dim); font-size: 14px; }
 
 /* the adder sits above the list, set off from it */
-#add {
+
+.def-states #add {
   display: flex;
   gap: 8px;
   margin-bottom: 28px;
   padding-bottom: 20px;
   border-bottom: 1px solid var(--line);
 }
-
-input, select {
+.def-states input, .def-states select {
   font: inherit;
   font-size: 14px;
   color: var(--text);
@@ -170,11 +160,10 @@ input, select {
   border-radius: 7px;
   padding: 9px 10px;
 }
-#name { flex: 1; min-width: 0; }
-#goodFor { flex: none; }
-input:focus, select:focus { outline: none; border-color: #3d6d55; }
-
-button.submit {
+.def-states #name { flex: 1; min-width: 0; }
+.def-states #goodFor { flex: none; }
+.def-states input:focus, .def-states select:focus { outline: none; border-color: #3d6d55; }
+.def-states button.submit {
   font: inherit;
   font-size: 14px;
   color: var(--text);
@@ -184,9 +173,8 @@ button.submit {
   padding: 9px 14px;
   cursor: pointer;
 }
-button.submit:hover { border-color: var(--ok); color: var(--ok); }
-
-#error {
+.def-states button.submit:hover { border-color: var(--ok); color: var(--ok); }
+.def-states #error {
   margin-top: 16px;
   padding: 10px 12px;
   border: 1px solid #4a2a28;
@@ -198,7 +186,8 @@ button.submit:hover { border-color: var(--ok); color: var(--ok); }
 
 /* ---- the editor ---------------------------------------------------------- */
 
-dialog#edit {
+
+.def-states dialog#edit {
   width: min(460px, calc(100vw - 24px));
   padding: 0;
   color: var(--text);
@@ -207,15 +196,14 @@ dialog#edit {
   border-radius: 12px;
   overflow: hidden;
 }
-dialog#edit::backdrop { background: rgba(0, 0, 0, 0.62); }
-
-dialog#edit header {
+.def-states dialog#edit::backdrop { background: rgba(0, 0, 0, 0.62); }
+.def-states dialog#edit header {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 16px 18px 12px;
 }
-dialog#edit h2 {
+.def-states dialog#edit h2 {
   flex: 1;
   min-width: 0;
   margin: 0;
@@ -225,7 +213,7 @@ dialog#edit h2 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#editClose {
+.def-states #editClose {
   flex: none;
   width: 26px;
   height: 26px;
@@ -238,16 +226,17 @@ dialog#edit h2 {
   border-radius: 6px;
   cursor: pointer;
 }
-#editClose:hover { color: var(--text); background: #262626; }
+.def-states #editClose:hover { color: var(--text); background: #262626; }
 
 /* the tab strip sits on the body's top edge */
-dialog#edit nav {
+
+.def-states dialog#edit nav {
   display: flex;
   gap: 2px;
   padding: 0 18px;
   border-bottom: 1px solid var(--line);
 }
-dialog#edit nav button {
+.def-states dialog#edit nav button {
   padding: 8px 12px 10px;
   font: inherit;
   font-size: 13.5px;
@@ -258,21 +247,21 @@ dialog#edit nav button {
   margin-bottom: -1px;
   cursor: pointer;
 }
-dialog#edit nav button:hover { color: var(--text); }
-dialog#edit nav button[aria-selected="true"] {
+.def-states dialog#edit nav button:hover { color: var(--text); }
+.def-states dialog#edit nav button[aria-selected="true"] {
   color: var(--text);
   border-bottom-color: var(--ok);
 }
-
-dialog#edit section { padding: 6px 18px 2px; }
+.def-states dialog#edit section { padding: 6px 18px 2px; }
 
 /* a group is one subject: a heading, its note, and its controls */
-.group {
+
+.def-states .group {
   padding: 14px 0;
   border-bottom: 1px solid #202020;
 }
-.group:last-of-type { border-bottom: none; }
-.group h3 {
+.def-states .group:last-of-type { border-bottom: none; }
+.def-states .group h3 {
   margin: 0 0 8px;
   font-size: 12px;
   font-weight: 600;
@@ -280,42 +269,41 @@ dialog#edit section { padding: 6px 18px 2px; }
   text-transform: uppercase;
   color: var(--dim);
 }
-.group > p {
+.def-states .group > p {
   margin: 0 0 10px;
   color: var(--dim);
   font-size: 12.5px;
   line-height: 1.45;
 }
-.group > input { width: 100%; }
-.group > input[type="number"] { width: 110px; }
+.def-states .group > input { width: 100%; }
+.def-states .group > input[type="number"] { width: 110px; }
 
 /* inside a group, a labelled control is one indented row */
-.field {
+
+.def-states .field {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 0 0 8px;
   padding: 0 0 0 2px;
 }
-.field:last-child { margin-bottom: 0; }
-.field > span {
+.def-states .field:last-child { margin-bottom: 0; }
+.def-states .field > span {
   flex: none;
   width: 92px;
   color: var(--dim);
   font-size: 13px;
 }
-.field > input,
-.field > select { flex: 1; min-width: 0; }
-.field > input[type="number"] { flex: none; width: 76px; }
-.field > input[type="time"] { flex: none; width: 110px; }
-
-.days {
+.def-states .field > input, .def-states .field > select { flex: 1; min-width: 0; }
+.def-states .field > input[type="number"] { flex: none; width: 76px; }
+.def-states .field > input[type="time"] { flex: none; width: 110px; }
+.def-states .days {
   flex: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
-.days label {
+.def-states .days label {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -326,15 +314,17 @@ dialog#edit section { padding: 6px 18px 2px; }
   border-radius: 5px;
   cursor: pointer;
 }
-.days input { margin: 0; accent-color: var(--ok); }
-.days label:has(input:checked) { border-color: var(--ok); color: var(--ok); }
+.def-states .days input { margin: 0; accent-color: var(--ok); }
+.def-states .days label:has(input:checked) { border-color: var(--ok); color: var(--ok); }
 
 /* the three marks, at the size of a thing you actually press */
-.marks { display: flex; justify-content: center; gap: 10px; }
-.marks button.mark { width: 38px; height: 38px; font-size: 16px; }
+
+.def-states .marks { display: flex; justify-content: center; gap: 10px; }
+.def-states .marks button.mark { width: 38px; height: 38px; font-size: 16px; }
 
 /* more specific than \`.group > p\`, which otherwise wins and zeroes this */
-.group > p.standing {
+
+.def-states .group > p.standing {
   margin: 18px 0 2px;
   color: var(--dim);
   font-size: 12.5px;
@@ -342,20 +332,20 @@ dialog#edit section { padding: 6px 18px 2px; }
 }
 
 /* the armed timer, read not edited */
-.group > p.readout {
+
+.def-states .group > p.readout {
   margin: 0 0 4px;
   color: var(--text);
   font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
-.group > p.sub {
+.def-states .group > p.sub {
   margin: 0;
   color: var(--dim);
   font-size: 12.5px;
   line-height: 1.45;
 }
-
-dialog#edit footer {
+.def-states dialog#edit footer {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -363,8 +353,8 @@ dialog#edit footer {
   border-top: 1px solid var(--line);
   background: #161616;
 }
-dialog#edit footer .spacer { flex: 1; }
-dialog#edit footer button {
+.def-states dialog#edit footer .spacer { flex: 1; }
+.def-states dialog#edit footer button {
   font: inherit;
   font-size: 14px;
   color: var(--text);
@@ -374,13 +364,14 @@ dialog#edit footer button {
   padding: 8px 14px;
   cursor: pointer;
 }
-dialog#edit footer button.submit:hover { border-color: var(--ok); color: var(--ok); }
-dialog#edit footer button.danger { color: #c98b86; }
-dialog#edit footer button.danger:hover { border-color: var(--bad); color: var(--bad); }
+.def-states dialog#edit footer button.submit:hover { border-color: var(--ok); color: var(--ok); }
+.def-states dialog#edit footer button.danger { color: #c98b86; }
+.def-states dialog#edit footer button.danger:hover { border-color: var(--bad); color: var(--bad); }
 
 /* ---- the confirm --------------------------------------------------------- */
 
-dialog#confirm {
+
+.def-states dialog#confirm {
   width: min(360px, calc(100vw - 24px));
   padding: 18px;
   color: var(--text);
@@ -388,29 +379,29 @@ dialog#confirm {
   border: 1px solid var(--line);
   border-radius: 12px;
 }
-dialog#confirm::backdrop { background: rgba(0, 0, 0, 0.62); }
-dialog#confirm h2 {
+.def-states dialog#confirm::backdrop { background: rgba(0, 0, 0, 0.62); }
+.def-states dialog#confirm h2 {
   margin: 0 0 10px;
   font-size: 16px;
   font-weight: 600;
 }
-#confirmWhat {
+.def-states #confirmWhat {
   margin: 0 0 8px;
   font-size: 14px;
 }
-dialog#confirm .warn {
+.def-states dialog#confirm .warn {
   margin: 0 0 18px;
   color: var(--dim);
   font-size: 12.5px;
   line-height: 1.45;
 }
-dialog#confirm footer {
+.def-states dialog#confirm footer {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-dialog#confirm footer .spacer { flex: 1; }
-dialog#confirm footer button {
+.def-states dialog#confirm footer .spacer { flex: 1; }
+.def-states dialog#confirm footer button {
   font: inherit;
   font-size: 14px;
   color: var(--text);
@@ -420,38 +411,38 @@ dialog#confirm footer button {
   padding: 8px 14px;
   cursor: pointer;
 }
-dialog#confirm footer button.danger { color: #c98b86; }
-dialog#confirm footer button.danger:hover { border-color: var(--bad); color: var(--bad); }
+.def-states dialog#confirm footer button.danger { color: #c98b86; }
+.def-states dialog#confirm footer button.danger:hover { border-color: var(--bad); color: var(--bad); }
 
 /* a control waiting on the ship, with the shell's spinner */
 
-button.busy { cursor: progress; }
 
-.spinner {
+.def-states button.busy { cursor: progress; }
+.def-states .spinner {
   display: inline-block;
   width: 13px;
   height: 13px;
   border: 2px solid #3a3a3a;
   border-top-color: var(--dim);
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  animation: def-states-spin 0.8s linear infinite;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes def-states-spin { to { transform: rotate(360deg); } }
 
 /* an icon button has no room for a label, so its glyph is swapped for one */
-button.mark.busy > .spinner { border-top-color: currentColor; }
 
-button.submit.busy,
-dialog footer button.busy { opacity: 0.85; }
+.def-states button.mark.busy > .spinner { border-top-color: currentColor; }
+.def-states button.submit.busy, .def-states dialog footer button.busy { opacity: 0.85; }
 
 /* the list before its first read: the spinner alone, centred */
-#empty.loading {
+
+.def-states #empty.loading {
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 36px 0;
 }
-#empty.loading .spinner {
+.def-states #empty.loading .spinner {
   width: 28px;
   height: 28px;
   border-width: 3px;
