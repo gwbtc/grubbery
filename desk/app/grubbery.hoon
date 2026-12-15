@@ -2901,10 +2901,29 @@
   ::  thousand lines
   =/  files=(list [=rail:tarball *])  ~(tap ba:tarball sub)
   ~&  >>>  "BANG nexus {(spud dest)}: {<(lent files)>} files marked"
+  =/  marked=(list rail:tarball)
+    %+  turn  files
+    |=([=rail:tarball *] `rail:tarball`[(weld dest path.rail) name.rail])
+  ::  the sweep knows its change set, so it marks everything first and
+  ::  tells the ship once, the way a single write does through
+  ::  +propagate. Per file it was a tree walk to the root AND a whole
+  ::  namespace +diff-born-state apiece; at eight thousand files that is
+  ::  what made a bang take minutes.
+  ::
+  ::  taken before any of it, so the one diff holds every banged file
+  =/  old-born=born:nexus  born
   =.  this
-    %+  roll  files
-    |=  [[=rail:tarball *] acc=_this]
-    (mark-bang:acc [(weld dest path.rail) name.rail] err %.n)
+    %+  roll  marked
+    |=  [=rail:tarball acc=_this]
+    (set-bang-at:acc rail err %.n)
+  ::  one walk per directory that held a file, not one per file: the walk
+  ::  goes from a directory up to the root, so distinct directories are
+  ::  what it can be given -- it cannot be told a subtree.
+  =.  this
+    %+  roll  ~(tap in (silt (turn marked |=(=rail:tarball path.rail))))
+    |=  [dir=path acc=_this]
+    (record-trees:acc dir)
+  =.  this  (notify old-born)
   ::  Replace all processes under dest with +stay
   (stay-all-procs dest)
 ::  Bang a file — store tang on its process and persist to ject.
@@ -2916,6 +2935,25 @@
   ^+  this
   (mark-bang here err %.y)
 ++  mark-bang
+  |=  [here=rail:tarball err=tang loud=?]
+  ^+  this
+  ::  taken before the write, so the diff holds the banged file itself
+  ::  and its own watchers hear of the bang, not just its parent's
+  =/  old-born=born:nexus  born
+  =.  this  (set-bang-at here err loud)
+  =.  this  (record-trees path.here)
+  (notify old-born)
+::  +set-bang-at: the bang itself, telling nobody.
+::
+::    One file banging on its own propagates for itself (+mark-bang).
+::    A whole nexus banging does not: +bang-nexus marks every file
+::    under it and then walks and notifies ONCE for the lot, because
+::    the change set is the most obvious thing there is -- everything
+::    under dest. Per file it was a tree walk to the root and a whole
+::    namespace +diff-born-state apiece, which at eight thousand files
+::    is the reason a bang took minutes.
+::
+++  set-bang-at
   |=  [here=rail:tarball err=tang loud=?]
   ^+  this
   ~?  >>>  loud  "BANG file {(spud (snoc path.here name.here))}"
@@ -2945,12 +2983,7 @@
     [+.res -.res]
   =/  new-sok=hist:nexus
     (put-pace:hist:nexus dropped new-cass [%temp new-jobe])
-  ::  taken before the write, so the diff holds the banged file itself
-  ::  and its own watchers hear of the bang, not just its parent's
-  =/  old-born=born:nexus  born
-  =.  this  (put-born here new-sok)
-  =.  this  (record-trees path.here)
-  (notify old-born)
+  (put-born here new-sok)
 ::  Bang a fold (directory) ject — persist tang to tree ject in silo.
 ::  Records trees and notifies subscribers.
 ::
