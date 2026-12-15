@@ -50,6 +50,10 @@
 ::  page at /grubbery/explorer over the tree at /grubbery/ball, the gmux
 ::  sessions under /explorer/sessions, snaps under /explorer/snaps
 /<  explorer       /lib/shell/explorer.hoon
+::  nautilus: rooms -- named places with doors, each room a workspace of
+::  the explorer's, its page at /grubbery/nautilus, the ship itself under
+::  /nautilus/at
+/<  nautilus       /lib/shell/nautilus.hoon
 ::  docket: parse a classic desk's desk.docket-0 into a launcher tile,
 ::  read straight from clay (no %docket agent).
 /<  dock           /lib/docket.hoon
@@ -72,7 +76,7 @@
       =/  kit-js=mime
         [/application/javascript (as-octs:mimes:html (rap 3 ~[(wrap tg-js) (wrap md-js)]))]
       %+  spin:loader  ball
-      ::  the explorer's rows come after: its /ui/explorer sits under /ui
+      ::  the services' rows come after: their /ui/<name> sits under /ui
       %+  weld
       :~  (manifest:loader 0)
           ::  /ui: everything served over HTTP. http.sig binds the routes and
@@ -255,7 +259,7 @@
           [%fall %| /tiles/contacts empty-dir:loader]
           [%over %& [/tiles/contacts %'tile.json'] [[/ %json] contacts-tile]]
       ==
-      rows:explorer
+      (weld rows:explorer rows:nautilus)
     ::
     ++  on-file
       |=  [=rail:tarball =blot:tarball]
@@ -573,6 +577,9 @@
         ::  the tree and its page
         ?:  |(?=([%grubbery %ball *] site) ?=([%grubbery %explorer *] site))
           (serve-request:explorer rail)
+        ::  /grubbery/nautilus[/...] → rooms: the plan, and standing in one
+        ?:  ?=([%grubbery %nautilus *] site)
+          (serve-request:nautilus rail)
         =/  suffix=path  (slag (lent prefix) site)
         ::  POST /apps/grubbery/peers/{create,members,permissions}: the three
         ::  writes the peers panes need. Reads are the explorer's; these are

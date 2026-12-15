@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nautilus</title>
+<link rel="icon" href="/grubbery/nautilus/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/grubbery/nautilus/style.css">
+</head>
+<body>
+<!-- the room you are standing in: its look, its name, and its doors -->
+<main id="room" class="cold">
+  <!-- the room IS the workspace: gmux in this page, not a page inside it -->
+  <namespace-explorer id="viewer"></namespace-explorer>
+
+  <!-- the desktop: the room's folder laid out by hand, over the workspace.
+       The workspace stays mounted underneath, so going back and forth is a
+       change of what you are looking at, not a reload. -->
+  <div id="desktop" hidden>
+    <div id="reading" hidden></div>
+  </div>
+
+  <!-- the room's controls sit along the bottom, out of the workspace's way:
+       the top of a pane is its own, and a window manager's chrome belongs
+       where it is not competing with content -->
+
+  <!-- what the room says about itself: about.md in its own directory, in a
+       card in the middle, which is where this page puts a thing you asked
+       about the room rather than a place to go -->
+  <!-- What this room IS: what it says about itself, and how it looks. One
+       card with two faces rather than two cards that hid each other, opened
+       by the room's own name. -->
+  <aside id="roomcard" hidden>
+    <header>
+      <span id="cardWho">Room</span>
+      <button type="button" id="cardShut" title="Close">&times;</button>
+    </header>
+    <div class="tabs" role="tablist">
+      <button type="button" id="tabAbout" class="tab on" role="tab">About</button>
+      <button type="button" id="tabLook" class="tab" role="tab">Config</button>
+    </div>
+    <div id="cardAbout">
+    <div class="penrow">
+      <button type="button" id="aboutPen" title="Write what this room is">
+        <!-- a pencil: the body, its nib, and the band across it -->
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="pen" d="M3 17.25 V21 h3.75 L17.81 9.94 l-3.75 -3.75 Z
+                               M20.71 7.04 a1 1 0 0 0 0 -1.41
+                               l-2.34 -2.34 a1 1 0 0 0 -1.41 0
+                               l-1.83 1.83 3.75 3.75 Z"></path>
+        </svg>
+      </button>
+    </div>
+    <div id="aboutSays"></div>
+    <div id="aboutEdit" hidden>
+      <textarea id="aboutText" spellcheck="true"
+                placeholder="Say what this room is. Markdown."></textarea>
+      <p id="aboutHow">Markdown. Saved to about.md in the room's own folder.</p>
+      <div class="row">
+        <button type="button" id="aboutDrop" class="word">Cancel</button>
+        <button type="button" id="aboutKeep" class="submit">Save</button>
+      </div>
+    </div>
+    </div>
+    <div id="cardLook" hidden>
+    <label><span>Title</span>
+      <input id="setTitle" type="text" autocomplete="off">
+    </label>
+    <label><span>Name</span>
+      <input id="setName" type="text" autocomplete="off" spellcheck="false"
+             placeholder="lowercase, digits, dashes">
+    </label>
+    <label><span>Wallpaper</span>
+      <input id="setPaper" type="text" autocomplete="off" spellcheck="false"
+             placeholder="image url, or any css background">
+    </label>
+    <label><span>Fit</span>
+      <select id="setFit">
+        <option value="fill">Fill</option>
+        <option value="fit">Fit</option>
+        <option value="stretch">Stretch</option>
+        <option value="tile">Tile</option>
+        <option value="center">Center</option>
+      </select>
+    </label>
+    <label class="tick">
+      <input id="setWall" type="checkbox">
+      <span>Show icons on background</span>
+    </label>
+    <label><span>Theme</span>
+      <select id="setTheme">
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+        <option value="device">Device</option>
+      </select>
+    </label>
+
+    <!-- what sits over the wallpaper, and how much of it comes through -->
+    <p class="group">Opacity</p>
+    <label><span>Pane</span>
+      <input id="setPane" type="range" min="0" max="1" step="0.05">
+      <output id="setPaneAt"></output>
+    </label>
+    <label><span>Surface</span>
+      <input id="setSurface" type="range" min="0" max="1" step="0.05">
+      <output id="setSurfaceAt"></output>
+    </label>
+    <label><span>Empty</span>
+      <input id="setEmpty" type="range" min="0" max="1" step="0.05">
+      <output id="setEmptyAt"></output>
+    </label>
+    <label><span>Frame</span>
+      <input id="setFrame" type="range" min="0" max="1" step="0.05">
+      <output id="setFrameAt"></output>
+    </label>
+    <div class="acts">
+      <button type="button" id="setSave" class="submit">Save</button>
+    </div>
+    </div>
+  </aside>
+
+  <!-- what this room is: its name, and how its workspace looks -->
+
+  <footer id="bar">
+    <!-- the name is also the way in to what the room says about itself:
+         about.md in the room's own directory, written by opening it like
+         any other file -->
+    <h1><button type="button" id="title">&hellip;</button></h1>
+    <!-- what has happened worth looking at, here or anywhere. Beside the
+         cog because both are about this room rather than somewhere to go -->
+    <span class="pop" id="notepop">
+      <button type="button" id="barNotes" class="count" title="Notifications">
+        <!-- a bell: the dome, the lip it stands on, and the clapper under.
+             Drawn to the edges of the box, so it weighs the same as the
+             marks beside it rather than sitting small among them. -->
+        <svg viewBox="-8 -8 16 16" aria-hidden="true">
+          <path class="bell"
+                d="M-6.6 3.6 C-4 2.1 -4.4 0.3 -4.4 -1.3
+                   A4.4 4.4 0 0 1 4.4 -1.3
+                   C4.4 0.3 4 2.1 6.6 3.6 Z
+                   M-2.1 5.7 A2.2 2.2 0 0 0 2.1 5.7
+                   M0 -5.7 V-6.9"></path>
+        </svg>
+        <span id="notesAt"></span>
+      </button>
+      <nav id="note-list" hidden></nav>
+    </span>
+
+    <!-- the ways out, and the rooms you keep to hand: both are places to go,
+         so they stand together beside the name of where you are, and each
+         list hangs off the button that opens it -->
+    <span class="pops">
+      <span class="pop">
+        <button type="button" id="holds" class="count" title="The doors out of this room">
+          <svg viewBox="-8 -8 16 16" aria-hidden="true">
+            <!-- hung on the left, so the leaf's top is not where the count
+                 sits: a badge over the top of the leaf leaves an arc and a
+                 stub, which is not a door -->
+            <path class="swing" d="M-4.4 4.8 V-3.6 A8.4 8.4 0 0 1 4 4.8"></path>
+          </svg>
+          <span id="holdsAt"></span>
+        </button>
+        <nav id="ways" hidden></nav>
+      </span>
+      <!-- the floor you are on, and who else is on it: a door is where you
+           can step, a floor is where you already are -->
+      <span class="pop">
+        <button type="button" id="barFloor" class="count" title="This floor">
+          <svg viewBox="-8 -8 16 16" aria-hidden="true">
+            <path class="storey" d="M-6.5 -4.5 H6.5 M-6.5 0 H6.5 M-6.5 4.5 H6.5"></path>
+          </svg>
+          <span id="floorAt"></span>
+        </button>
+        <nav id="floor-rooms" hidden></nav>
+      </span>
+      <span class="pop">
+        <button type="button" id="barPins" class="count" title="Pinned rooms">
+          <svg viewBox="-8 -8 16 16" aria-hidden="true">
+            <path class="star" d="M0 -6.2 L1.8 -1.9 L6.4 -1.5 L2.9 1.5 L4 6 L0 3.6 L-4 6 L-2.9 1.5 L-6.4 -1.5 L-1.8 -1.9 Z"></path>
+          </svg>
+          <span id="pinsAt"></span>
+        </button>
+        <nav id="kept-rooms" hidden></nav>
+      </span>
+      <button type="button" id="barMap" class="count" title="The map">
+        <svg viewBox="-8 -8 16 16" aria-hidden="true">
+          <path class="plan" d="M-6 -4.5 L-1.5 -6 L1.5 -4.5 L6 -6 L6 4.5 L1.5 6 L-1.5 4.5 L-6 6 Z"></path>
+          <path class="plan" d="M-1.5 -6 V4.5 M1.5 -4.5 V6"></path>
+        </svg>
+      </button>
+      <button type="button" id="barPlan" class="count" title="The whole ship">
+        <!-- A ship's wheel: the rim, the hub, and the handles standing off
+             it. Drawn big in the box with SHORT handles, because at the size
+             a bar icon gets, long spokes round a thin rim stop reading as a
+             wheel and start reading as a sun -- or worse, as the cog a few
+             buttons to the left. The rim is the thing; the handles are a
+             hint that it turns. -->
+        <svg class="wheel" viewBox="-8 -8 16 16" aria-hidden="true">
+          <circle class="rim" r="5.3"></circle>
+          <circle class="hub" r="1.15"></circle>
+          <path class="handles"
+                d="M5.3 0 H7.2 M-5.3 0 H-7.2 M0 5.3 V7.2 M0 -5.3 V-7.2
+                   M3.75 3.75 L5.09 5.09 M-3.75 3.75 L-5.09 5.09
+                   M3.75 -3.75 L5.09 -5.09 M-3.75 -3.75 L-5.09 -5.09"></path>
+        </svg>
+      </button>
+      <button type="button" id="barDesk" class="count" title="The desktop">
+        <svg viewBox="-8 -8 16 16" aria-hidden="true">
+          <path class="desk" d="M-6.5 -5 H6.5 V3 H-6.5 Z M-3.5 6 H3.5 M0 3 V6"></path>
+        </svg>
+      </button>
+    </span>
+
+    <span class="spacer"></span>
+    <button type="button" id="barHide" title="Hide this bar">&#9662;</button>
+  </footer>
+
+  <!-- what is kept in this room: the whams standing in it -->
+  <ul id="kept"></ul>
+
+  <!-- the small map: not a picture of the plan but a way through it -->
+  <div id="minimap">
+    <!-- the rooms this one reaches that are not on this floor -->
+    <div class="topbar">
+      <nav id="offFloor" aria-label="rooms on other floors"></nav>
+      <button type="button" id="miniShut" title="Close">&times;</button>
+    </div>
+    <svg id="mini" viewBox="0 0 400 330" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="minibar">
+      <button type="button" id="miniDown" title="The floor below">&lsaquo;</button>
+      <span id="miniFloor"></span>
+      <button type="button" id="miniUp" title="The floor above">&rsaquo;</button>
+      <span class="spacer"></span>
+      <button type="button" id="miniFit" title="Fit the floor in view">
+        <svg viewBox="-8 -8 16 16" aria-hidden="true">
+          <path d="M-5 -2 V-5 H-2 M2 -5 H5 V-2 M5 2 V5 H2 M-2 5 H-5 V2"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+
+</main>
+
+<p id="error" hidden></p>
+
+<!-- the plan: the whole ship at once, and the way to shape it -->
+<section id="ship" hidden>
+  <header>
+    <h2>Nautilus</h2>
+    <button type="button" id="planHere" title="Back into the room you are in">
+      Current room
+    </button>
+    <button type="button" id="planHelp" title="How the plan works">?</button>
+  </header>
+
+  <!-- the floors, stacked in the order they are listed -->
+  <div id="floors" class="floors"></div>
+
+  <!-- the plan fills what is left of the window: it is the page now -->
+  <div class="stage">
+    <svg id="map" viewBox="0 0 400 330" preserveAspectRatio="xMidYMid meet">
+      <path id="wave" class="edge-wave"></path>
+    </svg>
+  </div>
+
+  <!-- what the plan is laid on, under the plan it lays out -->
+  <div class="mapbar">
+    <span class="spacer"></span>
+    <button type="button" id="fit" class="icon" title="Fit the whole floor in view">
+      <svg viewBox="-8 -8 16 16" aria-hidden="true">
+        <path d="M-5 -2 V-5 H-2 M2 -5 H5 V-2 M5 2 V5 H2 M-2 5 H-5 V2"></path>
+      </svg>
+    </button>
+  </div>
+</section>
+
+<!-- how the plan works, kept off it until asked for -->
+<dialog id="guide">
+  <button type="button" class="shutDialog" title="Close">&times;</button>
+  <h2>Nautilus &mdash; The Map</h2>
+
+  <div class="sheet">
+  <h3>Rooms</h3>
+  <ul>
+    <li>The <b class="isgreen">green room</b> is the one you are standing in.
+      <b>Current room</b> at the top takes you back into it.</li>
+    <li>Rooms in <b class="isnext">dimmer green</b> are the ones it opens onto
+      &mdash; one door away from where you are.</li>
+    <li><b>Shift-click</b> empty space to add a room.</li>
+    <li><b>Click</b> a room to pick it. A picked room keeps its badges out.</li>
+    <li><b>Drag</b> it to place it. Rooms snap to the grid and never overlap.</li>
+    <li><b>Click its name</b> to change it. Return or clicking away keeps the
+      new name; Escape leaves it as it was.</li>
+  </ul>
+
+  <h3>A room's badges</h3>
+  <p class="aside">On the room you are hovering, and on the room you have picked.</p>
+  <ul class="marks">
+    <li><svg class="ico" viewBox="-11 -11 22 22" aria-hidden="true"><circle class="peg" r="9"></circle><text class="mark" y="4">&#9733;</text></svg> Pin it, so it can be reached from any room. A pinned room keeps
+      its star showing.</li>
+    <li><svg class="ico" viewBox="-11 -11 22 22" aria-hidden="true"><circle class="enter" r="9"></circle><path class="leaf" d="M-5 0 H3.4 M0.2 -3.4 L3.8 0 L0.2 3.4"></path></svg> Go there.</li>
+    <li><svg class="ico" viewBox="-11 -11 22 22" aria-hidden="true"><circle class="port" r="9"></circle><path class="swing" d="M4.4 4.8 V-3.6 A8.4 8.4 0 0 0 -4 4.8"></path></svg> Its doors, on this floor and on any other. <b>Drag</b> from it
+      onto another room to dig one straight away.</li>
+    <li><svg class="ico" viewBox="-11 -11 22 22" aria-hidden="true"><circle class="storey" r="9"></circle><path class="stacked" d="M0 -5.8 L3.4 -2.1 L-3.4 -2.1 Z M0 5.8 L-3.4 2.1 L3.4 2.1 Z"></path></svg> Which floor it stands on. Only when the ship has more than one
+      floor.</li>
+    <li><svg class="ico" viewBox="-11 -11 22 22" aria-hidden="true"><circle class="shut" r="9"></circle><text class="ex" y="4">&times;</text></svg> Demolish it. Its doors go with it.</li>
+  </ul>
+
+  <h3>Doors</h3>
+  <ul>
+    <li>A door is two-way, and belongs to neither room.</li>
+    <li>A door to another floor is a <b>lift</b> &mdash; which is only what it
+      is called. It is the same door, and its far end says which floor it
+      reaches.</li>
+    <li>Seal one from either room's doors, or from its own <b>&times;</b> on
+      the plan.</li>
+  </ul>
+
+  <h3>Floors</h3>
+  <ul>
+    <li>The tabs are the floors, in the order they are stacked.</li>
+    <li><b>Click</b> one to go to it, <b>click the one you are on</b> to rename
+      it, <b>drag</b> one to re-stack the ship.</li>
+    <li><b>+</b> adds a floor above. <b>&times;</b> takes one out &mdash; its
+      rooms move to the floor below.</li>
+  </ul>
+
+  <h3>The view</h3>
+  <ul>
+    <li><b>Scroll</b> to zoom, and <b>drag the background</b> to move about.</li>
+    <li><svg class="ico bare" viewBox="-8 -8 16 16" aria-hidden="true"><path class="line" d="M-5 -2 V-5 H-2 M2 -5 H5 V-2 M5 2 V5 H2 M-2 5 H-5 V2"></path></svg> comes back to where you are.</li>
+    <li>Each floor is laid on its own grid, and each grid keeps its own
+      layout. A room you have not placed on this one is fitted in beside its
+      neighbours until you move it.</li>
+  </ul>
+  </div>
+
+</dialog>
+
+<!-- a room's doors: what it opens onto, on this floor and on any other -->
+<dialog id="doorway">
+  <button type="button" class="shutDialog" title="Close">&times;</button>
+  <h2 id="doorwayTitle">Doors</h2>
+  <ul id="doorwayList"></ul>
+  <form id="doorwayAdd">
+    <select id="doorwayTo"></select>
+    <input id="doorwayLabel" type="text" placeholder="Label" autocomplete="off">
+    <button type="submit" class="submit">Dig</button>
+  </form>
+</dialog>
+
+<!-- which floor a room stands on -->
+<dialog id="mover">
+  <button type="button" class="shutDialog" title="Close">&times;</button>
+  <h2 id="moverTitle">Move</h2>
+  <ul id="moverList"></ul>
+</dialog>
+
+<!-- demolishing and sealing cannot be undone, so they are asked first -->
+<dialog id="confirm">
+  <h2 id="confirmTitle">Are you sure?</h2>
+  <p id="confirmWhat"></p>
+  <p class="warn" id="confirmWarn"></p>
+  <footer>
+    <span class="spacer"></span>
+    <button type="button" id="confirmNo">Cancel</button>
+    <button type="button" id="confirmYes" class="danger">Delete</button>
+  </footer>
+</dialog>
+
+<!-- the kit is the ship's (gmux-host, file-table, split-view, the viewers),
+     and so are the panes: browse.js takes a session named by its host and
+     an arrangement handed in whole, so a room can be a workspace without
+     being a session -- and there is one explorer, not two -->
+<script src="/apps/grubbery/push.js"></script>
+<script src="/grubbery/ball/apps/shell/ui/explorer/kit.js"></script>
+<script type="module" src="/grubbery/ball/apps/shell/ui/explorer/browse.js"></script>
+<script src="/grubbery/nautilus/app.js"></script>
+</body>
+</html>
