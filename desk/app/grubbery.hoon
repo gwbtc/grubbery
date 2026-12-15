@@ -2888,7 +2888,12 @@
 ++  bang-nexus
   |=  [dest=fold:tarball err=tang]
   ^+  this
-  %-  (slog [leaf+"BANG nexus {(spud dest)}" err])
+  ::  a nexus whose code namespace is still mid-build is not broken: its
+  ::  code lands with the last chunk, and +reload-changed-nexuses brings
+  ::  it up then. it is marked inert the same way, without the noise; if
+  ::  the finished build still cannot make it, that reload bangs aloud.
+  =/  loud=?  !(building dest)
+  %-  ?.(loud same (slog [leaf+"BANG nexus {(spud dest)}" err]))
   ::  Set bang on the pipe at dest
   =/  old=pipe:nexus  (fall (~(get of pool) dest) *pipe:nexus)
   =.  pool  (~(put of pool) dest old(bang `err))
@@ -2900,13 +2905,20 @@
   ::  once above, and a nexus with a thousand grubs must not print a
   ::  thousand lines
   =/  files=(list [=rail:tarball *])  ~(tap ba:tarball sub)
-  ~&  >>>  "BANG nexus {(spud dest)}: {<(lent files)>} files marked"
+  ~?  >>>  loud  "BANG nexus {(spud dest)}: {<(lent files)>} files marked"
   =.  this
     %+  roll  files
     |=  [[=rail:tarball *] acc=_this]
     (mark-bang:acc [(weld dest path.rail) name.rail] err %.n)
   ::  Replace all processes under dest with +stay
   (stay-all-procs dest)
+::  +building: a code namespace that governs .pax has a build held open
+::
+++  building
+  |=  pax=path
+  ^-  ?
+  %+  lien  (code-candidates:tarball pax)
+  |=(cod=fold:tarball (~(has by held) cod))
 ::  Bang a file — store tang on its process and persist to ject.
 ::  Records trees and notifies subscribers. Loud (a file failing on
 ::  its own) prints the head of the tang; the line always prints.
@@ -4451,6 +4463,17 @@
   ?:  (is-nexus-banged here)
     ~?  dbg  [%spawn-skip-banged (snoc path.here name.here)]
     this
+  ::  an app nobody has granted anything does not start. it holds a
+  ::  stopped process, keeping its queue: +process-take nacks a poke with
+  ::  the reason and queues the rest, and the grant's reload spawns it
+  ?:  (unconsented path.here)
+    ~?  dbg  [%spawn-hold-unconsented (snoc path.here name.here)]
+    =/  =pipe:nexus  (fall (~(get of pool) path.here) *pipe:nexus)
+    =/  old=(unit proc:fiber:nexus)  (~(get by proc.pipe) name.here)
+    %+  store-proc  here
+    :+  |+~[leaf+"not started: this app has no grant yet"]
+      ?~(old ~ next.u.old)
+    ?~(old ~ skip.u.old)
   ?:  ?=(%| -.spool-res)
     ~&  >>  "spawn-proc: bang {(spud (snoc path.here name.here))} — on-file crash"
     (bang-file here p.spool-res)
@@ -4547,6 +4570,8 @@
   ::
   =^  proc  this
     ?.  ?=(%| -.process.proc)  [proc this]
+    ::  an app with no grant yet is stopped, not broken: nothing to rebuild
+    ?:  (unconsented path.here)  [proc this]
     ::  loud on purpose: a rebuild is a build-spool, and a grub that will
     ::  not build pays for one on EVERY take while it stays banged. If
     ::  this line repeats, that is the cost showing itself rather than
@@ -5301,6 +5326,41 @@
   =/  entry  (~(get by dir.tree.ject.u.jot) child-name)
   ?~  entry  ~
   weir.u.entry
+::  +peek-neck: a directory's neck, from its own tree ject
+::
+++  peek-neck
+  |=  here=fold:tarball
+  ^-  (unit neck:tarball)
+  =/  hb=born:nexus  (~(dip of born) here)
+  ?~  fil.hb  ~
+  =/  fold-top=(unit cass:clay)  (top:hist:nexus fold.u.fil.hb)
+  ?~  fold-top  ~
+  =/  got=(unit pace:hist:nexus)
+    (get-pace:hist:nexus fold.u.fil.hb u.fold-top)
+  ?~  got  ~
+  =/  jot  (~(get by jects.silo) lobe.u.got)
+  ?~  jot  ~
+  ?.  ?=(%tree -.ject.u.jot)  ~
+  nek.tree.ject.u.jot
+::  +unconsented: .pax sits in a nexus whose own weir permits nothing.
+::
+::    A desk's app is made so (+apply-bill), and stays so until the user
+::    grants it something. Every fiber's first dart -- the entropy poke to
+::    /sys/bowl.sig behind each nonce -- would be vetoed there, so such an
+::    app has nothing it could run: it is left unstarted rather than left
+::    to bang. A grant reloads the app, and this answers no.
+::
+++  unconsented
+  |=  pax=path
+  ^-  ?
+  |-
+  ?~  pax  |
+  ?:  ?&  =(`[~ ~ ~] (peek-weir pax))
+          =/  nek=(unit neck:tarball)  (peek-neck pax)
+          &(?=(^ nek) !=([/ %code] u.nek))
+      ==
+    &
+  $(pax (snip `path`pax))
 ::  =born: Thin wrappers around ++bo in lib/nexus.hoon
 ::  See ++bo for documentation of semantics and invariants.
 ::
