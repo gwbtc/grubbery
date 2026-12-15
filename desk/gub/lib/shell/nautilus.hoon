@@ -113,11 +113,6 @@
       [%raze name=@ta]
       [%stow name=@ta spec=json]
       [%rename was=@ta now=@ta]
-      ::  Mount one of the defaults in a room. `what` is the nexus, by
-      ::  the name it has under nex/ in the shared code namespace, so
-      ::  %todo is nex/def/todo; `as` is the directory it lands in, so a
-      ::  room can keep two of the same kind under different names.
-      [%mount name=@ta what=@ta as=@ta]
       ::  A notification is a thing that happened somewhere worth looking.
       ::  `moment` is the place to look -- a path, which is what a pane
       ::  shows. `rooms` is who it is for; none named means it is for the
@@ -174,21 +169,7 @@
     [%refloor (names-of jon 'order')]
       %raze
     [%raze (name-of jon 'name')]
-      %mount
-    ~|  %nautilus-mount-wants-a-room-and-a-what
-    =/  what=@ta  (name-of jon 'what')
-    [%mount (name-of jon 'name') what (fall (soft-name jon 'as') what)]
   ==
-::  +soft-name: a name a command may leave out
-::
-++  soft-name
-  |=  [jon=json k=@t]
-  ^-  (unit @ta)
-  ?.  ?=([%o *] jon)  ~
-  =/  v=(unit json)  (~(get by p.jon) k)
-  ?.  ?=([~ %s *] v)  ~
-  ?:  =('' p.u.v)  ~
-  `(name-of jon k)
 ::  +name-of: the name a command is about -- a room's, or a floor's
 ::
 ++  name-of
@@ -385,21 +366,6 @@
       ?:  live  (pure:m ~)
       ;<  ~  bind:m  (make:io dir &+`bole:tarball`[~ ~])
       (make:io (room-road name.command) |+[[[/ %json] room.command] ~])
-        %mount
-      ::  A nexus instance IS a directory whose neck names it. Nothing
-      ::  is copied in: the code lives once in the shared namespace, and
-      ::  the nexus's own on-load lays out whatever the instance keeps.
-      ::
-      ::  [/def %todo] is nex/def/todo there -- +find-code-ns walks from
-      ::  the room up to /nautilus, finds its /code, and resolves it. A
-      ::  room with its own /code shadows that, which is how a room runs
-      ::  its own version of a default.
-      ::
-      =/  at=road:tarball
-        (walk [%| /nautilus/at/[name.command]/[as.command]])
-      ;<  live=?  bind:m  (peek-exists:io at)
-      ?:  live  (pure:m ~)
-      (make:io at &+`bole:tarball`[`[`[/def what.command] ~ %.n ~] ~])
         %rename
       ::  A room's name is its directory, its url and the key its workspace
       ::  is kept under, so renaming is a move rather than a relabel: the

@@ -869,19 +869,6 @@ async function deskGrid() {
     if (!item) return;
     opening(item);
   });
-  // The badge says what kind of thing a marked folder is. In the
-  // explorer it means an installed app; on a desktop it means a nexus
-  // the room runs, so it gets a gear rather than the launcher's sun.
-  // The setter replaces the map whole, so the rest are the defaults
-  // restated.
-  fg.glyphs = {
-    dir: '\u{1F4C1}', 'dir-app': '\u{1F4C1}', badge: '\u2699\uFE0F',
-    file: '\u{1F4C4}', md: '\u{1F4DD}', txt: '\u{1F4C4}',
-    json: '\u{1F527}', hoon: '\u{1F300}', js: '\u{1F4DC}',
-    html: '\u{1F310}', css: '\u{1F3A8}', svg: '\u{1F5BC}\uFE0F',
-    png: '\u{1F5BC}\uFE0F', jpg: '\u{1F5BC}\uFE0F', gif: '\u{1F5BC}\uFE0F',
-    sig: '\u2733\uFE0F', csv: '\u{1F4CA}', pdf: '\u{1F4D5}',
-  };
   fg.setAttribute('desk', '');
   desk.layer.appendChild(fg);
   themeShadow(fg);
