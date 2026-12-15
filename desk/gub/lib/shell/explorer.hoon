@@ -94,7 +94,7 @@
   %-  pairs:enjs:format
   :~  title+s+'Explorer'
       info+s+'Browse the tarball'
-      color+s+'#4a9de5'
+      color+s+'#272b36'
       image+s+'/grubbery/ball/apps/shell/ui/explorer/icon.svg'
       href+s+'/grubbery/explorer'
       kind+s+'utility'

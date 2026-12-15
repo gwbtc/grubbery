@@ -50,6 +50,8 @@
 ::  page at /grubbery/explorer over the tree at /grubbery/ball, the gmux
 ::  sessions under /explorer/sessions, snaps under /explorer/snaps
 /<  explorer       /lib/shell/explorer.hoon
+::  tiles: launcher tile classification (Apps vs Boiler Room / Utilities)
+/<  tile-cat       /lib/shell/tiles.hoon
 ::  docket: parse a classic desk's desk.docket-0 into a launcher tile,
 ::  read straight from clay (no %docket agent).
 /<  dock           /lib/docket.hoon
@@ -3040,10 +3042,9 @@
       color=@t
       image=@t
       href=@t
-      ::  which launcher tab the tile sits in: 'app', 'utility' or
-      ::  'other'. A tile.json that does not say lands in 'other' — the
-      ::  junk drawer is the nudge to declare one. Tiles the shell itself
-      ::  ships set theirs; see the seed constructors below.
+      ::  which launcher section the tile sits in: 'app' (primary apps)
+      ::  or 'utility' (Boiler Room / system utilities). Undeclared tiles
+      ::  default to 'app' unless their slug is in +boiler-room-desks:tile-cat.
       kind=@t
       ::  system-owned: a tile the shell itself ships and the loader keeps
       ::  current (%over), not a user's pinned link. The card shows its
@@ -3089,7 +3090,7 @@
   %-  pairs:enjs:format
   :~  title+s+'Contacts'
       info+s+'people'
-      color+s+'#6947b8'
+      color+s+'#272b36'
       href+s+'/grubbery/contacts'
       image+s+'/grubbery/contacts/icon.svg'
       kind+s+'utility'
@@ -3100,10 +3101,10 @@
   %-  pairs:enjs:format
   :~  title+s+'Forge'
       info+s+'git repos'
-      color+s+'#3d3a45'
+      color+s+'#272b36'
       href+s+'/grubbery/forge'
       image+s+'/grubbery/tiles/icon/apps/shell/forge'
-      kind+s+'app'
+      kind+s+'utility'
       own+b+&
   ==
 ++  github-tile
@@ -3111,7 +3112,7 @@
   %-  pairs:enjs:format
   :~  title+s+'GitHub'
       info+s+'The ship\'s GitHub proxy'
-      color+s+'#24292f'
+      color+s+'#272b36'
       href+s+'/grubbery/github'
       image+s+'/grubbery/tiles/icon/apps/shell/forge/github'
       kind+s+'utility'
@@ -3178,6 +3179,8 @@
   ^-  (unit tile)
   ?.  ?=(%o -.jon)  ~
   =/  m  p.jon
+  =/  raw-kind=@t
+    (fall (bind (~(get by m) 'kind') |=(=json ?.(?=(%s -.json) '' p.json))) '')
   :-  ~
   :*  name
       (fall (bind (~(get by m) 'title') |=(=json ?>(?=(%s -.json) p.json))) '')
@@ -3185,9 +3188,7 @@
       (fall (bind (~(get by m) 'color') |=(=json ?>(?=(%s -.json) p.json))) '#333')
       (fall (bind (~(get by m) 'image') |=(=json ?>(?=(%s -.json) p.json))) '')
       (fall (bind (~(get by m) 'href') |=(=json ?>(?=(%s -.json) p.json))) '')
-      ::  no 'kind' means 'other' — an undeclared tile lands in the junk
-      ::  drawer until its tile.json says app or utility.
-      (fall (bind (~(get by m) 'kind') |=(=json ?>(?=(%s -.json) p.json))) 'other')
+      (normalize-kind:tile-cat name raw-kind)
       ::  'own' marks a shell-shipped tile; a user's pinned link has none.
       (fall (bind (~(get by m) 'own') |=(=json ?>(?=(%b -.json) p.json))) %.n)
   ==
@@ -4575,8 +4576,9 @@
   =/  pad=tape  ?:((gte n 6) hx (weld (reap (sub 6 n) '0') hx))
   (crip (weld "#" pad))
 ::  +docket-tile: a classic app's docket as a launcher tile. The href is
-::  /apps/<base>/ for a globbed app, or the %site path verbatim; the kind
-::  is 'app' (classic Landscape apps are user-facing).
+::  /apps/<base>/ for a globbed app, or the %site path verbatim; known
+::  infrastructure desks (Trunk, Nebula, Terminal, etc.) route to the
+::  Boiler Room ('utility'), while primary apps stay in 'app'.
 ++  docket-tile
   |=  [dk=@ta =docket:dock]
   ^-  tile
@@ -4586,7 +4588,8 @@
       %site  (spat path.href.docket)
       %glob  (cat 3 (cat 3 '/apps/' base.href.docket) '/')
     ==
-  [dk title.docket info.docket (color-hex color.docket) img url 'app' %.n]
+  =/  kind=@t  (normalize-kind:tile-cat dk 'app')
+  [dk title.docket info.docket (color-hex color.docket) img url kind %.n]
 ::  +read-docket-tiles: a tile for every desk that ships a desk.docket-0,
 ::  read straight from clay over the /sys/scry service. no desk is
 ::  mirrored for this: a whole-desk mirror of every desk ran a pill
@@ -4691,9 +4694,9 @@
 ::
 ::    hide-solo-suites: a desk that installs exactly ONE app is not a
 ::    suite worth a card — its app is already in the grid, and listing it
-::    twice makes the Suites tab a copy of Apps. Default on; a desk with
-::    no apps running still shows, because that is the only place the
-::    launcher says so.
+::    twice makes the Suites tab a copy of Apps. Default on; empty desks
+::    (no visible apps) are always hidden from Suites and remain visible
+::    under Installed Apps.
 ::
 ++  read-launcher
   |=  rail=rail:tarball

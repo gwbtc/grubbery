@@ -79,7 +79,13 @@
   #tiles { display: grid; grid-template-columns: repeat(auto-fit, 256px); gap: 20px; justify-content: center;
            flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 8px 8px 40px; }
   #tiles-top:empty { display: none; }
-  .tile { position: relative; width: 256px; height: 256px; border-radius: 16px; overflow: hidden; flex-shrink: 0; }
+  .tile { position: relative; width: 256px; height: 256px; border-radius: 16px; overflow: hidden; flex-shrink: 0;
+          box-shadow: 0 1px 3px rgba(0,0,0,0.06); transition: transform 0.14s ease, box-shadow 0.14s ease; }
+  .tile:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,0,0,0.1); }
+  /* crisp hairline ring so light-colored third-party tiles keep a clean edge
+     against the white page and sit evenly beside dark core tiles */
+  .tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit;
+                 box-shadow: inset 0 0 0 1px rgba(0,0,0,0.08); pointer-events: none; z-index: 2; }
   .tile.has-img:not(.loaded) { display: none; }
   #loading-tile { display: none; width: 256px; height: 256px; border-radius: 16px; background: #f5f5f5; align-items: center; justify-content: center; flex-shrink: 0; }
   #tiles:has(.tile.has-img:not(.loaded)) #loading-tile { display: flex; }
@@ -98,6 +104,10 @@
   .suite-inside-label { font-size: 12px; color: #888; white-space: nowrap; }
   .suite-inside-label b { color: #111; font-weight: 650; }
   .suite-inside::after { content: ''; flex: 1; height: 1px; background: #e4e4e4; }
+  .section-banner { display: flex; align-items: center; gap: 10px; margin: 0 8px 14px; }
+  .section-banner-label { font-size: 12px; color: #777; white-space: nowrap; }
+  .section-banner-label b { color: #272b36; font-weight: 650; }
+  .section-banner::after { content: ''; flex: 1; height: 1px; background: #e8e9ed; }
   #tiles .empty { grid-column: 1 / -1; }
   .tile-bg { position: absolute; inset: 0; }
   .tile-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
@@ -112,6 +122,9 @@
   .tile.has-img .tile-title { color: #fff; }
   .tile-pin { font-size: 11px; font-weight: 400; color: rgba(255,255,255,0.6); margin-left: 8px; vertical-align: 2px; }
   .tile-desc { font-size: 11px; color: rgba(255,255,255,0.7); margin-top: 4px; display: none; }
+  .tile.light-bg:not(.has-img) .tile-title { color: rgba(20,23,31,0.9); }
+  .tile.light-bg:not(.has-img) .tile-desc { color: rgba(20,23,31,0.68); }
+  .tile.light-bg:not(.has-img) .tile-pin { color: rgba(20,23,31,0.5); }
   .tile-warn { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: block; padding: 8px 10px; background: #f6c343; color: #3a2d00; font-size: 10px; font-weight: 600; line-height: 1.35; text-decoration: none; }
   .tile-warn:hover { background: #ffd65c; }
   .tile.ungranted .tile-bg { filter: saturate(0.5); }
@@ -141,6 +154,7 @@
   #edit-preview { height: 140px; position: relative; overflow: hidden; }
   #edit-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   #edit-preview-title { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 20px; font-size: 16px; font-weight: 600; color: rgba(255,255,255,0.9); background: linear-gradient(transparent, rgba(0,0,0,0.5)); }
+  #edit-preview.light-bg #edit-preview-title { color: rgba(20,23,31,0.9); background: none; }
   #edit-fields { display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; margin: 0; padding: 18px 20px; font-size: 13px; }
   #edit-fields dt { color: #888; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; padding-top: 2px; }
   #edit-fields dd { margin: 0; color: #333; min-width: 0; overflow-wrap: anywhere; }
@@ -211,6 +225,7 @@
   .ttab { appearance: none; background: none; border: none; font: inherit; font-size: 13px; color: #9aa4b3; padding: 6px 14px; cursor: pointer; border-radius: 8px; }
   .ttab:hover { color: #5a6472; background: rgba(0,0,0,0.04); }
   .ttab.active { color: #1a1d24; font-weight: 600; background: rgba(105,71,184,0.1); }
+  .ttab[data-kind="utility"].active { color: #272b36; background: rgba(39,43,54,0.09); }
   #sub-tabs { display: flex; gap: 2px; padding: 6px 12px 0; border-bottom: 1px solid #eee; }
   .stab { appearance: none; background: none; border: none; font: inherit; font-size: 12px; color: #9aa4b3; padding: 6px 10px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .stab:hover { color: #5a6472; }
