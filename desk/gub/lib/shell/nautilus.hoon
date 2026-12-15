@@ -35,11 +35,45 @@
 ::  Every road climbs to the shell by its neck, so the service reads and
 ::  writes the shell's own tree wherever the shell lives.
 ::
+::  Rooms share one code nexus, <shell>/nautilus/code. What ships with
+::  the shell lives under a def/ in each of its parts, and the loader
+::  rewrites those on every load; anything beside them is the user's and
+::  is left alone. So a default can be improved and every room gets the
+::  improvement, while a room that writes its own code keeps it.
+::
+::  Copying def/todo to todo-mine is how you take a default and make it
+::  yours. The copy stops following the original, which is the point and
+::  also the cost: it will not get the next fix.
+::
+/<  tools    /lib/tools.hoon
+/&  defs     /lib/nautilus-def/
 /&  ui-html  /nex/shell/ui/nautilus/index.html
 /&  ui-js    /nex/shell/ui/nautilus/app.js
 /&  ui-css   /nex/shell/ui/nautilus/style.css
 /&  ui-icon  /nex/shell/ui/nautilus/icon.svg
 |%
+::  +seed-code: the shipped defaults as a code nexus. The import mirrors
+::  the layout it lands in, so lib/def/todo.hoon in the source is
+::  /nautilus/code/lib/def/todo on the ship.
+::
+++  seed-code
+  |=  srcs=(axal (map @ta mime))
+  ^-  bole:tarball
+  =/  tree=bole:tarball  (mimes-to-bole:tools srcs)
+  [`[`[/ %code] ~ %.n ~] dir.tree]
+::  +code-bole: the defaults laid over what is there. The live subtree is
+::  read back and the fresh defaults merged ON TOP, so a def/ file
+::  returns to what ships and a file the user put beside it survives.
+::  Same move as the tools nexus makes with its bundle.
+::
+++  code-bole
+  |=  [=ball:tarball srcs=(axal (map @ta mime))]
+  ^-  bole:tarball
+  =/  existing=bole:tarball
+    =/  sub=(unit ball:tarball)  (~(dap ba:tarball ball) /nautilus/code)
+    ?~  sub  *bole:tarball
+    (ball-to-bole:tarball u.sub)
+  (merge-boles:tools existing (seed-code srcs))
 ::  +rows: what the shell keeps for rooms.
 ::
 ::    Declared BEFORE any room lands in it and never renamed afterwards:
@@ -47,8 +81,11 @@
 ::    renamed row would take every room with it.
 ::
 ++  rows
+  |=  =ball:tarball
   ^-  (list row:loader)
   :~  [%fall %| /nautilus empty-dir:loader]
+      ::  the shared code nexus: what ships, laid over what is there
+      [%over %| /nautilus/code (code-bole ball defs)]
       ::  the ship: one directory per room
       [%fall %| /nautilus/at empty-dir:loader]
       [%fall %& [/nautilus/at %'doors.json'] [[/ %json] [%a ~]]]

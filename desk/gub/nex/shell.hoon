@@ -285,7 +285,7 @@
           [%fall %| /tiles/contacts empty-dir:loader]
           [%over %& [/tiles/contacts %'tile.json'] [[/ %json] contacts-tile]]
       ==
-      (weld rows:explorer rows:nautilus)
+      (weld rows:explorer (rows:nautilus ball))
     ::
     ++  on-file
       |=  [=rail:tarball =blot:tarball]
