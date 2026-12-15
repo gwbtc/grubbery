@@ -90,11 +90,23 @@
   }
 
   /* ── Top Chrome Bar ── */
+  /* the header follows the page down: who the ship is, the jump bar and
+     the inbox are wanted from anywhere in a long grid, not only from the
+     top of it. It spans the container's padding so the backdrop reaches
+     the window edge, and sits under the menus and modals (z-index 90 and
+     up) so it never covers one. */
   #header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(240px, 440px) auto;
     align-items: center;
     gap: 14px;
+    margin: -20px -28px 0;
+    padding: 20px 28px 14px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
   }
 
   .ship-id {
@@ -1315,6 +1327,8 @@
 
   @media (max-width: 640px) {
     #app { padding: 14px 14px 28px; gap: 16px; }
+    /* the bleed has to follow #app's padding, or the header overhangs */
+    #header { margin: -14px -14px 0; padding: 14px 14px 10px; }
     #home-main { gap: 16px; }
     .bento-grid { gap: 10px; }
     .bento-card.col-4, .bento-card.col-5, .bento-card.col-6, .bento-card.col-7 { grid-column: span 12; }
