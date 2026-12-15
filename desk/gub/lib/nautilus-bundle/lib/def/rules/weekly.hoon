@@ -1,7 +1,7 @@
 ::  weekly: chosen weekdays at a wall-clock time.
 ::  args: {days: ['mon','wed','fri'], at: minutes}
 ::
-/<  rules  /lib/rules.hoon
+/<  rules  /lib/def/rules.hoon
 ^-  kind:rules
 |=  [args=(map @t json) start=@da idx=@ud]
 ^-  (unit @da)

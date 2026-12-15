@@ -5,7 +5,7 @@
 ::  over what range (start..dom, except). Those four axes are
 ::  orthogonal — the kind knows nothing of them.
 ::
-::  A kind lives as a file in the namespace (/lib/rules/<name>.hoon)
+::  A kind lives as a file in the namespace (/lib/def/rules/<name>.hoon)
 ::  and is a pure point generator: [args start idx] -> the naive
 ::  local left-moment of occurrence idx, or ~ if that index has no
 ::  occurrence (april 31st, non-leap feb 29). start anchors idx 0.
@@ -30,7 +30,7 @@
 ::  names ('America/New_York'); an unknown name crashes — validate at
 ::  write time.
 ::
-/<  pytz  /lib/pytz.hoon
+/<  pytz  /lib/def/pytz.hoon
 |%
 +$  wkd   ?(%mon %tue %wed %thu %fri %sat %sun)
 +$  ord   ?(%first %second %third %fourth %last)

@@ -1,7 +1,7 @@
 ::  yearly: a calendar date each year at a wall-clock time; dead
 ::  index on non-leap feb 29. args: {month: N, day: N, at: minutes}
 ::
-/<  rules  /lib/rules.hoon
+/<  rules  /lib/def/rules.hoon
 ^-  kind:rules
 |=  [args=(map @t json) start=@da idx=@ud]
 ^-  (unit @da)

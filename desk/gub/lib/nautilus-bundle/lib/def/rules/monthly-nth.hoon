@@ -2,7 +2,7 @@
 ::  time (second tuesday, last friday).
 ::  args: {ord: 'second', day: 'tue', at: minutes}
 ::
-/<  rules  /lib/rules.hoon
+/<  rules  /lib/def/rules.hoon
 ^-  kind:rules
 |=  [args=(map @t json) start=@da idx=@ud]
 ^-  (unit @da)

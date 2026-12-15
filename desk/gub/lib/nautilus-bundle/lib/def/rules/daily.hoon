@@ -1,6 +1,6 @@
 ::  daily: every day at a wall-clock time. args: {at: minutes} (540 = 09:00).
 ::
-/<  rules  /lib/rules.hoon
+/<  rules  /lib/def/rules.hoon
 ^-  kind:rules
 |=  [args=(map @t json) start=@da idx=@ud]
 ^-  (unit @da)

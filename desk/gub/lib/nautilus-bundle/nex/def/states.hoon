@@ -25,33 +25,29 @@
 ::
 ::  the record, and the operations over it
 ::
-/<  st  /lib/states.hoon  ::  $wham, $rule, $health, +moment, +arm
+/<  st  /lib/def/states.hoon  ::  $wham, $rule, $health, +moment, +arm
 ::  the rules a wham can be tracked on.
 ::
-::  Every kind in /lib/rules is imported here and named in +kinds, so a
+::  Every kind in /lib/def/rules is imported here and named in +kinds, so a
 ::  rule is addressed by name and the gate is in hand at compile time.
 ::  Nothing resolves a kind out of the namespace at run time.
 ::
-/<  rules        /lib/rules.hoon
-/<  k-once       /lib/rules/once.hoon
-/<  k-every      /lib/rules/every.hoon
-/<  k-daily      /lib/rules/daily.hoon
-/<  k-weekly     /lib/rules/weekly.hoon
-/<  k-monthly    /lib/rules/monthly.hoon
-/<  k-monthly-nth  /lib/rules/monthly-nth.hoon
-/<  k-yearly     /lib/rules/yearly.hoon
-/<  k-cron       /lib/rules/cron.hoon
+/<  rules        /lib/def/rules.hoon
+/<  k-once       /lib/def/rules/once.hoon
+/<  k-every      /lib/def/rules/every.hoon
+/<  k-daily      /lib/def/rules/daily.hoon
+/<  k-weekly     /lib/def/rules/weekly.hoon
+/<  k-monthly    /lib/def/rules/monthly.hoon
+/<  k-monthly-nth  /lib/def/rules/monthly-nth.hoon
+/<  k-yearly     /lib/def/rules/yearly.hoon
+/<  k-cron       /lib/def/rules/cron.hoon
 ::  the page -- its assets
 ::
-/<  ui-html  ./index.html  ::  the page
-/<  ui-js    ./app.js      ::  what it does
-/<  ui-css   ./style.css   ::  how it looks
-/<  ui-icon  ./icon.svg    ::  its tile icon
+/<  ui-js    ./states.js   ::  the pane that draws it
+/<  ui-icon  ./states-icon.svg  ::  the mark the desktop wears
 ::  the json this nexus ships - the name it answers to, its tile, and the
 ::  roads it asks for. Each is the file beside it.
 ::
-/&  link-mime  ./link.json  ::  the name it answers to, for /sys/link
-/&  tile-mime  ./tile.json  ::  its launcher tile
 /&  weir-mime  ./weir.json  ::  the roads it asks for, and why
 =,  st
 =<  ^-  nexus:nexus
@@ -66,16 +62,34 @@
           [%fall %| /whams empty-dir:loader]                   ::  one grub per wham, each on its own timer
           [%fall %& [/ %'seeded.json'] [[/ %json] b+|]]         ::  whether the household whams went in
           [%over %& [/ %'main.sig'] [[/ %sig] ~]]               ::  takes the pokes that make and set them
-          ::  the page: its assets, its name and tile, its http serving
+          ::  its face: what it looks like and how it opens. A room
+          ::  holds one of these per room, so it binds no route and
+          ::  takes no name -- two instances would fight over both.
+          ::  The explorer reads this and mounts the pane; the desktop
+          ::  reads the same icon and colour and draws the tile.
           ::
-          [%over %& [/ %'index.html'] [[/ %mime] ui-html]]      ::  the page
-          [%over %& [/ %'app.js'] [[/ %mime] ui-js]]            ::  what it does
-          [%over %& [/ %'style.css'] [[/ %mime] ui-css]]        ::  how it looks
-          [%over %& [/ %'icon.svg'] [[/ %mime] ui-icon]]        ::  the tile icon
-          [%over %& [/ %'tile.json'] [[/ %json] (as-json:loader tile-mime)]]  ::  its launcher tile
-          [%over %& [/ %'link.json'] [[/ %json] (as-json:loader link-mime)]]  ::  the name it answers to
-          [%over %& [/ %'web.sig'] [[/ %sig] ~]]                ::  the page's http binding
-          [%fall %| /requests empty-dir:loader]                 ::  one fiber per inbound request
+          :^  %over  %&  [/ %'view.json']
+          :-  [/ %json]
+          %-  pairs:enjs:format
+          :~  ['title' s+'states']
+              ['icon' s+'./icon.svg']
+              ['color' s+'#2f6f4f']
+              :-  'rules'
+              :-  %a
+              :~  %-  pairs:enjs:format
+                  :~  ['match' s+'']
+                      ['kind' s+'dir']
+                      ['icon' s+'./icon.svg']
+                      :-  'pane'
+                      %-  pairs:enjs:format
+                      :~  ['view' s+'states']
+                          ['script' s+'./states.js']
+                      ==
+                  ==
+              ==
+          ==
+          [%over %& [/ %'states.js'] [[/ %mime] ui-js]]         ::  the pane
+          [%over %& [/ %'icon.svg'] [[/ %mime] ui-icon]]        ::  its mark
           ::  permissions: the roads it asks for, and what the shell granted
           ::
           [%over %& [/ %'weir.json'] [[/ %json] (as-json:loader weir-mime)]]  ::  the roads it asks for, and why
@@ -178,42 +192,6 @@
           ==
         ;<  ~  bind:m  (replace:io (json-of next))
         $
-        ::  web.sig - the page's http binding
-        ::
-        ::    data: none, as main.sig
-        ::
-        ::    process: bind /grubbery/states once, then put every request
-        ::    that arrives into its own file under requests/
-        ::
-          [~ %'web.sig']
-        ;<  ~  bind:m  (bind-http-self:io [~ /grubbery/states])
-        http-dispatch:io
-        ::  requests/<eyre-id> - one inbound http request
-        ::
-        ::    data: a %http-request grub -- who sent it, and the request
-        ::    eyre parsed
-        ::
-        ::    process: refuse anything not from us, then answer on what
-        ::    is left of the url past the binding:
-        ::
-        ::      - data:  the record and the clock
-        ::      - do:    one command against the record
-        ::      - else:  one of this nexus's own files, or a 404
-        ::
-          [[%requests ~] @]
-        ?>  ?=([~ %'http-request'] blot)
-        ;<  [src=@p req=inbound-request:eyre]  bind:m
-          (get-state-as:io ,[src=@p inbound-request:eyre])
-        ;<  our=@p  bind:m  get-our:io
-        ?.  =(src our)
-          (reply:fc name.rail 403 'Forbidden')
-        =/  [site=path *]  (parse-url:http-utils url.request.req)
-        =/  suffix=path  (slag (lent `path`/grubbery/states) site)
-        ?:  ?=([%data ~] suffix)
-          (serve-record:fc name.rail)
-        ?:  ?=([%do ~] suffix)
-          (take-command:fc name.rail request.req)
-        (serve-file:fc name.rail ?~(suffix 'index.html' i.suffix))
       ==
     --
 |%

@@ -12,7 +12,7 @@
 ::  Cost is O(days walked), not O(fires). Walking 4+ years without
 ::  a matching day returns ~ (the rule is effectively dead there).
 ::
-/<  rules  /lib/rules.hoon
+/<  rules  /lib/def/rules.hoon
 ^-  kind:rules
 |=  [args=(map @t json) start=@da idx=@ud]
 ^-  (unit @da)

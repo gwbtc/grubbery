@@ -1,7 +1,7 @@
 ::  monthly: day N of each month at a wall-clock time; dead index
 ::  when the month is too short. args: {day: N, at: minutes}
 ::
-/<  rules  /lib/rules.hoon
+/<  rules  /lib/def/rules.hoon
 ^-  kind:rules
 |=  [args=(map @t json) start=@da idx=@ud]
 ^-  (unit @da)

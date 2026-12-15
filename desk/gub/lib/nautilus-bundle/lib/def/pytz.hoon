@@ -1,4 +1,4 @@
-/&  raw  /lib/pytz/
+/&  raw  /lib/def/pytz/
 :: helper structures and functions
 ::
 =/  files=(map @tas wain)

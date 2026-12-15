@@ -19,7 +19,7 @@
 ::  not next. A tick is index n of the rule, and a wham keeps the index
 ::  of the tick it is waiting for.
 ::
-/<  rules  /lib/rules.hoon
+/<  rules  /lib/def/rules.hoon
 |%
 ::  $health: where a wham stands -- good, bad, or not known.
 ::
