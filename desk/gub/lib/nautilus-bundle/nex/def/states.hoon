@@ -349,6 +349,11 @@
   ::  whams it holds. Opening the note puts the list in front of you
   ::  rather than the one grub or the room's door.
   ::
+  ::    Spelled with its slash, because it is a directory and a reader
+  ::    matches a moment by its spelling: a pane already showing this
+  ::    place holds it slashed, and a moment without one opens a second
+  ::    pane beside the first instead of going to it.
+  ::
   ;<  here=rail:tarball  bind:m  get-here-abs:io
   ;<  *  bind:m
     %+  poke-soft:io  nt
@@ -357,7 +362,7 @@
     :~  ['do' s+'note']
         ['title' s+name.t]
         ['body' s+'is no longer known']
-        ['moment' s+(crip (spud (snip path.here)))]
+        ['moment' s+(crip (weld (spud (snip path.here)) "/"))]
     ==
   (pure:m ~)
 ::  +kinds: every rule a wham can be tracked on, by name.

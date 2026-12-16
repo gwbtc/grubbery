@@ -10,11 +10,11 @@ export const panes = (function () {
   'use strict';
   var CSS_ID = 'def-todo-css';
   function css() {
-    if (document.getElementById(CSS_ID)) return;
-    var s = document.createElement('style'); s.id = CSS_ID;
-    s.textContent =
+    var s = document.getElementById(CSS_ID);
+    if (!s) { s = document.createElement('style'); s.id = CSS_ID; document.head.appendChild(s); }
+    var text =
       '.dt{height:100%;display:flex;flex-direction:column;overflow:hidden;' +
-        'background:var(--ws-ground,#15151a);color:var(--ws-ink,#e8e8ea);' +
+        'background:transparent;color:var(--ws-ink,#e8e8ea);' +
         'font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
       '.dt *{box-sizing:border-box}' +
       '.dt .hd{flex:none;display:flex;align-items:center;gap:8px;padding:12px 14px;' +
@@ -26,7 +26,8 @@ export const panes = (function () {
         'border:1px solid var(--ws-line,#2a2a33);background:var(--ws-raise,#1c1c22);' +
         'color:inherit;font:inherit;outline:none}' +
       '.dt .add input:focus{border-color:var(--ws-link,#6ea8fe)}' +
-      '.dt .list{flex:1;min-height:0;overflow-y:auto;padding:6px 0}' +
+      '.dt .list{flex:1;min-height:0;overflow-y:auto;padding:6px 0;' +
+        'background:color-mix(in srgb, var(--ws-ground,#15151a) calc(var(--ws-surface,0.72) * 100%), transparent)}' +
       '.dt .row{display:flex;align-items:flex-start;gap:10px;padding:7px 14px}' +
       '.dt .row:hover{background:var(--ws-hover,#26262e)}' +
       '.dt .row .bx{flex:none;width:16px;height:16px;margin-top:1px;border-radius:5px;cursor:pointer;' +
@@ -44,7 +45,7 @@ export const panes = (function () {
       '.dt .ft button{border:none;background:none;cursor:pointer;font:inherit;font-size:12px;' +
         'color:var(--ws-dim,#7a7a84);padding:2px 0}' +
       '.dt .ft button:hover{color:var(--ws-ink,#e8e8ea)}';
-    document.head.appendChild(s);
+    if (s.textContent !== text) s.textContent = text;
   }
 
   function mount(root, opts) {
