@@ -20,7 +20,8 @@
 ::    <shell>/nautilus/at/<name>/*               whatever is kept in it
 ::    <shell>/nautilus/at/doors.json             every door, as unordered pairs
 ::    <shell>/nautilus/at/floors.json            the floors, in stacking order
-::    <shell>/nautilus/at/notes.json             what has happened worth looking at
+::    <shell>/nautilus/at/notes.json             notes from before the stores merged,
+::                                               read and never written
 ::    <shell>/ui/nautilus/*                      the page
 ::
 ::    A door between two rooms on different floors is a lift. Nothing says
@@ -50,6 +51,7 @@
 ::  shell's own source and never becomes the mime a directory import
 ::  reads (+is-bundle-dir). It is other namespaces that compile it.
 ::
+/<  nib      /lib/inbox.hoon
 /<  tools    /lib/tools.hoon
 /&  defs     /lib/nautilus-bundle/
 /&  ui-html  /nex/shell/ui/nautilus/index.html
@@ -95,7 +97,11 @@
       [%fall %| /nautilus/at empty-dir:loader]
       [%fall %& [/nautilus/at %'doors.json'] [[/ %json] [%a ~]]]
       [%fall %& [/nautilus/at %'floors.json'] [[/ %json] [%a ~]]]
+      ::  kept so notes written before the merge still show. Nothing
+      ::  writes it now; when it is empty on every ship, the row goes
       [%fall %& [/nautilus/at %'notes.json'] [[/ %json] [%a ~]]]
+      ::  the poke surface: a grub says what happened, not where
+      [%fall %& [/nautilus %'main.sig'] [[/ %sig] ~]]
   ==
 ::  $command: what a poke asks of the ship.
 ::
@@ -291,6 +297,74 @@
   ^-  (list @ta)
   ?.  ?=([%ball *] view)  ~
   (turn ~(tap by dir.ball.view) |=([nam=@ta *] nam))
+::  +url-for: where the inbox should send a reader of this note
+::
+::    The shell's inbox shows every notification and offers one link.
+::    A note for one room points at that room; a note for all of them
+::    has no one place, so it points at the plan.
+::
+++  url-for
+  |=  rooms=(list @ta)
+  ^-  @t
+  ?~  rooms  '/grubbery/nautilus'
+  (crip "/grubbery/nautilus/s/{(trip i.rooms)}")
+::  +rooms-of-sender: the rooms a note from this grub is for
+::
+::    A grub inside a room is in exactly one: every room's contents live
+::    under /nautilus/at/<room>/, so the room is the segment after the
+::    one this sig stands in. Read off the poke's own address and not
+::    off what it said, so a grub cannot put a note in a room it is not
+::    standing in.
+::
+::    A sender from anywhere else names no room, and a note naming none
+::    is for the ship. Falling back to the ship is right because the
+::    alternative is losing word of something for want of a room to file
+::    it under.
+::
+++  rooms-of-sender
+  |=  [at=path sender=rail:tarball]
+  ^-  (list @ta)
+  ?.  =(at (scag (lent at) path.sender))  ~
+  =/  rest=path  (slag (lent at) path.sender)
+  ?~  rest  ~
+  ~[`@ta`i.rest]
+::  +serve: the main.sig loop -- a grub asking for a note
+::
+::    Only %note is taken. The rest of $command rearranges the ship
+::    itself, and that is the page's to ask for through its own route.
+::
+::    The rooms the poke named are dropped for the ones its address
+::    proves, so the command that reaches +apply is the same shape the
+::    page's route produces and differs only in where it is trusted
+::    from.
+::
+++  serve
+  =/  m  (fiber:fiber:nexus ,~)
+  ^-  form:m
+  ::  say who we are before saying anything else: the inbox keeps a
+  ::  registry of sender paths and drops a note from one it does not
+  ::  know. A registrant covers its whole subtree, so this one
+  ::  registration answers for every room.
+  ::
+  ;<  base=road:tarball  bind:m  (ancestor-road:io [/ %shell] [%| /nautilus])
+  =/  fc  ~(. fc ?:(?=(%| -.base) p.p.base 0))
+  ;<  *  bind:m
+    %+  poke-soft:io  inbox-sig:fc
+    :-  [/ %json]
+    (pairs:enjs:format ~[['action' s+'register'] ['name' s+'rooms']])
+  |-
+  ;<  [=from:fiber:nexus =sage:tarball]  bind:m  take-poke-from:io
+  ?.  =([/ %json] p.sage)  $
+  =/  jon=json  (fall (mole |.(!<(json q.sage))) *json)
+  ?.  ?=(%o -.jon)  $
+  =/  cmd  (mule |.((parse-command jon)))
+  ?:  ?=(%| -.cmd)  $
+  ?.  ?=(%note -.p.cmd)  $
+  ;<  here=rail:tarball  bind:m  get-here-abs:io
+  =/  sender=rail:tarball  (resolve-bend:io here from)
+  ;<  ~  bind:m
+    (apply:fc p.cmd(rooms (rooms-of-sender (snoc path.here %at) sender)))
+  $
 ::  +fc: the fibers that reach this nexus's own grubs.
 ::
 ::  Every road is built with +walk, which takes its ups from here, so the
@@ -318,6 +392,17 @@
   ::    kept per room has nowhere to put the ones that are for all of them.
   ::
   ++  notes  (walk [%& /nautilus/at %'notes.json'])
+  ::  +inbox: the road to the ship's one notification store
+  ::
+  ::    The rooms keep no notifications of their own. A room-scoped note
+  ::    and a ship-wide one are the same kind of thing told to the same
+  ::    person, so they live in one mop and a room is a way of reading
+  ::    it, not a place it is kept.
+  ::
+  ++  inbox  (walk [%& /notifications %'inbox.inbox'])
+  ::  +inbox-sig: the service's poke surface, for writing and acking
+  ::
+  ++  inbox-sig  (walk [%& /notifications %'main.sig'])
   ::  +room-road: the road to one room's decor
   ::
   ++  room-road  |=(name=@ta (walk [%& /nautilus/at/[name] %'room.json']))
@@ -397,34 +482,40 @@
         (door-json a b label.d)
       (over:io doors [[/ %json] [%a renamed]])
         %note
-      ::  Newest first, so a reader meets what just happened. The id is the
-      ::  moment it arrived, which is unique enough for a list one ship
-      ::  writes to and means a notification can be found by when it came.
-      ;<  cur=(list json)  bind:m  read-notes
-      ;<  now=@da  bind:m  get-time:io
-      =/  mine=json
+      ::  The rooms keep no store: this is the ship's one notification
+      ::  service, told the room along with the rest. rooms rides in the
+      ::  metadata, which the service treats as opaque, so a reader that
+      ::  knows nothing of rooms is unaffected by its being there.
+      ;<  *  bind:m
+        %+  poke-soft:io  inbox-sig
+        :-  [/ %json]
         %-  pairs:enjs:format
-        :~  ['id' s+(scot %da now)]
-            ['moment' s+moment.command]
-            ['rooms' [%a (turn rooms.command |=(r=@ta `json`s+r))]]
-            ['title' s+title.command]
-            ['body' s+body.command]
-            ['seen' b+%.n]
+        :~  ['action' s+'notify']
+            ['push' s+'false']
+            :-  'metadata'
+            %-  pairs:enjs:format
+            :~  ['title' s+title.command]
+                ['body' s+body.command]
+                ['moment' s+moment.command]
+                ['url' s+(url-for rooms.command)]
+                ['rooms' [%a (turn rooms.command |=(r=@ta `json`s+r))]]
+            ==
         ==
-      (over:io notes [[/ %json] [%a [mine cur]]])
+      (pure:m ~)
         %seen
-      ;<  cur=(list json)  bind:m  read-notes
-      =/  marked=(list json)
-        %+  turn  cur
-        |=  j=json
-        ?.  =(id.command (note-id j))  j
-        ?.  ?=([%o *] j)  j
-        [%o (~(put by p.j) 'seen' b+%.y)]
-      (over:io notes [[/ %json] [%a marked]])
+      ::  seen is the service's mack, so saying a note was seen is
+      ::  acking it and nothing of ours
+      ;<  *  bind:m
+        %+  poke-soft:io  inbox-sig
+        :-  [/ %json]
+        (pairs:enjs:format ~[['action' s+'ack'] ['id' s+id.command]])
+      (pure:m ~)
         %forget
-      ;<  cur=(list json)  bind:m  read-notes
-      %+  over:io  notes
-      [[/ %json] [%a (skip cur |=(j=json =(id.command (note-id j))))]]
+      ;<  *  bind:m
+        %+  poke-soft:io  inbox-sig
+        :-  [/ %json]
+        (pairs:enjs:format ~[['action' s+'clear'] ['id' s+id.command]])
+      (pure:m ~)
         %stow
       ::  only a room that is there keeps a workspace, so a stow for a room
       ::  that has gone writes nothing rather than making a stray directory
@@ -544,9 +635,52 @@
   ++  read-notes
     =/  m  (fiber:fiber:nexus ,(list json))
     ^-  form:m
-    ;<  cur=(unit json)  bind:m  (peek-as:io notes ,json)
-    ?.  ?=([~ %a *] cur)  (pure:m ~)
-    (pure:m p.u.cur)
+    ;<  me=rail:tarball  bind:m  get-here-abs:io
+    =/  at=path  (snoc (weld (scag (sub (lent path.me) up) path.me) /nautilus) %at)
+    ;<  ib=(unit inbox:nib)  bind:m  (peek-as:io inbox ,inbox:nib)
+    ;<  old=(unit json)  bind:m  (peek-as:io notes ,json)
+    =/  legacy=(list json)  ?.(?=([~ %a *] old) ~ p.u.old)
+    =/  mine=(list json)
+      ?~  ib  ~
+      %+  turn  (tap:on-inbox:nib u.ib)
+      |=([@da n=notification:nib] (note-of at n))
+    (pure:m (weld mine legacy))
+  ::  +note-of: one inbox notification as the plan reads a note
+  ::
+  ::    The page has always been given {id, moment, rooms, title, body,
+  ::    seen} and still is: the shape is the reader's, not the store's,
+  ::    so moving the store changes nothing above this arm.
+  ::
+  ::    rooms is stated when the sender knew it and derived otherwise.
+  ::    Every note carries from -- the sender's own rail, resolved by
+  ::    the service and not claimable -- so a note poked by a grub
+  ::    standing in a room is in that room whether or not it said so,
+  ::    and notes written before any of this get their room for free.
+  ::
+  ++  note-of
+    |=  [at=path n=notification:nib]
+    ^-  json
+    =/  md=(map @t json)  metadata.n
+    =/  said=(unit json)  (~(get by md) 'rooms')
+    =/  rooms=(list json)
+      ?:  ?=([~ %a *] said)  p.u.said
+      %+  turn  (rooms-of-sender at from.n)
+      |=(r=@ta `json`s+r)
+    %-  pairs:enjs:format
+    :~  ['id' s+(scot %uv id.n)]
+        ['moment' (md-str md 'moment')]
+        ['rooms' [%a rooms]]
+        ['title' (md-str md 'title')]
+        ['body' (md-str md 'body')]
+        ['seen' b+?=(^ mack.n)]
+    ==
+  ::  +md-str: a metadata field as a string, null for anything else
+  ::
+  ++  md-str
+    |=  [md=(map @t json) k=@t]
+    ^-  json
+    =/  v=(unit json)  (~(get by md) k)
+    ?.(?=([~ %s *] v) ~ u.v)
   ::  +note-id: a notification's id, read off the list
   ::
   ++  note-id  |=(j=json `@t`(text j 'id'))

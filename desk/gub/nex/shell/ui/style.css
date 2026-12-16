@@ -1074,7 +1074,11 @@
     color: var(--text);
   }
   #bell-head > div, #edit-header div { display: flex; gap: 6px; }
-  #bell-notes { overflow-y: auto; padding: 10px; }
+  /* the scroller in the panel's column. Without min-height:0 a flex child
+     refuses to shrink under its content, so the panel clipped at its
+     max-height instead of this scrolling inside it. */
+  #bell-notes { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px; }
+
   #profile-panel, #me-panel {
     width: min(400px, calc(100vw - 28px));
     max-height: 86vh;

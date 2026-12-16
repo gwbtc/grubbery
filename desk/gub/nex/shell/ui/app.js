@@ -230,13 +230,37 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
           d.style.cursor = 'pointer';
           d.onclick = function() {
             if (!acked) bellAck(n.id);
-            if (md.url && safeUrl(md.url)) window.open(md.url, '_blank', 'noopener');
+            // a notification names a place to look, so go there from
+            // where you are. A new tab tears the page out of whatever
+            // is showing it -- this home page is itself a moment, and a
+            // pane holding it must stay the thing that navigates. Same
+            // road the review button beside it takes.
+            if (md.url && safeUrl(md.url)) location.href = md.url;
           };
         }
         el.appendChild(d);
       });
     }
   }
+
+  //  the one gesture a browser will honour for push: a click. push.js keeps
+  //  the subscription current on every load after this, silently, so this is
+  //  only for a device that has never said yes. It lived on the standalone
+  //  inbox page; the modal is that page now, so it lives here.
+  (function () {
+    var btn = document.getElementById('bell-enable-push');
+    if (!btn) return;
+    var push = window.grubberyPush;
+    if (!push || !push.supported() || Notification.permission === 'granted') return;
+    btn.hidden = false;
+    btn.onclick = async function () {
+      btn.disabled = true;
+      var res = await push.enable();
+      if (res === 'granted') { btn.hidden = true; return; }
+      btn.disabled = false;
+      btn.textContent = res === 'denied' ? 'Blocked in browser' : 'Could not enable';
+    };
+  })();
 
   function bellPoke(body, cb) {
     fetch(API + '/poke/' + NBALL + '/main.sig?blot=/json', {
@@ -1334,8 +1358,8 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
             iconBg: '#5b46c4',
             iconText: 'N',
             actionLabel: 'Open \u2192',
-            actionHref: '/grubbery/inbox',
-            actionBlank: true
+            // the inbox is this page's own modal, not a place to go
+            onAction: openBell
           });
           var recent = spec.unread.length ? spec.unread.slice(0, 3) : spec.notes.slice(0, 2);
           if (!recent.length) {

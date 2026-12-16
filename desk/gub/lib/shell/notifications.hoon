@@ -12,7 +12,6 @@
 ::                                 a registrant covers its whole subtree
 ::    <shell>/notifications/inbox.inbox    one mop of notifications, newest first;
 ::                                 ack is a state flip inside it
-::    <shell>/ui/notifications/*   the inbox page, at /grubbery/inbox
 ::
 ::  Every road below is relative to the serving grub, so the service
 ::  reads and writes only its own directory wherever the shell lives.
@@ -67,7 +66,7 @@
       :*  (md-str metadata 'title')
           (md-str metadata 'body')
           ~
-          ?:(=('' (md-str metadata 'url')) `'/grubbery/inbox' `(md-str metadata 'url'))
+          ?:(=('' (md-str metadata 'url')) `'/apps/grubbery' `(md-str metadata 'url'))
           ~
       ==
     $
@@ -91,36 +90,6 @@
       (write-inbox +:(del:on-inbox:nib ib key.u.hit))
     $
   $
-::  +serve-page: one request under /grubbery/inbox: a file of the page
-::  (ui/notifications/<name>), the index by default. Owner only.
-::
-++  serve-page
-  |=  =rail:tarball
-  =/  m  (fiber:fiber:nexus ,~)
-  ^-  form:m
-  =/  eyre-id=@ta  name.rail
-  ;<  [src=@p req=inbound-request:eyre]  bind:m
-    (get-state-as:io ,[src=@p inbound-request:eyre])
-  ;<  our=@p  bind:m  get-our:io
-  ?.  =(src our)
-    ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[403 ~] `(as-octs:mimes:html 'Forbidden')])
-    (pure:m ~)
-  =/  [site=path args=quay:eyre]  (parse-url:http-utils url.request.req)
-  =/  suffix=path
-    %+  skip  (slag (lent `path`/grubbery/inbox) site)
-    |=(seg=@ta =('' seg))
-  =/  filename=@ta
-    ?~  suffix  'index.html'
-    i.suffix
-  ;<  file-view=view:nexus  bind:m
-    (peek:io (nex-road:io rail [%& /ui/notifications filename]) `[/ %mime])
-  ?.  ?=([%file *] file-view)
-    ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[404 ~] `(as-octs:mimes:html 'Not found')])
-    (pure:m ~)
-  =/  =mime  !<(mime (need-vase:tarball sang.file-view))
-  ;<  ~  bind:m  (send-simple:http-res:io eyre-id (mime-response:http-utils mime))
-  (pure:m ~)
-::
 ++  gs
   |=  [jon=json k=@t]
   ^-  @t

@@ -25,7 +25,7 @@
 ::  peers: the usergroups panes of the explorer mounted on /sys/ames
 /&  peers-panes-js  shell/ui/peers/panes.js
 ::  notifications: the service (lib/shell/notifications), its page at
-::  /grubbery/inbox, and its tools nexus (push_notify)
+::  the bell on the home page, and its tools nexus (push_notify)
 /<  notifications  /lib/shell/notifications.hoon
 ::  contacts: the people record (lib/shell/contacts): profiles and
 ::  overlays under /contacts; /sys/link/contacts points at it
@@ -33,10 +33,6 @@
 /<  nib            /lib/inbox.hoon
 /<  nex-tools      /lib/tools.hoon
 /&  notif-bundle   /lib/notifications-bundle/
-/&  notif-icon     shell/ui/notifications/icon.svg
-/&  notif-html     shell/ui/notifications/index.html
-/&  notif-js       shell/ui/notifications/app.js
-/&  notif-css      shell/ui/notifications/style.css
 ::  contacts: the page of the people record (lib/shell/contacts), at
 ::  /grubbery/contacts
 /&  contacts-icon  shell/ui/contacts/icon.svg
@@ -99,11 +95,6 @@
           [%over %& [/ui %'permits.html'] [[/ %mime] permits-html]]
           [%fall %| /ui/peers empty-dir:loader]
           [%over %& [/ui/peers %'panes.js'] [[/ %mime] peers-panes-js]]
-          [%fall %| /ui/notifications empty-dir:loader]
-          [%over %& [/ui/notifications %'index.html'] [[/ %mime] notif-html]]
-          [%over %& [/ui/notifications %'app.js'] [[/ %mime] notif-js]]
-          [%over %& [/ui/notifications %'style.css'] [[/ %mime] notif-css]]
-          [%over %& [/ui/notifications %'icon.svg'] [[/ %mime] notif-icon]]
           [%fall %| /ui/contacts empty-dir:loader]
           [%over %& [/ui/contacts %'index.html'] [[/ %mime] contacts-html]]
           [%over %& [/ui/contacts %'app.js'] [[/ %mime] contacts-js]]
@@ -248,7 +239,7 @@
           ::  /sys/link/notifications points here, so senders poke
           ::  @notifications/main.sig and land on notifications/main.sig.
           ::  The registry and the inbox are user data; the page (under
-          ::  /ui/notifications) is chrome, the home page's bell, not a tile.
+          ::  the notifications service) is chrome, the home page's bell, not a tile.
           [%fall %| /notifications empty-dir:loader]
           [%fall %& [/notifications %'main.sig'] [[/ %sig] ~]]
           [%fall %& [/notifications %'registry.json'] [[/ %json] [%o ~]]]
@@ -316,6 +307,11 @@
           ::
           [[%contacts ~] %'main.sig']
         serve:contacts
+          ::  nautilus/main.sig: a grub asking for a note in the room it
+          ::  stands in. lib/shell/nautilus reads the room off the sender
+          ::
+          [[%nautilus ~] %'main.sig']
+        serve:nautilus
           ::  usergroups.sig: register once, then hold every shell grant
           ::  current — the base /public grant on public.json plus the
           ::  per-group /sys/link shares from permit/link.json — and keep
@@ -599,9 +595,6 @@
           (pure:m ~)
         =/  prefix=path  /grubbery/tiles
         =/  site=path  site:(parse-url:http-utils url.request.req)
-        ::  /grubbery/inbox[/<file>] → the notifications page
-        ?:  ?=([%grubbery %inbox *] site)
-          (serve-page:notifications rail)
         ::  /grubbery/contacts[/<file>] → the people record's page
         ?:  ?=([%grubbery %contacts *] site)
           (serve-page:contacts rail)
@@ -3191,7 +3184,6 @@
   ^-  (list path)
   :~  /apps/grubbery
       /grubbery/tiles
-      /grubbery/inbox
       /grubbery/contacts
       /grubbery/tools
       /grubbery/ball
