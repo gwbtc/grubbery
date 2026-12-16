@@ -3158,24 +3158,40 @@ function setup(root, opts) {
   // seconds: a pane that renders later than that fetches afresh.
   const PRIMES = new Map();
   function primeFor(url) { const p = PRIMES.get(url); if (!p) return null; if (Date.now() - p.at > 10000) { PRIMES.delete(url); return null; } return p.snap; }
+  // Directories warm separately. A file's prime is handed to the viewer as
+  // opts.prime; a listing has no such slot -- the pane fetches it itself --
+  // so the warm answer is kept here and that one fetch looks here first.
+  // Same ten seconds: a pane that renders later reads afresh.
+  const DIRS = new Map();
+  function dirFor(key) { const p = DIRS.get(key); if (!p) return null; if (Date.now() - p.at > 10000) { DIRS.delete(key); return null; } return p.data; }
   function prefetchSpec(spec) {
     const urls = new Set();
+    const dirs = new Set();
     const pane = (p) => { if (!p || !Array.isArray(p.tabs)) return; for (const t of p.tabs) { const e = t && Array.isArray(t.entries) ? t.entries[t.cursor] : null; if (e) entry(e); } };
     const entry = (e) => {
       if (e.div) { pane(e.div.a); pane(e.div.b); return; }
       if (e.pane) { pane(e.pane); return; }
       if (typeof e.path !== 'string' || psIsUrl(e.path)) return;
       const ns = psNs(e.path), a = psArgs(e.path);
-      if (psLink(ns) || ns.endsWith('/') || a.asof || a.case) return;   // an @name, a directory, a past version: the pane does those itself
+      if (psLink(ns) || a.asof || a.case) return;   // an @name, a past version: the pane does those itself
+      if (ns.endsWith('/')) { dirs.add(psUrl(ns) + '?list=1'); return; }
       urls.add(psUrl(ns));
     };
     pane(spec);
-    if (!urls.size || !window.FileView || !window.FileView.prefetch) return Promise.resolve();
-    // one already primed and still live needs no second fetch: a host that
+    // one already warm and still live needs no second fetch: a host that
     // warmed this spec before the walk has done this work already
-    const want = [...urls].filter((u) => !primeFor(u));
-    if (!want.length) return Promise.resolve();
-    return Promise.all(want.map((u) => window.FileView.prefetch(u).then((snap) => { if (snap) PRIMES.set(u, { snap, at: Date.now() }); })));
+    const wantDirs = [...dirs].filter((k) => !dirFor(k));
+    const jobs = wantDirs.map((k) =>
+      fetch(k, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (d && Array.isArray(d.children)) DIRS.set(k, { data: d, at: Date.now() }); })
+        .catch(() => {}));
+    if (urls.size && window.FileView && window.FileView.prefetch) {
+      for (const u of [...urls].filter((x) => !primeFor(x))) {
+        jobs.push(window.FileView.prefetch(u).then((snap) => { if (snap) PRIMES.set(u, { snap, at: Date.now() }); }));
+      }
+    }
+    return jobs.length ? Promise.all(jobs) : Promise.resolve();
   }
   // +psChromeOn / +psSetChrome: is this moment showing the pane's own
   // chrome? (+psChrome is the workspace's stylesheet, further up.)
@@ -3324,7 +3340,9 @@ function setup(root, opts) {
     const dArgs = psArgs(path);
     const listQ = '?list=1' + (dArgs.asof ? '&asof=' + encodeURIComponent(dArgs.asof)
                              : dArgs.case ? '&case=' + encodeURIComponent(dArgs.case) : '');
-    fetch(url + listQ).then((r) => r.ok ? r.json() : Promise.reject(r.status)).then(async (d) => {
+    const warm = dirFor(url + listQ);
+    (warm ? Promise.resolve(warm)
+          : fetch(url + listQ).then((r) => r.ok ? r.json() : Promise.reject(r.status))).then(async (d) => {
       if (!d || !Array.isArray(d.children)) throw 'f';
       psClear(el);
       psAlive(ps, ns);                                                     // it answered: clear any stale dead mark
@@ -5796,6 +5814,17 @@ function setup(root, opts) {
     // it leaves are the ones +restore would otherwise go and get, so warming
     // costs nothing twice and a spec warmed too long ago simply isn't.
     window.PsPrefetch = prefetchSpec;
+    // A host that knows which directory it is about to show can warm that
+    // listing directly: a desktop is a directory, and its contents are what
+    // the walk renders. Same store and same ten seconds as a spec's.
+    window.PsPrefetchDir = (dirUrl) => {
+      const key = String(dirUrl).replace(/\?.*$/, '') + '?list=1';
+      if (dirFor(key)) return Promise.resolve();
+      return fetch(key, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (d && Array.isArray(d.children)) DIRS.set(key, { data: d, at: Date.now() }); })
+        .catch(() => {});
+    };
     window.PsMenu = {
       dir: (dirUrl, route) => dirMenu({ _ctx: { route } }, dirUrl),
       item: (it, dirUrl, route) => itemMenu({ _ctx: { route } }, { ...it, __dir: dirUrl }),
