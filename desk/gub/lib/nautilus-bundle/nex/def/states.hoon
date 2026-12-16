@@ -48,7 +48,6 @@
 ::  the json this nexus ships - the name it answers to, its tile, and the
 ::  roads it asks for. Each is the file beside it.
 ::
-/&  weir-mime  ./weir.json  ::  the roads it asks for, and why
 =,  st
 =<  ^-  nexus:nexus
     |%
@@ -90,10 +89,6 @@
           ==
           [%over %& [/ %'states.js'] [[/ %mime] ui-js]]         ::  the pane
           [%over %& [/ %'icon.svg'] [[/ %mime] ui-icon]]        ::  its mark
-          ::  permissions: the roads it asks for, and what the shell granted
-          ::
-          [%over %& [/ %'weir.json'] [[/ %json] (as-json:loader weir-mime)]]  ::  the roads it asks for, and why
-          [%stay %& [/ %'grant.json']]                          ::  what the shell wrote on approval
       ==
     ::
     ++  on-file
@@ -157,11 +152,34 @@
         |-
         ;<  jon=json  bind:m  (get-state-as:io ,json)
         =/  t=wham  (wham-of jon)
+        ::  a moment that has gone never arrives: behn delivers nothing
+        ::  for an instant already past, so a wham that missed its tick
+        ::  -- the ship was busy, or was not running -- would wait on it
+        ::  for good. Catch up here instead: the word it covered is just
+        ::  as spent as if we had been listening when it ran out.
+        ::
+        ;<  before=@da  bind:m  get-time:io
+        ?:  ?&(?=(^ until.t) (lte u.until.t before))
+          ;<  ~  bind:m  (tell-stale t)
+          ;<  ~  bind:m
+            %-  replace:io
+            %-  json-of
+            (arm (kind-for rule.t) t(health ~, at before, idx +(idx.t)) before)
+          $
         ;<  ~  bind:m
           ?~  until.t  (pure:m ~)
           (send-wait:io u.until.t)
         ;<  what=(each ~ sage:tarball)  bind:m  take-ring-or-order
         ;<  now=@da  bind:m  get-time:io
+        ::  every ring is news. A rule names occurrences, not one
+        ::  event: a wham tracked every three days that nobody has
+        ::  spoken for is a fresh thing to look at on each tick, and the
+        ::  tick is the whole reason the rule was written. An order is
+        ::  not news -- someone saying where a wham stands is looking at
+        ::  it already.
+        ;<  ~  bind:m
+          ?.  ?=(%& -.what)  (pure:m ~)
+          (tell-stale t)
         =/  next=wham
           ::  the kind comes from the rule being armed, which on a rerule
           ::  is the NEW one, not the rule the wham arrived with
@@ -304,6 +322,44 @@
       [%done %| sage.u.in]
     [%skip ~]
   ==
+::  +notify-target: the rooms' poke surface, reached by walking up to
+::  the shell this room hangs off
+::
+::    Not by name: nautilus is the shell itself rather than a service
+::    standing beside it, and a states instance only ever stands inside
+::    one. The poke stays within /nautilus, which is the governor of
+::    both ends, so it crosses no boundary that could refuse it.
+::
+++  notify-target
+  (ancestor-road:io [/ %shell] [%& /nautilus %'main.sig'])
+::  +tell-stale: a wham has gone back to not-known, and that is worth
+::  looking at.
+::
+::    The note names no room: nautilus reads that off the poke's own
+::    address.
+::
+++  tell-stale
+  |=  t=wham
+  =/  m  (fiber:fiber:nexus ,~)
+  ^-  form:m
+  ;<  nt=road:tarball  bind:m  notify-target
+  ::  a moment is a place to look, and the place to look at a wham that
+  ::  has gone quiet is the record it stands in: this grub is
+  ::  <instance>/whams/<id>, so the instance is its directory less the
+  ::  whams it holds. Opening the note puts the list in front of you
+  ::  rather than the one grub or the room's door.
+  ::
+  ;<  here=rail:tarball  bind:m  get-here-abs:io
+  ;<  *  bind:m
+    %+  poke-soft:io  nt
+    :-  [/ %json]
+    %-  pairs:enjs:format
+    :~  ['do' s+'note']
+        ['title' s+name.t]
+        ['body' s+'is no longer known']
+        ['moment' s+(crip (spud (snip path.here)))]
+    ==
+  (pure:m ~)
 ::  +kinds: every rule a wham can be tracked on, by name.
 ::
 ::  The gates come from the imports at the top of this file, so this map
