@@ -4616,30 +4616,23 @@
 ::
 ::    The cold half of a read -- the lobe the content lives under -- so a
 ::    queued take carries the content it names and cannot have it
-::    collected out from under it. ~ when there is nothing there to cite.
+::    collected out from under it. ~ when there is nothing there to cite,
+::    and always for a directory: hydrating one reads every grub under it,
+::    and a write of n grubs queues n waves, so the watcher would pay for
+::    the whole tree n times. It peeks for what it wants.
 ::
 ++  cite-at
   |=  [=lane:tarball conv=(unit blot:tarball)]
   ^-  (unit cite:nexus)
-  ?-    -.lane
-      %|
-    =/  dest=path  p.lane
-    =/  node  (~(get of born) dest)
-    ?~  node  ~
-    =/  got  (ram:hon:hist:nexus fold.u.node)
-    ?~  got  ~
-    :^  ~  %ball  (wave-from-born:nexus (~(dip of born) dest))
-    [lobe.pace.val.u.got %.y dest]
-      %&
-    =/  dest=rail:tarball  p.lane
-    =/  node  (~(get of born) path.dest)
-    ?~  node  ~
-    =/  sk=hist:nexus  (fall (~(get by file.u.node) name.dest) *hist:nexus)
-    =/  got  (ram:hon:hist:nexus sk)
-    ?~  got  ~
-    :^  ~  %file  (fall (top:hist:nexus sk) *cass:clay)
-    [lobe.pace.val.u.got conv path.dest]
-  ==
+  ?:  ?=(%| -.lane)  ~
+  =/  dest=rail:tarball  p.lane
+  =/  node  (~(get of born) path.dest)
+  ?~  node  ~
+  =/  sk=hist:nexus  (fall (~(get by file.u.node) name.dest) *hist:nexus)
+  =/  got  (ram:hon:hist:nexus sk)
+  ?~  got  ~
+  :^  ~  %file  (fall (top:hist:nexus sk) *cass:clay)
+  [lobe.pace.val.u.got conv path.dest]
 ::  +cite-to-view: the content a cite stands for, resolved from the silo.
 ::
 ::    A cite is the cold form of a read: a lobe and where it was read,
