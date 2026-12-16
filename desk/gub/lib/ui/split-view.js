@@ -183,9 +183,17 @@ class SplitView extends HTMLElement {
   get #min() { return Number(this.getAttribute('min')) || 80; }
   get #max() { return Number(this.getAttribute('max')) || Infinity; }
 
-  // current primary size in px, resolved from the size attribute
+  // the size as written: a length, or a share of the box
+  get #raw() { return this.getAttribute('size') || '240px'; }
+
+  // current primary size in px, resolved from the size attribute.
+  //
+  // A share needs a box to be a length, and before the first layout there
+  // is none -- so this answers 0 for one. Only ask where a measurement is
+  // what you want (a drag, a nudge); +layout hands a share to CSS instead,
+  // which has the box whenever it paints.
   get #size() {
-    const raw = this.getAttribute('size') || '240px';
+    const raw = this.#raw;
     if (raw.endsWith('%')) {
       const box = this.#vertical ? this.clientHeight : this.clientWidth;
       return (parseFloat(raw) / 100) * box;
@@ -211,7 +219,14 @@ class SplitView extends HTMLElement {
       // grid needs 4 tracks now (rail is a real cell); reorder slots via order
       this.#applyOrder(true);
     } else {
-      const p = Math.max(this.#min, Math.min(this.#max, this.#size)) + 'px';
+      // a share stays a share: resolving it here against a box that may
+      // not exist yet is how a restored layout came back with every pane
+      // at its minimum. CSS resolves it when it paints, and it keeps the
+      // proportion when the window changes rather than freezing a px.
+      const top = this.#max === Infinity ? '100%' : this.#max + 'px';
+      const p = this.#raw.endsWith('%')
+        ? `clamp(${this.#min}px, ${this.#raw}, ${top})`
+        : Math.max(this.#min, Math.min(this.#max, this.#size)) + 'px';
       track = this.#primaryStart ? `${p} ${hs} 1fr` : `1fr ${hs} ${p}`;
       this.#applyOrder(false);
     }
