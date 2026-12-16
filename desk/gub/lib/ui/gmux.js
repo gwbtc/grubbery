@@ -1589,7 +1589,7 @@ class Gmux extends HTMLElement {
       const a = d.a, b = d.b;
       d.a = b; d.b = a;
       d.a.parent = { div: d, slot: 'a' }; d.b.parent = { div: d, slot: 'b' };
-      d.ratio = 1 - d.ratio;                           // each pane keeps its share of the division
+      d.ratio = this.#ratio(1 - this.#ratio(d.ratio)); // each pane keeps its share of the division
       if (d.fold) d.fold = d.fold === 'a' ? 'b' : 'a'; // the folded one stays the folded one
       if (d.last) d.last = d.last === 'a' ? 'b' : 'a';
       this.#placePane(d.a, d.sv, 'start'); this.#placePane(d.b, d.sv, 'end');
@@ -2004,6 +2004,24 @@ class Gmux extends HTMLElement {
   // after moving an entry into a new owner, fix the division's owner backref.
   #reparentDiv(entry, owner) { if (!entry) return; if (entry.div) entry.div.owner = owner; else if (entry.pane) entry.pane.parent = { host: owner, slot: 'a' }; }
 
+  // ---- division ratio ------------------------------------------------
+  //
+  // A division is two shares of one whole: a takes ratio, b takes the
+  // rest, so the pair sums to 1 by construction and only one number is
+  // ever stored. The invariant is that the number sits strictly inside
+  // the whole -- a share of none or all is not a division.
+  //
+  // Everything outside that is a division we cannot honour: NaN from a
+  // measure taken at zero width, a value out of range, a workspace
+  // written by hand or by an older build. An even split is the one
+  // answer that needs no information to be right, so a ratio we cannot
+  // trust becomes one rather than reaching the layout and turning into
+  // "NaN%", which split-view drops for its own default -- that is the
+  // reload that comes back divided differently.
+  //
+  #ratio(r) {
+    return (typeof r === 'number' && isFinite(r) && r > 0 && r < 1) ? r : 0.5;
+  }
   // ---- division layout (ratio + fold → split-view) ----
 
   #applyDivLayout(div) {
@@ -2044,7 +2062,7 @@ class Gmux extends HTMLElement {
     const div = e.target && e.target.__psdiv;
     // ignore resize while folded: `primary` points at the collapsed (end) side, so
     // the reported size is that side's — storing it would invert the ratio.
-    if (div && !div.fold) { const dim = div.dir === 'horizontal' ? e.target.clientWidth : e.target.clientHeight; if (dim) div.ratio = Math.max(0.02, Math.min(0.98, (e.detail?.size ?? 0) / dim)); }
+    if (div && !div.fold) { const dim = div.dir === 'horizontal' ? e.target.clientWidth : e.target.clientHeight; if (dim) div.ratio = this.#ratio(Math.max(0.02, Math.min(0.98, (e.detail?.size ?? 0) / dim))); }
     this.#reposition(); this.#persist();
   };
   #onSvCollapse = (e) => {
@@ -2478,7 +2496,7 @@ class Gmux extends HTMLElement {
   }
   #serEntry(e) {
     const name = e.name || undefined;
-    if (e.div) return { name, div: { dir: e.div.dir, ratio: e.div.ratio, fold: e.div.fold || undefined, src: e.div.src || undefined, a: this.#serPane(e.div.a), b: this.#serPane(e.div.b) } };
+    if (e.div) return { name, div: { dir: e.div.dir, ratio: this.#ratio(e.div.ratio), fold: e.div.fold || undefined, src: e.div.src || undefined, a: this.#serPane(e.div.a), b: this.#serPane(e.div.b) } };
     if (e.pane) return { name, pane: Object.assign(this.#serPane(e.pane), { src: e.src || undefined }) };
     return name ? { path: e.path, name } : { path: e.path };
   }
@@ -2502,7 +2520,7 @@ class Gmux extends HTMLElement {
     const s = spec.div;
     const sv = document.createElement('split-view');
     sv.setAttribute('orientation', s.dir || 'horizontal'); sv.setAttribute('min', '40');
-    const div = { dir: s.dir || 'horizontal', ratio: typeof s.ratio === 'number' ? s.ratio : 0.5, fold: s.fold || null, src: s.src || null, a: null, b: null, sv, owner: hostPane || null };
+    const div = { dir: s.dir || 'horizontal', ratio: this.#ratio(s.ratio), fold: s.fold || null, src: s.src || null, a: null, b: null, sv, owner: hostPane || null };
     sv.__psdiv = div;
     // a side is a pane. A side written as a bare {div} (the natural way to
     // nest splits by hand) is taken as a bar-less pane holding that division
