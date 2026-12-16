@@ -140,7 +140,12 @@
   ::  the ship. An argument must never be able to do that, and tests live
   ::  under /tests anyway (nexus-side suites are build products, read
   ::  from the artifact, not run from here).
-  ?.  ?=([%tests *] test-path)
+  ::
+  ::  the check gets its own face because testing .test-path in the
+  ::  ?. narrows it to %tests, and the +snoc below then nest-fails.
+  ::
+  =/  under-tests=?  ?=([%tests *] test-path)
+  ?.  under-tests
     %-  pure:m
     :-  %error
     'path must be under /tests (a nexus suite is a build product, not a clay build)'
