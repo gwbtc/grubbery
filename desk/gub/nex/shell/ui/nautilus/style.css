@@ -1616,7 +1616,37 @@ dialog h2 { padding-right: 30px; }
   border: 1px solid var(--ws-line);
   border-radius: 8px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+  /* it opens upward off the bar, so what it can use is the window above
+     the bar and no more. Without this it grew past the top of the screen
+     and the oldest rows were unreachable. */
+  max-height: min(380px, calc(100vh - var(--bar-h) - 24px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
+/* the heading holds the switch between this room's notes and the ship's,
+   so it stays put while the list under it moves */
+#note-list .head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--ws-raise);
+}
+#note-list .head .scope {
+  all: unset;
+  cursor: pointer;
+  padding: 1px 6px;
+  border: 1px solid var(--ws-line);
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--ws-mid);
+}
+#note-list .head .scope:hover { color: var(--ws-ink); border-color: var(--ws-mid); }
 
 
 #ways .none,

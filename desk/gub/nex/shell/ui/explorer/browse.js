@@ -3171,7 +3171,11 @@ function setup(root, opts) {
     };
     pane(spec);
     if (!urls.size || !window.FileView || !window.FileView.prefetch) return Promise.resolve();
-    return Promise.all([...urls].map((u) => window.FileView.prefetch(u).then((snap) => { if (snap) PRIMES.set(u, { snap, at: Date.now() }); })));
+    // one already primed and still live needs no second fetch: a host that
+    // warmed this spec before the walk has done this work already
+    const want = [...urls].filter((u) => !primeFor(u));
+    if (!want.length) return Promise.resolve();
+    return Promise.all(want.map((u) => window.FileView.prefetch(u).then((snap) => { if (snap) PRIMES.set(u, { snap, at: Date.now() }); })));
   }
   // +psChromeOn / +psSetChrome: is this moment showing the pane's own
   // chrome? (+psChrome is the workspace's stylesheet, further up.)
@@ -5787,6 +5791,11 @@ function setup(root, opts) {
     // through el._ctx.route, so a shim whose route() is the host's opener
     // gets the same menu doing the same things somewhere there are none.
     window.PsWait = psWait;
+    // What a host can reach to make a walk instant: the same up-front fetch
+    // a restore does, run early on a spec the host already holds. The primes
+    // it leaves are the ones +restore would otherwise go and get, so warming
+    // costs nothing twice and a spec warmed too long ago simply isn't.
+    window.PsPrefetch = prefetchSpec;
     window.PsMenu = {
       dir: (dirUrl, route) => dirMenu({ _ctx: { route } }, dirUrl),
       item: (it, dirUrl, route) => itemMenu({ _ctx: { route } }, { ...it, __dir: dirUrl }),

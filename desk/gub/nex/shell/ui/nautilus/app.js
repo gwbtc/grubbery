@@ -1710,16 +1710,25 @@ function unseen(where = here) {
   return noted(where).filter((n) => n.seen !== true);
 }
 
+// Whether the drop-up is showing this room's notes or every note the ship
+// holds. A note names the rooms it is for and may name none, so "this room"
+// is a reading of one list rather than a list of its own -- the toggle moves
+// between two readings and fetches nothing.
+let notesEverywhere = false;
+
 function paintNotes() {
-  const out = noted();
+  const out = notesEverywhere ? notes.slice() : noted();
   if (out.length === 0) {
-    els.notes.replaceChildren(heading('Notifications'), Object.assign(
+    els.notes.replaceChildren(notesHead(), Object.assign(
       document.createElement('p'),
-      { className: 'none', textContent: 'Nothing has happened here yet.' },
+      { className: 'none',
+        textContent: notesEverywhere
+          ? 'Nothing has happened yet.'
+          : 'Nothing has happened here yet.' },
     ));
     return;
   }
-  els.notes.replaceChildren(heading('Notifications'), ...out.map((n) => {
+  els.notes.replaceChildren(notesHead(), ...out.map((n) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'note' + (n.seen === true ? ' seen' : '');
@@ -1795,6 +1804,24 @@ function myFloor() {
 
 // +heading: the one line at the top of a drop-up saying what the list is.
 // Not a row: it is the only thing in the card you cannot walk to.
+function notesHead() {
+  const p = heading('Notifications');
+  const t = document.createElement('button');
+  t.type = 'button';
+  t.className = 'scope';
+  t.textContent = notesEverywhere ? 'Everywhere' : 'This room';
+  t.title = notesEverywhere
+    ? 'Showing every note. Click for this room only.'
+    : 'Showing this room. Click for everywhere.';
+  t.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    notesEverywhere = !notesEverywhere;
+    paintNotes();
+  });
+  p.appendChild(t);
+  return p;
+}
+
 function heading(says) {
   const p = document.createElement('p');
   p.className = 'head';
@@ -3721,6 +3748,15 @@ function pick(name) {
   picked = name;
   for (const g of map.querySelectorAll('.node[data-room]')) {
     g.classList.toggle('picked', g.dataset.room === picked);
+  }
+  // read the room before standing in it. Picking one is the step before
+  // walking in, so the files its desktop shows are fetched now and the
+  // walk finds them in hand. The arrangement itself rides in with the
+  // room, so this costs one round of reads and nothing else; if the walk
+  // never comes, the primes lapse on their own.
+  if (picked !== null && typeof window.PsPrefetch === 'function') {
+    const spec = workOf(picked);
+    if (spec) window.PsPrefetch(spec).catch(() => {});
   }
 }
 
