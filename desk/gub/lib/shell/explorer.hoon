@@ -272,7 +272,7 @@
   ?.  ?=([%ball *] dir-view)
     ::  spelled as a fold and there is none: nothing to fall back to
     ?:  slashed
-      ;<  ~  bind:m  (send-missing eyre-id raw-path args (wants-html req))
+      ;<  ~  bind:m  (send-missing eyre-id raw-path args)
       (pure:m ~)
     ::  Not a directory — try parent for file view
     ?~  raw-path
@@ -291,17 +291,17 @@
       ::  fails on its own peek.
       ?:  =('POST' method.request.req)
         (handle-post eyre-id raw-path ~ *ball:tarball req)
-      ;<  ~  bind:m  (send-missing eyre-id raw-path args (wants-html req))
+      ;<  ~  bind:m  (send-missing eyre-id raw-path args)
       (pure:m ~)
     ?:  =('POST' method.request.req)
       (handle-post eyre-id raw-path ~ ball.par-view req)
-    (handle-get eyre-id raw-path %.n ~ ball.par-view wave.par-view args (wants-html req))
+    (handle-get eyre-id raw-path %.n ~ ball.par-view wave.par-view args)
   ;<  dir-weir=(unit weir:nexus)  bind:m
     (read-weir-from-parent raw-path)
   ?:  =('POST' method.request.req)
     (handle-post eyre-id raw-path dir-weir ball.dir-view req)
   ~?  dbg  %explorer-handle-get-start
-  (handle-get eyre-id raw-path %.y dir-weir ball.dir-view wave.dir-view args (wants-html req))
+  (handle-get eyre-id raw-path %.y dir-weir ball.dir-view wave.dir-view args)
 ::  +dbg: the routine traces print only when this is yes. It lives in this
 ::  helper core, where the nexus core above can see it.
 ::
@@ -471,7 +471,7 @@
 ::  ?info=1 ask itself gets that json; tools and fetches get plain text.
 ::
 ++  send-missing
-  |=  [eyre-id=@ta pax=path args=(list [key=@t value=@t]) html-ok=?]
+  |=  [eyre-id=@ta pax=path args=(list [key=@t value=@t])]
   =/  m  (fiber:fiber:nexus ,~)
   ^-  form:m
   ?:  ?=(^ (get-key:kv:html-utils 'info' args))
@@ -481,9 +481,7 @@
         ['name' s+?~(pax '' (rear pax))]
         ['path' s+(crip ?~(pax "/" (trip (spat pax))))]
     ==
-  ?.  html-ok
-    (send-simple:http-res:io eyre-id [[404 ~] `(as-octs:mimes:html 'Not found')])
-  (send-simple:http-res:io eyre-id [[404 ~[['content-type' 'text/html']]] `q.view-html])
+  (send-simple:http-res:io eyre-id [[404 ~] `(as-octs:mimes:html 'Not found')])
 ::
 ::  The workspace stream. GET /grubbery/explorer/sse opens one SSE
 ::  connection for a page; its first event is `session <id>`. The page
@@ -1154,13 +1152,6 @@
   ?.  ?=(%& -.res)  (pure:m ~)
   (pure:m (to-wain:format (en:json:html p.res)))
 ::
-++  wants-html
-  |=  req=inbound-request:eyre
-  ^-  ?
-  =/  acc=(unit @t)  (get-header:http 'accept' header-list.request.req)
-  ?~  acc  %.n
-  ?=(^ (find "text/html" (trip u.acc)))
-::
 ::  +texty-mite: is this mime type sensibly shown/edited as text?
 ::
 ++  texty-mite
@@ -1362,7 +1353,7 @@
 ::  Handle GET requests
 ::
 ++  handle-get
-  |=  [eyre-id=@ta tree-path=path is-dir=? dir-weir=(unit weir:nexus) ball=ball:tarball ball-wave=wave:nexus args=(list [key=@t value=@t]) html-ok=?]
+  |=  [eyre-id=@ta tree-path=path is-dir=? dir-weir=(unit weir:nexus) ball=ball:tarball ball-wave=wave:nexus args=(list [key=@t value=@t])]
   =/  m  (fiber:fiber:nexus ,~)
   ^-  form:m
   ~?  dbg  [%explorer-peek tree-path]
@@ -1397,12 +1388,6 @@
         ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[404 ~] `(as-octs:mimes:html 'Not found')])
         (pure:m ~)
       ;<  ~  bind:m  (send-json eyre-id 200 (tree-json ball.deep))
-      (pure:m ~)
-    ::  browsers get the static browse app immediately — it fetches
-    ::  ?list=1 itself. Everything below (time, conversions, font) is
-    ::  only needed to BUILD the listing.
-    ?:  &(html-ok ?=(~ (get-key:kv:html-utils 'list' args)))
-      ;<  ~  bind:m  (send-simple:http-res:io eyre-id (mime-response:http-utils browse-html))
       (pure:m ~)
     ~?  dbg  %explorer-get-time
     ;<  now=@da  bind:m  get-time:io
@@ -1512,7 +1497,7 @@
     ?~  fil.ball  ~
     (find-grub name u.fil.ball)
   ?~  content-data
-    ;<  ~  bind:m  (send-missing eyre-id tree-path args html-ok)
+    ;<  ~  bind:m  (send-missing eyre-id tree-path args)
     (pure:m ~)
   =/  str  |=(t=tape `json`s+(crip t))
   =/  info-param=(unit @t)  (get-key:kv:html-utils 'info' args)
@@ -1520,10 +1505,13 @@
   =/  view-param=(unit @t)  (get-key:kv:html-utils 'view' args)
   =/  pretty-param=(unit @t)  (get-key:kv:html-utils 'pretty' args)
   ::  the static file shell (view.html + view.js): it asks ?info=1 for
-  ::  what it is and ?raw=1 for the bytes. Default when a browser asks
-  ::  for html; ?view=1 forces it; ?raw ?info ?pretty bypass it.
+  ::  what it is and ?raw=1 for the bytes. Asked for by name with
+  ::  ?view=1; ?raw ?info ?pretty bypass it. A browser arriving here
+  ::  with no view asked for gets the data, because the ball is data --
+  ::  the pages that show it live at /grubbery/explorer and
+  ::  /grubbery/nautilus.
   ?:  ?&  ?=(~ raw-param)  ?=(~ info-param)  ?=(~ pretty-param)
-          |(?=(^ view-param) html-ok)
+          ?=(^ view-param)
       ==
     ;<  ~  bind:m  (send-simple:http-res:io eyre-id (mime-response:http-utils view-html))
     (pure:m ~)

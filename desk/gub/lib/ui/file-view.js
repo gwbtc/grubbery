@@ -173,7 +173,7 @@
       '<div id="missing" style="display:none">' +
         '<h1>nothing here</h1>' +
         '<p id="missing-path"></p>' +
-        '<p><a id="missing-up" href="/grubbery/ball">back</a></p>' +
+        '<p><a id="missing-up" href="/grubbery/explorer">back</a></p>' +
       '</div>' +
       '<div id="unviewable" style="display:none">' +
         '<h1 id="unviewable-title"></h1>' +
