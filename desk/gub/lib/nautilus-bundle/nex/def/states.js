@@ -11,13 +11,14 @@ export const panes = (function () {
   'use strict';
   const CSS_ID = 'def-states-css';
   const CSS = `.def-states {
-  --bg: #111;
-  --panel: #191919;
-  --line: #262626;
-  --text: #eee;
-  --dim: #8a8a8a;
-  --ok: #3fae74;
-  --bad: #d4564f;
+  --bg: var(--ws-ground, #16161a);
+  --panel: var(--ws-raise, #1e1e24);
+  --hover: var(--ws-hover, #26262e);
+  --line: var(--ws-line, #2e2e38);
+  --text: var(--ws-ink, #e8e8ea);
+  --dim: var(--ws-dim, #7a7a84);
+  --good: var(--ok, #3fae74);
+  --bad: var(--ws-bad, #e08a8a);
   --unknown: #d9a227;
 }
 .def-states, .def-states * { box-sizing: border-box; }
@@ -27,64 +28,72 @@ export const panes = (function () {
 
 .def-states [hidden] { display: none !important; }
 .def-states {
-  margin: 0 auto;
-  padding: 32px 20px 80px;
-  max-width: 660px;
-  background: var(--bg);
+  min-height: 100%;
+  background: transparent;
   color: var(--text);
   font: 16px/1.5 -apple-system, system-ui, sans-serif;
 }
+.def-states .sheet {
+  padding: 14px 12px 40px;
+}
 .def-states header h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: 15px;
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
 .def-states #summary {
-  margin: 4px 0 24px;
+  margin: 2px 0 12px;
   color: var(--dim);
-  font-size: 14px;
+  font-size: 12px;
 }
 .def-states ul { margin: 0; padding: 0; list-style: none; }
 .def-states li {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 11px 13px;
-  margin-bottom: 8px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 9px;
+  gap: 10px;
+  padding: 0 10px;
+  height: 28px;
+  border-bottom: 1px solid var(--line);
 }
+.def-states li {
+  background: color-mix(in srgb, var(--bg) calc(var(--ws-surface, 0.72) * 100%), transparent);
+}
+.def-states li:hover { background: var(--hover); }
 
-/* an unknown thing is the one to go and look at */
+/* an unknown thing is the one to go and look at: it keeps the ink,
+   and the rest step back rather than the unknown stepping forward */
 
-.def-states li.unknown { border-color: #44341a; }
-.def-states li.unknown button.name { color: var(--text); }
-.def-states li:not(.unknown) button.name { color: #b4b4b4; }
-.def-states .what { flex: 1; min-width: 0; }
+.def-states li:not(.unknown) button.name { color: var(--dim); }
 
 /* the name opens the editor, so it is a button that does not look like one */
 
 .def-states button.name {
-  display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: inherit;
+  font: 13px -apple-system, system-ui, sans-serif;
   text-align: left;
-  color: inherit;
+  color: var(--text);
   background: none;
   border: none;
   cursor: pointer;
 }
 .def-states button.name:hover { text-decoration: underline; text-decoration-color: var(--dim); }
-.def-states .told {
-  display: block;
+
+/* the countdown: monospace and tabular so the digits do not jitter as
+   the minutes run down, and the column stays a column */
+
+.def-states .when {
+  flex: none;
   color: var(--dim);
-  font-size: 12.5px;
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
 }
+.def-states li.unknown .when { color: var(--unknown); }
 .def-states .acts {
   flex: none;
   display: flex;
@@ -98,11 +107,11 @@ export const panes = (function () {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   font: inherit;
-  font-size: 14px;
+  font-size: 11px;
   line-height: 1;
   border-radius: 50%;
   border: 1.5px solid currentColor;
@@ -111,7 +120,7 @@ export const panes = (function () {
   opacity: 0.45;
   transition: opacity 0.12s, background 0.12s;
 }
-.def-states button.mark.ok { color: var(--ok); }
+.def-states button.mark.ok { color: var(--good); }
 .def-states button.mark.unknown { color: var(--unknown); }
 .def-states button.mark.bad { color: var(--bad); }
 .def-states button.mark:hover { opacity: 1; }
@@ -119,22 +128,22 @@ export const panes = (function () {
   opacity: 1;
   background: currentColor;
 }
-.def-states button.mark.said.ok { color: var(--ok); }
+.def-states button.mark.said.ok { color: var(--good); }
 .def-states button.mark.said.unknown { color: var(--unknown); }
 .def-states button.mark.said.bad { color: var(--bad); }
 /* the glyph has to come back off the filled disc */
 
-.def-states button.mark.said { -webkit-text-fill-color: #111; }
+.def-states button.mark.said { -webkit-text-fill-color: var(--bg); }
 .def-states button.mark:disabled { cursor: default; }
 .def-states button.drop {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 30px;
-  margin-left: 3px;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
   padding: 0;
-  color: #5c5c5c;
+  color: var(--dim);
   background: none;
   border: none;
   cursor: pointer;
@@ -162,24 +171,24 @@ export const panes = (function () {
 }
 .def-states #name { flex: 1; min-width: 0; }
 .def-states #goodFor { flex: none; }
-.def-states input:focus, .def-states select:focus { outline: none; border-color: #3d6d55; }
+.def-states input:focus, .def-states select:focus { outline: none; border-color: var(--good); }
 .def-states button.submit {
   font: inherit;
   font-size: 14px;
   color: var(--text);
-  background: #232323;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 9px 14px;
   cursor: pointer;
 }
-.def-states button.submit:hover { border-color: var(--ok); color: var(--ok); }
+.def-states button.submit:hover { border-color: var(--good); color: var(--good); }
 .def-states #error {
   margin-top: 16px;
   padding: 10px 12px;
-  border: 1px solid #4a2a28;
+  border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line));
   border-radius: 7px;
-  color: #e09a95;
+  color: var(--bad);
   font-size: 13px;
   white-space: pre-wrap;
 }
@@ -226,7 +235,7 @@ export const panes = (function () {
   border-radius: 6px;
   cursor: pointer;
 }
-.def-states #editClose:hover { color: var(--text); background: #262626; }
+.def-states #editClose:hover { color: var(--text); background: var(--hover); }
 
 /* the tab strip sits on the body's top edge */
 
@@ -250,7 +259,7 @@ export const panes = (function () {
 .def-states dialog#edit nav button:hover { color: var(--text); }
 .def-states dialog#edit nav button[aria-selected="true"] {
   color: var(--text);
-  border-bottom-color: var(--ok);
+  border-bottom-color: var(--good);
 }
 .def-states dialog#edit section { padding: 6px 18px 2px; }
 
@@ -258,7 +267,7 @@ export const panes = (function () {
 
 .def-states .group {
   padding: 14px 0;
-  border-bottom: 1px solid #202020;
+  border-bottom: 1px solid var(--line);
 }
 .def-states .group:last-of-type { border-bottom: none; }
 .def-states .group h3 {
@@ -309,13 +318,13 @@ export const panes = (function () {
   gap: 4px;
   padding: 4px 7px;
   font-size: 12.5px;
-  background: #202020;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 5px;
   cursor: pointer;
 }
-.def-states .days input { margin: 0; accent-color: var(--ok); }
-.def-states .days label:has(input:checked) { border-color: var(--ok); color: var(--ok); }
+.def-states .days input { margin: 0; accent-color: var(--good); }
+.def-states .days label:has(input:checked) { border-color: var(--good); color: var(--good); }
 
 /* the three marks, at the size of a thing you actually press */
 
@@ -351,21 +360,21 @@ export const panes = (function () {
   gap: 8px;
   padding: 14px 18px;
   border-top: 1px solid var(--line);
-  background: #161616;
+  background: var(--bg);
 }
 .def-states dialog#edit footer .spacer { flex: 1; }
 .def-states dialog#edit footer button {
   font: inherit;
   font-size: 14px;
   color: var(--text);
-  background: #232323;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 8px 14px;
   cursor: pointer;
 }
-.def-states dialog#edit footer button.submit:hover { border-color: var(--ok); color: var(--ok); }
-.def-states dialog#edit footer button.danger { color: #c98b86; }
+.def-states dialog#edit footer button.submit:hover { border-color: var(--good); color: var(--good); }
+.def-states dialog#edit footer button.danger { color: var(--bad); }
 .def-states dialog#edit footer button.danger:hover { border-color: var(--bad); color: var(--bad); }
 
 /* ---- the confirm --------------------------------------------------------- */
@@ -405,13 +414,13 @@ export const panes = (function () {
   font: inherit;
   font-size: 14px;
   color: var(--text);
-  background: #232323;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 8px 14px;
   cursor: pointer;
 }
-.def-states dialog#confirm footer button.danger { color: #c98b86; }
+.def-states dialog#confirm footer button.danger { color: var(--bad); }
 .def-states dialog#confirm footer button.danger:hover { border-color: var(--bad); color: var(--bad); }
 
 /* a control waiting on the ship, with the shell's spinner */
@@ -422,7 +431,7 @@ export const panes = (function () {
   display: inline-block;
   width: 13px;
   height: 13px;
-  border: 2px solid #3a3a3a;
+  border: 2px solid var(--line);
   border-top-color: var(--dim);
   border-radius: 50%;
   animation: def-states-spin 0.8s linear infinite;
@@ -448,7 +457,8 @@ export const panes = (function () {
   border-width: 3px;
 }
 `;
-  const HTML = `<header>
+  const HTML = `<div class="sheet">
+<header>
   <h1>States</h1>
   <p id="summary">&hellip;</p>
 </header>
@@ -465,6 +475,7 @@ export const panes = (function () {
 
 
 <p id="error" hidden></p>
+</div>
 
 <!-- the editor: a thing on one tab, the clock it runs on the other -->
 <dialog id="edit">
@@ -591,12 +602,13 @@ export const panes = (function () {
 </dialog>`;
 
   function mount(root, opts) {
-    if (!document.getElementById(CSS_ID)) {
-      const s = document.createElement('style');
-      s.id = CSS_ID;
-      s.textContent = CSS;
-      document.head.appendChild(s);
+    let sheet = document.getElementById(CSS_ID);
+    if (!sheet) {
+      sheet = document.createElement('style');
+      sheet.id = CSS_ID;
+      document.head.appendChild(sheet);
     }
+    if (sheet.textContent !== CSS) sheet.textContent = CSS;
     opts = opts || {};
     // opts.url is a ball url; the namespace path under it is what the
     // poke api takes, and the room is the directory two above this one
@@ -825,15 +837,7 @@ export const panes = (function () {
       // a wham is measured in hours, so the browser's clock stands
       skew = 0;
 
-      whams = (body.whams || []).map((t) => ({
-        id: t.id,
-        name: t.name,
-        ok: t.ok === undefined ? null : t.ok,
-        at: t.at_ms,
-        until: t.until_ms === null || t.until_ms === undefined ? null : t.until_ms,
-        idx: Number(t.idx) || 0,
-        rule: t.rule || null,
-      }));
+      whams = (body.whams || []).map(received);
 
       loaded = true;
       els.error.hidden = true;
@@ -857,6 +861,33 @@ export const panes = (function () {
       waking = setTimeout(() => load().catch(fail), Math.min(next - now() + 1000, 2 ** 31 - 1));
     }
 
+    function received(t) {
+      return {
+        id: t.id,
+        name: t.name,
+        ok: t.ok === undefined ? null : t.ok,
+        at: t.at_ms,
+        until: t.until_ms === null || t.until_ms === undefined ? null : t.until_ms,
+        idx: Number(t.idx) || 0,
+        rule: t.rule || null,
+      };
+    }
+
+    // one wham as it now stands. Gone means forgotten, and it leaves.
+    async function refresh(id) {
+      const res = await fetch(`${BALL}/whams/${id}`, { cache: 'no-store' });
+      const at = whams.findIndex((w) => w.id === id);
+      if (!res.ok) {
+        if (at !== -1) whams.splice(at, 1);
+      } else {
+        const t = received(Object.assign({ id: id }, await res.json()));
+        if (at === -1) whams.push(t);
+        else whams[at] = t;
+      }
+      render();
+      wake();
+    }
+
     async function command(body) {
       // POST do and a poke at main.sig ended in the same +apply, so this is
       // the same command by the only road a per-room instance has
@@ -866,7 +897,8 @@ export const panes = (function () {
         body: JSON.stringify(Object.assign({ room: ROOM }, body)),
       });
       if (!res.ok) throw new Error(await res.text());
-      await load();
+      if (body.id) await refresh(body.id);
+      else await load();
     }
 
     // ---- the list ------------------------------------------------------------
@@ -893,26 +925,21 @@ export const panes = (function () {
     function row(t) {
       const li = document.createElement('li');
       li.className = standing(t);
-
-      const what = document.createElement('span');
-      what.className = 'what';
-
-      const name = document.createElement('button');
-      name.type = 'button';
-      name.className = 'name';
-      name.textContent = t.name;
-      name.title = 'Edit';
-      name.addEventListener('click', () => openEditor(t));
-
-      const under = document.createElement('span');
-      under.className = 'told';
-      under.textContent = [
+      li.title = [
         told(t),
         t.until === null ? null : moment(t.until),
         ruleSays(t.rule),
       ].filter((part) => part !== null).join(' · ');
 
-      what.append(name, under);
+      const name = document.createElement('button');
+      name.type = 'button';
+      name.className = 'name';
+      name.textContent = t.name;
+      name.addEventListener('click', () => openEditor(t));
+
+      const when = document.createElement('span');
+      when.className = 'when';
+      when.textContent = countdown(t);
 
       const acts = document.createElement('span');
       acts.className = 'acts';
@@ -923,8 +950,21 @@ export const panes = (function () {
         drop(t),
       );
 
-      li.append(what, acts);
+      li.append(name, when, acts);
       return li;
+    }
+
+    // how long until the tick this wham is waiting for, to the minute.
+    // A wham with no rule waits for nothing and says so with a dash.
+    function countdown(t) {
+      if (t.until === null) return '\u2014';
+      const left = t.until - now();
+      if (left <= 0) return 'due';
+      const mins = Math.floor(left / 60e3);
+      if (mins < 60) return `${mins}m`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return `${hours}h ${mins % 60}m`;
+      return `${Math.floor(hours / 24)}d ${hours % 24}h`;
     }
 
     // One of the three places a thing can be put. The one it stands in is filled
@@ -937,7 +977,23 @@ export const panes = (function () {
       b.title = title;
       b.textContent = glyph;
       if (standing(t) === cls) b.classList.add('said');
-      wire(b, () => command({ do: 'say', id: t.id, ok }));
+      wire(b, async () => {
+        const held = whams.find((w) => w.id === t.id);
+        const was = held && Object.assign({}, held);
+        if (held) {
+          Object.assign(held, { ok: ok, at: now() });
+          render();
+        }
+        try {
+          await command({ do: 'say', id: t.id, ok });
+        } catch (err) {
+          if (was) {
+            Object.assign(held, was);
+            render();
+          }
+          throw err;
+        }
+      });
       return b;
     }
 
