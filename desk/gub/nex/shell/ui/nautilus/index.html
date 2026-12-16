@@ -119,6 +119,39 @@
     </div>
   </aside>
 
+
+  <!-- what is kept in this room: the whams standing in it -->
+  <ul id="kept"></ul>
+
+
+  <!-- the plan: the whole ship, raised over the room you are in -->
+  <section id="ship" hidden>
+    <header>
+      <h2>Nautilus</h2>
+      <button type="button" id="planHelp" title="How the plan works">?</button>
+    </header>
+  
+    <!-- the floors, stacked in the order they are listed -->
+    <div id="floors" class="floors"></div>
+  
+    <!-- the plan fills what is left of the window: it is the page now -->
+    <div class="stage">
+      <svg id="map" viewBox="0 0 400 330" preserveAspectRatio="xMidYMid meet">
+        <path id="wave" class="edge-wave"></path>
+      </svg>
+    </div>
+  
+    <!-- what the plan is laid on, under the plan it lays out -->
+    <div class="mapbar">
+      <span class="spacer"></span>
+      <button type="button" id="fit" class="icon" title="Fit the whole floor in view">
+        <svg viewBox="-8 -8 16 16" aria-hidden="true">
+          <path d="M-5 -2 V-5 H-2 M2 -5 H5 V-2 M5 2 V5 H2 M-2 5 H-5 V2"></path>
+        </svg>
+      </button>
+    </div>
+  </section>
+
   <!-- what this room is: its name, and how its workspace looks -->
 
   <footer id="bar">
@@ -156,7 +189,7 @@
             <!-- hung on the left, so the leaf's top is not where the count
                  sits: a badge over the top of the leaf leaves an arc and a
                  stub, which is not a door -->
-            <path class="swing" d="M-4.4 4.8 V-3.6 A8.4 8.4 0 0 1 4 4.8"></path>
+            <path class="swing" d="M-5 6 V-5 A10.5 10.5 0 0 1 4.5 6"></path>
           </svg>
           <span id="holdsAt"></span>
         </button>
@@ -182,10 +215,16 @@
         </button>
         <nav id="kept-rooms" hidden></nav>
       </span>
-      <button type="button" id="barMap" class="count" title="The map">
+      <button type="button" id="barWork" class="count" title="The workspace">
+        <!-- a tiling workspace: one box divided. Outline only, at the
+             weight the rest of the bar's marks are drawn at. -->
         <svg viewBox="-8 -8 16 16" aria-hidden="true">
-          <path class="plan" d="M-6 -4.5 L-1.5 -6 L1.5 -4.5 L6 -6 L6 4.5 L1.5 6 L-1.5 4.5 L-6 6 Z"></path>
-          <path class="plan" d="M-1.5 -6 V4.5 M1.5 -4.5 V6"></path>
+          <path class="panes" transform="translate(0 1)" d="M-6 -5 H6 V5 H-6 Z M-0.5 -5 V5 M-0.5 0 H6"></path>
+        </svg>
+      </button>
+      <button type="button" id="barDesk" class="count" title="The desktop">
+        <svg viewBox="-8 -8 16 16" aria-hidden="true">
+          <path class="desk" d="M-6.5 -5 H6.5 V3 H-6.5 Z M-3.5 6 H3.5 M0 3 V6"></path>
         </svg>
       </button>
       <button type="button" id="barPlan" class="count" title="The whole ship">
@@ -204,76 +243,18 @@
                    M3.75 -3.75 L5.09 -5.09 M-3.75 -3.75 L-5.09 -5.09"></path>
         </svg>
       </button>
-      <button type="button" id="barDesk" class="count" title="The desktop">
-        <svg viewBox="-8 -8 16 16" aria-hidden="true">
-          <path class="desk" d="M-6.5 -5 H6.5 V3 H-6.5 Z M-3.5 6 H3.5 M0 3 V6"></path>
-        </svg>
-      </button>
     </span>
 
     <span class="spacer"></span>
     <button type="button" id="barHide" title="Hide this bar">&#9662;</button>
   </footer>
-
-  <!-- what is kept in this room: the whams standing in it -->
-  <ul id="kept"></ul>
-
-  <!-- the small map: not a picture of the plan but a way through it -->
-  <div id="minimap">
-    <!-- the rooms this one reaches that are not on this floor -->
-    <div class="topbar">
-      <nav id="offFloor" aria-label="rooms on other floors"></nav>
-      <button type="button" id="miniShut" title="Close">&times;</button>
-    </div>
-    <svg id="mini" viewBox="0 0 400 330" preserveAspectRatio="xMidYMid meet"></svg>
-    <div class="minibar">
-      <button type="button" id="miniDown" title="The floor below">&lsaquo;</button>
-      <span id="miniFloor"></span>
-      <button type="button" id="miniUp" title="The floor above">&rsaquo;</button>
-      <span class="spacer"></span>
-      <button type="button" id="miniFit" title="Fit the floor in view">
-        <svg viewBox="-8 -8 16 16" aria-hidden="true">
-          <path d="M-5 -2 V-5 H-2 M2 -5 H5 V-2 M5 2 V5 H2 M-2 5 H-5 V2"></path>
-        </svg>
-      </button>
-    </div>
-  </div>
-
-
 </main>
+
 
 <p id="error" hidden></p>
 
 <!-- the plan: the whole ship at once, and the way to shape it -->
-<section id="ship" hidden>
-  <header>
-    <h2>Nautilus</h2>
-    <button type="button" id="planHere" title="Back into the room you are in">
-      Current room
-    </button>
-    <button type="button" id="planHelp" title="How the plan works">?</button>
-  </header>
 
-  <!-- the floors, stacked in the order they are listed -->
-  <div id="floors" class="floors"></div>
-
-  <!-- the plan fills what is left of the window: it is the page now -->
-  <div class="stage">
-    <svg id="map" viewBox="0 0 400 330" preserveAspectRatio="xMidYMid meet">
-      <path id="wave" class="edge-wave"></path>
-    </svg>
-  </div>
-
-  <!-- what the plan is laid on, under the plan it lays out -->
-  <div class="mapbar">
-    <span class="spacer"></span>
-    <button type="button" id="fit" class="icon" title="Fit the whole floor in view">
-      <svg viewBox="-8 -8 16 16" aria-hidden="true">
-        <path d="M-5 -2 V-5 H-2 M2 -5 H5 V-2 M5 2 V5 H2 M-2 5 H-5 V2"></path>
-      </svg>
-    </button>
-  </div>
-</section>
 
 <!-- how the plan works, kept off it until asked for -->
 <dialog id="guide">
@@ -283,8 +264,8 @@
   <div class="sheet">
   <h3>Rooms</h3>
   <ul>
-    <li>The <b class="isgreen">green room</b> is the one you are standing in.
-      <b>Current room</b> at the top takes you back into it.</li>
+    <li>The room you are standing in wears a green ring. The bar at the
+      bottom names it, and takes you back into it.</li>
     <li>Rooms in <b class="isnext">dimmer green</b> are the ones it opens onto
       &mdash; one door away from where you are.</li>
     <li><b>Shift-click</b> empty space to add a room.</li>

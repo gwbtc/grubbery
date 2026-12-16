@@ -44,19 +44,6 @@ body {
 }
 #room.leaving { opacity: 0; }
 
-/* Until the ship has answered, the room has nothing true to say: the bar
-   would name a slug instead of a room and the map would be an empty frame.
-   So the chrome starts away and fades in once there is something to show.
-   The class is in the MARKUP, not added by a script, or the first painted
-   frame is the one it is meant to prevent. */
-#room.cold > #bar,
-#room.cold #minimap {
-  opacity: 0;
-  pointer-events: none;
-}
-#room > #bar,
-#room #minimap { transition: opacity 0.18s ease; }
-
 #error {
   position: fixed;
   left: 32px;
@@ -77,13 +64,20 @@ body {
    floors, map, and the bar it is laid on, with the map taking whatever is
    left. Nothing scrolls -- a map you have to scroll to is a map you are
    looking at rather than working on. */
+/* the plan is a surface raised over the room you are standing in, the way
+   the desktop and the workspace are: the room's ground shows through it at
+   whatever the room lets through, and it stops where the bar starts */
 #ship {
+  position: absolute;
+  inset: 0;
+  bottom: var(--bar-h);
+  z-index: 3;
   display: flex;
   flex-direction: column;
-  height: 100%;
   overflow: hidden;
   background: var(--ws-ground);
 }
+#room.nobar #ship { bottom: 0; }
 #ship > header,
 #ship > .floors,
 #ship > .mapbar { flex: none; }
@@ -261,6 +255,20 @@ button.link:hover { text-decoration: underline; text-decoration-color: var(--dim
    you ARE, and two rings would be two answers to the same question.
    Its hover is written out because a bare :hover weighs the same as .next
    and would grey a green room the moment you pointed at it. */
+/* the room you are standing in: a ring around it, so the map answers where
+   you are before it answers anything else */
+#map .node.standing .body {
+  fill: color-mix(in srgb, var(--ok) 30%, var(--ws-raise));
+  stroke: var(--ok);
+  stroke-width: 2.5;
+}
+#map .node.standing text { fill: var(--text); font-weight: 600; }
+#map .halo {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 1.5;
+  opacity: 0.45;
+}
 #map .node.next .body {
   fill: color-mix(in srgb, var(--ok) 14%, var(--ws-raise));
   stroke: color-mix(in srgb, var(--ok) 55%, var(--ws-line));
@@ -278,167 +286,6 @@ button.link:hover { text-decoration: underline; text-decoration-color: var(--dim
   user-select: none;
 }
 
-/* the room you are standing in: a ring around it, so the map answers where
-   you are before it answers anything else */
-#map .node.standing .body,
-#mini .node.standing .body {
-  fill: color-mix(in srgb, var(--ok) 30%, var(--ws-raise));
-  stroke: var(--ok);
-  stroke-width: 2.5;
-}
-#map .node.standing text,
-#mini .said.standing text { fill: var(--text); font-weight: 600; }
-#map .halo,
-#mini .halo {
-  fill: none;
-  stroke: var(--ok);
-  stroke-width: 1.5;
-  opacity: 0.45;
-}
-
-/* ---- the minimap --------------------------------------------------------- */
-
-/* where you are in the ship, the way a game shows it: small, in the corner,
-   and a way through the ship rather than a picture of it */
-#minimap {
-  position: fixed;
-  /* the map is a place you go to look, not a thing in the corner: it opens
-     in the middle at a size you can read, and closes when you are done */
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  width: min(760px, 86vw);
-  height: min(620px, 76vh);
-  padding: 0;
-  overflow: hidden;
-  /* the decor behind it may be anything, including white, so the map
-     carries its own ground rather than borrowing the room's */
-  background: color-mix(in srgb, var(--ws-ground) 90%, transparent);
-  border: 1px solid var(--ws-line);
-  border-radius: 10px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(8px);
-  opacity: 0.9;
-  transition: opacity 0.14s, border-color 0.14s;
-}
-#minimap { opacity: 1; }
-#minimap:hover { border-color: var(--ws-mid); }
-
-#mini {
-  display: block;
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  touch-action: none;
-  overscroll-behavior: contain;
-  cursor: grab;
-}
-#mini:active { cursor: grabbing; }
-#mini text { font-size: 15px; }
-#mini .node { cursor: pointer; }
-#mini .node .body { fill: var(--ws-raise); stroke: var(--ws-line); transition: fill 0.12s, stroke 0.12s; }
-#mini .door-line { stroke: var(--ws-line); }
-
-/* the way out of the room you are in: its doors and what they reach, lit
-   against the rest of the floor */
-#mini .edge.mine .door-line { stroke: color-mix(in srgb, var(--ok) 70%, var(--ws-mid)); stroke-width: 2.5; }
-#mini .node.next .body {
-  fill: color-mix(in srgb, var(--ok) 14%, var(--ws-raise));
-  stroke: color-mix(in srgb, var(--ok) 55%, var(--ws-line));
-}
-#mini .node:hover .body { fill: color-mix(in srgb, var(--ok) 22%, var(--ws-raise)); stroke: var(--ok); }
-
-/* A name at this size would crowd every other name, so it waits to be asked
-   for. The names are their own layer, drawn after every room, and which of
-   them is showing is said by a class on that layer -- the rooms themselves
-   are never moved, which is what a hover cannot survive. */
-#mini .names { pointer-events: none; }
-#mini .said text {
-  fill: var(--ws-ink);
-  text-anchor: middle;
-  user-select: none;
-  paint-order: stroke;
-  stroke: var(--ws-ground);
-  stroke-width: 5;
-  stroke-linejoin: round;
-  opacity: 0;
-  transition: opacity 0.1s;
-}
-#mini .said.standing text,
-#mini .said.shown text { opacity: 1; }
-
-/* what the door is called, under the room it reaches */
-#mini .said .how { fill: color-mix(in srgb, var(--ok) 60%, var(--ws-mid)); font-size: 12px; }
-#mini .said.standing .how { opacity: 0; }
-
-/* A pinned room, at a glance and without being asked, wearing the badge the
-   plan gives it. Named past the rule that whitens the name of the room you
-   are standing in, so a pin is gold wherever you are. */
-#mini .peg circle { fill: color-mix(in srgb, #e0b44a 28%, var(--ws-raise)); stroke: #e0b44a; stroke-width: 1.5; }
-#mini .node .peg text.mark {
-  fill: #f0d68a;
-  font-size: 12px;
-  /* centred here rather than inherited: the rule that used to centre every
-     text in a room now only reaches the names, which live in their own layer */
-  text-anchor: middle;
-  opacity: 1;
-  stroke: none;
-  pointer-events: none;
-  user-select: none;
-}
-
-/* a floor you have stepped to but are not on */
-#mini.away .node.standing .body { stroke-dasharray: 5 4; }
-
-/* under the map: which floor it is looking at, and the way through them */
-.minibar {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px;
-  border-top: 1px solid var(--ws-line);
-}
-.minibar .spacer { flex: 1; }
-#miniFloor {
-  font-size: 11px;
-  color: var(--dim);
-  padding: 0 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.minibar button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  font: inherit;
-  font-size: 14px;
-  line-height: 1;
-  color: var(--dim);
-  background: none;
-  border: 0;
-  border-radius: 5px;
-  padding: 0;
-  cursor: pointer;
-}
-.minibar button:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, 0.1); }
-.minibar button:disabled { opacity: 0.25; cursor: default; }
-.minibar button[hidden] { display: none; }
-.minibar svg { width: 13px; height: 13px; }
-.minibar path,
-.minibar circle {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 
 
 /* ---- pinned rooms -------------------------------------------------------- */
@@ -453,35 +300,6 @@ button.link:hover { text-decoration: underline; text-decoration-color: var(--dim
   padding: 5px 6px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
-/* the rooms this one reaches off this floor: one line that scrolls sideways,
-   so any number of them fit without the map growing */
-#offFloor {
-  flex: 1;
-  display: flex;
-  gap: 5px;
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-#offFloor::-webkit-scrollbar { display: none; }
-
-/* the way out of the card, where the other cards keep theirs */
-#miniShut {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  font: inherit;
-  font-size: 15px;
-  line-height: 1;
-  color: var(--dim);
-  background: none;
-  border: 0;
-  border-radius: 5px;
-  cursor: pointer;
-}
-#miniShut:hover { color: var(--text); background: var(--ws-hover); }
 button.away {
   flex: none;
   max-width: 11em;
@@ -551,6 +369,15 @@ button.pinToggle.on { color: #d9a227; }
 /* pinning. A pinned room keeps its star lit whether or not you are looking
    at it, because that is the state the badge is reporting */
 #map .peg circle { fill: color-mix(in srgb, #e0b44a 18%, var(--ws-raise)); stroke: color-mix(in srgb, #e0b44a 55%, var(--ws-line)); stroke-width: 1.5; }
+
+/* a room put down but not yet made: drawn where it will stand, dashed
+   because the ship has not been told about it until it is named */
+#map .node.staging .body {
+  fill: color-mix(in srgb, var(--ok) 10%, var(--ws-raise));
+  stroke: var(--ok);
+  stroke-dasharray: 5 4;
+  opacity: 0.9;
+}
 #map .peg:hover circle { fill: #e0b44a; stroke: #e0b44a; }
 #map .peg text { fill: color-mix(in srgb, #e0b44a 70%, var(--ws-ink)); font-size: 12px; }
 #map .peg:hover text { fill: var(--ws-ground); }
@@ -1198,7 +1025,7 @@ dialog h2 { padding-right: 30px; }
 #room.nobar #desktop { bottom: 0; }
 /* a room whose decor file has gone: still a place, and said so by its name
    rather than by looking like a room somebody forgot to decorate */
-#room.lost > #bar h1 > button::after {
+#bar.lost h1 > button::after {
   content: ' · no room.json';
   font-weight: 400;
   font-size: 11px;
@@ -1254,10 +1081,17 @@ dialog h2 { padding-right: 30px; }
    it is where you read where you are. Hidden, it leaves the workspace the
    whole window and comes back on the bottom edge, the way gmux's quickbar
    answers a pane's top edge. */
-#room > #bar {
+/* a room not yet read in: the bar fades in once there is something true to
+   say on it */
+#bar.cold {
+  opacity: 0;
+  pointer-events: none;
+}
+#bar {
   position: relative;
   flex: none;
   order: 2;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1267,7 +1101,7 @@ dialog h2 { padding-right: 30px; }
   border-top: 1px solid var(--ws-line);
   transition: margin-bottom 0.13s ease-out, opacity 0.13s ease-out;
 }
-#room.nobar > #bar {
+#bar.nobar {
   position: absolute;
   left: 0;
   right: 0;
@@ -1277,12 +1111,12 @@ dialog h2 { padding-right: 30px; }
   opacity: 0;
   pointer-events: none;
 }
-#room.nobar.peek > #bar {
+#bar.nobar.peek {
   margin-bottom: 0;
   opacity: 1;
   pointer-events: auto;
 }
-#room > #bar h1 { margin: 0; display: flex; }
+#bar h1 { margin: 0; display: flex; }
 /* Spaced by what you can SEE, not by the boxes. The name is bare text and
    the buttons carry padding of their own, so equal gaps between the boxes
    put the name visibly tighter against the cog than the icons sit to each
@@ -1295,14 +1129,14 @@ dialog h2 { padding-right: 30px; }
    name is bare text and the button carries padding of its own, so matching
    the boxes would put the name visibly tighter against it than the marks sit
    to each other. */
-#room > #bar > #notepop { margin-left: 0.5px; margin-right: -7px; }
+#bar > #notepop { margin-left: 0.5px; margin-right: -7px; }
 /* The name is a button because it does something, but it should read as the
    name of where you are rather than as a control: no border, no plate, only
    the pointer and a colour to say it can be pressed.
    Written out rather than as a `font` shorthand: the shorthand needs a real
    family, and `inherit` is not one -- given it, the browser throws the whole
    declaration away and the name falls back to a default button. */
-#room > #bar h1 > button {
+#bar h1 > button {
   padding: 0;
   font-family: inherit;
   font-size: 13.5px;
@@ -1315,8 +1149,8 @@ dialog h2 { padding-right: 30px; }
   border: 0;
   cursor: pointer;
 }
-#room > #bar h1 > button.on,
-#room > #bar h1 > button:hover { color: var(--ws-link); }
+#bar h1 > button.on,
+#bar h1 > button:hover { color: var(--ws-link); }
 
 /* what the room says about itself: a card in the middle, built like the
    config's, because it is the same kind of thing -- something you asked
@@ -1487,24 +1321,6 @@ dialog h2 { padding-right: 30px; }
   color: var(--ws-mid);
 }
 
-/* the door count is the way out: saying how many is offering to use them */
-#room #holds {
-  display: block;
-  margin: 0;
-  flex: none;
-  padding: 2px 6px;
-  font: inherit;
-  font-size: 11.5px;
-  white-space: nowrap;
-  color: var(--ws-dim);
-  text-shadow: none;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  cursor: pointer;
-}
-#room #holds:hover { color: var(--ws-ink); background: var(--ws-hover); }
-#room #holds.on { color: var(--ws-ink); border-color: var(--ws-line); }
 
 /* what this room is: the same card as the ways out, at the other end of
    the bar, because it belongs to the button that opens it */
@@ -1595,10 +1411,10 @@ dialog h2 { padding-right: 30px; }
 
 /* the ways out, standing on the bar that named them */
 /* the counts are one pair, not two things that drifted apart */
-#room > #bar .pops { display: flex; align-items: center; gap: 3px; }
+#bar .pops { display: flex; align-items: center; gap: 3px; }
 /* each list hangs off the button that opens it, so it is always under its
    own source rather than at some measured offset from the bar */
-#room > #bar .pop { position: relative; display: flex; }
+#bar .pop { position: relative; display: flex; }
 
 #ways,
 #floor-rooms,
@@ -1699,10 +1515,10 @@ dialog h2 { padding-right: 30px; }
   color: var(--ws-dim);
   border-bottom: 1px solid var(--ws-line);
 }
-#room > #bar .spacer { flex: 1; }
-#room > #bar > button,
-#room > #bar .pop > button,
-#room > #bar .pops > button {
+#bar .spacer { flex: 1; }
+#bar > button,
+#bar .pop > button,
+#bar .pops > button {
   flex: none;
   display: flex;
   align-items: center;
@@ -1720,14 +1536,14 @@ dialog h2 { padding-right: 30px; }
   border-radius: 5px;
   cursor: pointer;
 }
-#room > #bar > button:hover,
-#room > #bar .pop > button:hover,
-#room > #bar .pops > button:hover { color: var(--ws-ink); background: var(--ws-hover); }
+#bar > button:hover,
+#bar .pop > button:hover,
+#bar .pops > button:hover { color: var(--ws-ink); background: var(--ws-hover); }
 
 /* an icon is drawn, not typed: a glyph at 17px draws about half that, which
    is why the gear kept coming out illegible however big the font-size got */
-#room > #bar > button > svg { width: 18px; height: 18px; }
-#room > #bar > button .cog { fill: currentColor; stroke: none; }
+#bar > button > svg { width: 18px; height: 18px; }
+#bar > button .cog { fill: currentColor; stroke: none; }
 
 /* A count belongs TO its mark, so it sits on it rather than beside it. Set
    alongside, the counted buttons were half again as wide as the plain ones
@@ -1737,15 +1553,15 @@ dialog h2 { padding-right: 30px; }
    own ground, which masks the mark under it without becoming a thing of its
    own. Only the notifications badge is filled, because it is the only one
    asking for something rather than telling you something. */
-#room > #bar .pop > button.count,
-#room > #bar .pops > button.count {
+#bar .pop > button.count,
+#bar .pops > button.count {
   position: relative;
   width: 28px;
   gap: 0;
   padding: 0;
   font-size: 12px;
 }
-#room > #bar button.count > span {
+#bar button.count > span {
   position: absolute;
   /* hung off the corner rather than sitting inside it, so it takes a bite
      out of the mark instead of landing on the middle of one */
@@ -1763,15 +1579,15 @@ dialog h2 { padding-right: 30px; }
   color: var(--ws-dim);
 }
 /* nothing to count is nothing to say */
-#room > #bar button.count > span:empty { display: none; }
+#bar button.count > span:empty { display: none; }
 /* the one that wants something */
-#room > #bar button.count > #notesAt {
+#bar button.count > #notesAt {
   background: var(--ws-link);
   color: var(--ws-ground);
 }
-#room > #bar button.count.fresh { color: var(--ws-ink); }
-#room > #bar .pop > button.count svg,
-#room > #bar .pops > button.count svg {
+#bar button.count.fresh { color: var(--ws-ink); }
+#bar .pop > button.count svg,
+#bar .pops > button.count svg {
   flex: none;
   width: 13px;
   height: 13px;
@@ -1780,20 +1596,27 @@ dialog h2 { padding-right: 30px; }
   stroke-width: 1.6;
   stroke-linecap: round;
 }
-#room > #bar .pop > button.count .star { fill: currentColor; stroke: none; }
+#bar .pop > button.count .star { fill: currentColor; stroke: none; }
 /* nothing to count is not a column of nothing: the span goes rather than
    standing empty, so the bell is centred in its button like the marks that
    never carry a number */
 #notesAt:empty { display: none; }
+/* the workspace: one box divided, drawn like the rest of the bar's marks */
+#bar .pops > button.count .panes {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
 /* the map is drawn as a folded sheet: outline, not fill */
-#room > #bar .pops > button.count .plan {
+#bar .pops > button.count .plan {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
 /* a floor is drawn as what a floor is in a stack of them: level lines */
-#room > #bar .pop > button.count .storey {
+#bar .pop > button.count .storey {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
@@ -1802,17 +1625,17 @@ dialog h2 { padding-right: 30px; }
 /* a ship's wheel, beside the map it is the whole of. Its own stroke weights:
    the rim, the hub and eight handles in a 13px circle need finer lines than
    a mark made of three strokes, or they close up into a blot. */
-#room > #bar .pops > button.count .wheel circle,
-#room > #bar .pops > button.count .wheel path {
+#bar .pops > button.count .wheel circle,
+#bar .pops > button.count .wheel path {
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
 }
-#room > #bar .pops > button.count .wheel .rim { stroke-width: 1.5; }
-#room > #bar .pops > button.count .wheel .handles { stroke-width: 1.3; }
-#room > #bar .pops > button.count .wheel .hub { fill: currentColor; stroke: none; }
+#bar .pops > button.count .wheel .rim { stroke-width: 1.5; }
+#bar .pops > button.count .wheel .handles { stroke-width: 1.3; }
+#bar .pops > button.count .wheel .hub { fill: currentColor; stroke: none; }
 /* a bell, for the one mark in the bar that is about time rather than place */
-#room > #bar .pop > button.count .bell {
+#bar .pop > button.count .bell {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.4;
@@ -1842,7 +1665,7 @@ dialog h2 { padding-right: 30px; }
 #note-list .noteRow > .sealDoor:hover { color: var(--ws-bad); background: var(--ws-hover); }
 
 /* the desktop is drawn as a screen on a stand: outline, like the map */
-#room > #bar .pops > button.count .desk {
+#bar .pops > button.count .desk {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
@@ -1851,13 +1674,10 @@ dialog h2 { padding-right: 30px; }
 /* a button that is on says so wherever it sits. The bare buttons live in
    .pops beside the two drop-ups, and leaving that one out is what left the
    map looking the same up as down. */
-#room > #bar > button.on,
-#room > #bar .pop > button.on,
-#room > #bar .pops > button.on { color: var(--ws-ink); }
+#bar > button.on,
+#bar .pop > button.on,
+#bar .pops > button.on { color: var(--ws-ink); }
 #room #kept { display: none; }
-
-/* the map answers m, and stays answered */
-#room.nomap #minimap { display: none; }
 
 /* ---- the workspace's look -------------------------------------------------
 
@@ -2260,6 +2080,11 @@ dialog h2 { padding-right: 30px; }
    other, so the dial means one thing and you can predict it from one number.
    Letting an empty pane show more of the room made the slider mean two things
    at once depending on what happened to be in the pane. */
+/* a pane holding a division is structure, not content: its children are
+   the panes. Painting it laid a second ground under every pane -- the dial
+   compounded, so 0.55 showed as 0.8 -- and an empty pane at 0 was
+   transparent onto that instead of onto the room. */
+#viewer .ps-pane-body:has(> split-view) { background: transparent; }
 #viewer .ps-empty { background: transparent; font-size: 0; }
 #viewer .ps-pane-body:has(> .ps-empty) {
   background: color-mix(in srgb, var(--ws-ground) calc(var(--ws-empty) * 100%), transparent);

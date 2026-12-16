@@ -35,12 +35,10 @@ const els = {
   room: document.getElementById('room'),
   title: document.getElementById('title'),
   holds: document.getElementById('holds'),
-  offFloor: document.getElementById('offFloor'),
   ways: document.getElementById('ways'),
   pins: document.getElementById('kept-rooms'),
   floorRooms: document.getElementById('floor-rooms'),
   notes: document.getElementById('note-list'),
-  minimap: document.getElementById('minimap'),
   kept: document.getElementById('kept'),
   viewer: document.getElementById('viewer'),
   error: document.getElementById('error'),
@@ -439,6 +437,7 @@ function draw() {
 
   els.title.textContent = room.title || room.name;
   els.room.classList.toggle('lost', lost(room));
+  bar.el.classList.toggle('lost', lost(room));
   if (lost(room)) {
     els.holds.title = `${room.name}: its room.json is missing`;
   }
@@ -453,7 +452,7 @@ function draw() {
     'room-doors');
   const kept = rooms.filter((r) => r.pinned).length;
   tally('pinsAt', kept);
-  pinButton.hidden = kept === 0 && els.pins.hidden;
+  pinButton.hidden = false;
 
   // the room says which face it is shown on, and a walk through a door is a
   // change of room: the face follows without being written back as a choice
@@ -472,11 +471,10 @@ function draw() {
   if (!els.pins.hidden) paintPins();
   if (!els.floorRooms.hidden) paintFloor();
   if (!els.notes.hidden) paintNotes();
-  drawOffFloor();
   drawKept();
-  drawSmall();
   // there is a room, and the bar and the map now say true things about it
   els.room.classList.remove('cold');
+  bar.el.classList.remove('cold');
 }
 
 // ---- a room that is looking at something ----------------------------------
@@ -937,7 +935,15 @@ function openAt(path) {
   // somewhere in the workspace may already be showing it, in a pane that is
   // not on screen. Going to a thing means going to the one that is there,
   // not making a second of it beside the first.
-  if (typeof ps.reveal === 'function' && ps.reveal(path)) return;
+  //
+  // Both spellings are tried. A pane spells a directory with its slash once
+  // it has listed, and a moment is written by whoever poked it -- so the one
+  // we are handed and the one on screen can name the same place and not
+  // match. Without this, going to a place opens another of it every time.
+  if (typeof ps.reveal === 'function') {
+    const other = path.endsWith('/') ? path.slice(0, -1) : path + '/';
+    if (ps.reveal(path) || ps.reveal(other)) return;
+  }
   // The outermost pane wears its id, which is the only way to name it from
   // outside: leafIds answers with LEAVES, and the first of those is whatever
   // small pane the layout happens to start with -- a sidebar, usually.
@@ -1021,12 +1027,44 @@ function showDesk(on = !onDesk, keep = true) {
   onDesk = on;
   if (keep && here !== null) faced(here, on);
   els.room.classList.toggle('desk', on);
-  desk.open.classList.toggle('on', on);
   desk.open.title = chordFor(on ? 'Back to the workspace' : "This room's desktop", 'room-desk');
-  paintLayer(here === null ? null : roomNamed(here), on);
+  // not forced: turning the room over is a change of what is on top, not
+  // of what is on the desktop. Re-reading the listing here re-places every
+  // icon, which is the desktop jumping about under the hand each time you
+  // switch. A room you walk into is drawn because the room changed.
+  paintLayer(here === null ? null : roomNamed(here));
+  paintSurface();
 }
 
-desk.open.addEventListener('click', () => showDesk());
+// +surface: which of the room's three faces is on top.
+//
+//   The room is a stack sharing one box -- the workspace, the desktop, and
+//   the plan raised over them -- so what is showing is one value and not
+//   three toggles. Pressing the one that is already up does nothing: with
+//   something always on top, "off" is not a state to be in.
+//
+//   The plan is the room's too. Standing somewhere and looking at the map
+//   of where you are standing is the same room, so this only says what you
+//   are looking at and the url keeps saying where you are.
+function surface(which) {
+  if (which === 'plan') {
+    showDesk(false);
+    show('ship');
+  } else {
+    if (showing !== 'room') { show('room'); repaint(); }
+    showDesk(which === 'desk');
+  }
+  paintSurface();
+}
+
+function paintSurface() {
+  const which = showing === 'ship' ? 'plan' : (onDesk ? 'desk' : 'work');
+  bar.work.classList.toggle('on', which === 'work');
+  desk.open.classList.toggle('on', which === 'desk');
+  bar.plan.classList.toggle('on', which === 'plan');
+}
+
+desk.open.addEventListener('click', () => surface('desk'));
 desk.layer.addEventListener('contextmenu', deskMenu);
 
 // ---- the room's own commands, on gmux's prefix ------------------------------
@@ -1043,37 +1081,28 @@ desk.layer.addEventListener('contextmenu', deskMenu);
 // is l, and the config keeps to its cog.
 function roomKeys() {
   // Standing on the plan is not standing in a room, so the room's own
-  // commands have nothing to act on: their cards and lists live inside a
-  // view that is not being shown, and toggling one there means coming back
-  // to a drop-up you never opened. Only the one that leaves still answers.
-  const inRoom = (run) => () => { if (showing === 'room') run(); };
   return [
     { id: 'room-doors', key: 'g', group: 'Room', label: 'the doors out of this room',
-      run: inRoom(() => pickFrom(els.ways, showWays)) },
+      run: () => pickFrom(els.ways, showWays) },
     // not n: that is gmux's nest, and the room answers its own prefix now,
     // so taking n would quietly take nesting away. u for unseen.
     { id: 'room-notes', key: 'u', group: 'Room', label: 'what has happened worth looking at',
-      run: inRoom(() => pickFrom(els.notes, showNotes)) },
+      run: () => pickFrom(els.notes, showNotes) },
     { id: 'room-floor', key: 'l', group: 'Room', label: 'the rooms on this floor',
-      run: inRoom(() => pickFrom(els.floorRooms, showFloor)) },
+      run: () => pickFrom(els.floorRooms, showFloor) },
     { id: 'room-pins', key: 's', group: 'Room', label: 'the rooms you keep to hand',
-      run: inRoom(() => pickFrom(els.pins, showPins)) },
-    { id: 'room-map', key: 'p', group: 'Room', label: 'the map of this floor',
-      run: inRoom(() => showMap()) },
+      run: () => pickFrom(els.pins, showPins) },
+    { id: 'room-work', key: 'w', group: 'Room', label: 'this room\'s workspace',
+      run: () => surface('work') },
     { id: 'room-desk', key: 'd', group: 'Room', label: "this room's desktop",
-      run: inRoom(() => showDesk()) },
+      run: () => surface('desk') },
     { id: 'room-about', key: 'a', group: 'Room', label: 'what this room says about itself',
-      run: inRoom(() => showAbout()) },
+      run: () => showAbout() },
     // out to the whole ship and back again. Every other command here closes
     // what it opened when pressed twice; a key that only goes one way is a
     // key you have to leave the keyboard to undo.
     { id: 'room-plan', key: 'P', group: 'Room', label: 'the whole ship',
-      run: () => {
-        if (showing !== 'ship') { show('ship'); return; }
-        if (here === null || roomNamed(here) === null) return;
-        show('room');
-        repaint();
-      } },
+      run: () => surface('plan') },
   ];
 }
 
@@ -1096,9 +1125,9 @@ function sayChords() {
     [els.holds, 'room-doors', 'The doors out of this room'],
     [floorButton, 'room-floor', 'This floor'],
     [pinButton, 'room-pins', 'Pinned rooms'],
-    [bar.map, 'room-map', 'The map'],
     [bar.plan, 'room-plan', 'The whole ship'],
     [noteButton, 'room-notes', 'Notifications'],
+    [bar.work, 'room-work', "This room's workspace"],
     [desk.open, 'room-desk', "This room's desktop"],
     [about.open, 'room-about', 'What this room says about itself'],
   ];
@@ -1610,7 +1639,6 @@ function wordsOf(text) {
 function showCard(on = about.panel.hidden, face = null) {
   const room = here === null ? null : roomNamed(here);
   if (on && room === null) return;
-  if (on) showMap(false);          // one card in the middle at a time
   about.panel.hidden = !on;
   about.open.classList.toggle('on', on);
   if (!on) { draw(); return; }     // put back whatever was being previewed
@@ -1710,21 +1738,29 @@ function unseen(where = here) {
   return noted(where).filter((n) => n.seen !== true);
 }
 
-// Whether the drop-up is showing this room's notes or every note the ship
-// holds. A note names the rooms it is for and may name none, so "this room"
-// is a reading of one list rather than a list of its own -- the toggle moves
-// between two readings and fetches nothing.
-let notesEverywhere = false;
+// Whether the drop-up is showing every note the ship holds or only the ones
+// about this room. Two readings of one list; the toggle fetches nothing.
+//
+// "This room" means notes that NAME this room, not the ones a room happens
+// to show. A note naming no rooms is for the ship and so appears in every
+// room -- counting those as this room's made the two readings identical
+// wherever no other room had anything, which is to say nearly always.
+//
+// Everywhere is the default because it hides nothing: narrowing is a thing
+// you ask for.
+let notesEverywhere = true;
 
 function paintNotes() {
-  const out = notesEverywhere ? notes.slice() : noted();
+  const out = notesEverywhere
+    ? notes.slice()
+    : notes.filter((n) => (Array.isArray(n.rooms) ? n.rooms : []).includes(here));
   if (out.length === 0) {
     els.notes.replaceChildren(notesHead(), Object.assign(
       document.createElement('p'),
       { className: 'none',
         textContent: notesEverywhere
           ? 'Nothing has happened yet.'
-          : 'Nothing has happened here yet.' },
+          : 'Nothing about this room yet.' },
     ));
     return;
   }
@@ -1831,12 +1867,12 @@ function heading(says) {
 
 function paintFloor() {
   const on = myFloor();
-  const here_ = held(on).filter((r) => r.name !== here);
+  const here_ = held(on);
   const head = heading(on === null ? 'No floor' : titleOfFloor(on));
   const rows = here_.length === 0
     ? [Object.assign(document.createElement('p'), {
         className: 'none',
-        textContent: 'This room has this floor to itself.',
+        textContent: 'No rooms on this floor.',
       })]
     : here_.map((r) => {
         const b = document.createElement('button');
@@ -1846,8 +1882,11 @@ function paintFloor() {
         name.textContent = r.title || r.name;
         const far = document.createElement('span');
         far.className = 'floor';
-        far.textContent = exits(here).some((e) => e.to === r.name) ? 'through a door' : '';
+        far.textContent = r.name === here
+          ? ''
+          : exits(here).some((e) => e.to === r.name) ? 'through a door' : '';
         b.append(name, far);
+        if (r.name === here) b.classList.add('on');
         b.addEventListener('click', () => { showFloor(false); walkTo(r.name); });
         return b;
       });
@@ -1918,10 +1957,6 @@ window.addEventListener('pointerdown', (ev) => {
   if (away(els.floorRooms, floorButton)) showFloor(false);
   if (away(els.notes, noteButton)) showNotes(false);
   if (away(about.panel, about.open)) showCard(false);
-  // the map is a card in the middle like the others, so it goes the same way
-  // the map says it is up with a class rather than the hidden attribute, so
-  // it is asked the same question without that part
-  if (!els.room.classList.contains('nomap') && out(els.minimap, bar.map)) showMap(false);
 }, true);
 
 // ---- the bar ---------------------------------------------------------------
@@ -1937,7 +1972,8 @@ window.addEventListener('pointerdown', (ev) => {
 const BAR = { edge: 24 };
 
 const bar = {
-  map: document.getElementById('barMap'),
+  el: document.getElementById('bar'),
+  work: document.getElementById('barWork'),
   plan: document.getElementById('barPlan'),
   hide: document.getElementById('barHide'),
 };
@@ -1946,11 +1982,13 @@ let barShown = true;
 let peeking = false;
 
 function paintBar() {
+  // the bar carries its own state, and the room wants to know too: its
+  // desktop and the plan over it both take the space a hidden bar gives up
+  bar.el.classList.toggle('nobar', !barShown);
+  bar.el.classList.toggle('peek', peeking);
   els.room.classList.toggle('nobar', !barShown);
-  els.room.classList.toggle('peek', peeking);
   bar.hide.textContent = barShown ? '\u25BE' : '\u25B4';
   bar.hide.title = barShown ? 'Hide this bar' : 'Keep this bar';
-  bar.map.classList.toggle('on', !els.room.classList.contains('nomap'));
 }
 
 function showBar(on = !barShown) {
@@ -1959,35 +1997,14 @@ function showBar(on = !barShown) {
   paintBar();
 }
 
-// Whether the map is up is this browser's business, not the room's: it is
-// about how you are looking rather than about where you are, and it should
-// still be the way you left it when you come back.
-const MAP_KEY = 'nautilus:map';
-
-function showMap(on = els.room.classList.contains('nomap')) {
-  if (on) showCard(false);           // one card in the middle at a time
-  els.room.classList.toggle('nomap', !on);
-  try { localStorage.setItem(MAP_KEY, on ? 'up' : 'down'); } catch (_) {}
-  paintBar();
-  if (on) refit();                   // which draws it, framed afresh
-}
-
-// put it back the way it was left, before anything is drawn
-try { if (localStorage.getItem(MAP_KEY) === 'down') els.room.classList.add('nomap'); } catch (_) {}
-
-document.getElementById('miniShut').addEventListener('click', (ev) => {
-  ev.stopPropagation();
-  showMap(false);
-});
-
 bar.hide.addEventListener('click', () => showBar());
-bar.map.addEventListener('click', () => showMap());
-bar.plan.addEventListener('click', () => show('ship'));
+bar.work.addEventListener('click', () => surface('work'));
+bar.plan.addEventListener('click', () => surface('plan'));
 
 // the bottom edge of the window brings a hidden bar back; coming away from
 // it lets the bar go again
 function onEdge(ev) {
-  if (showing !== 'room' || barShown) return;
+  if (barShown) return;
   const from = window.innerHeight - ev.clientY;
   const was = peeking;
   if (from <= BAR.edge) peeking = true;
@@ -2100,27 +2117,6 @@ function drawKept() {
 
 // ---- where else this room goes ---------------------------------------------
 
-// The map draws a door to a room beside you. It cannot draw one to a room two
-// decks up -- that far end is on another plan -- so the rooms this one reaches
-// off this floor are listed over the map instead, with the way they go.
-function drawOffFloor() {
-  const mine = floorOf(here === null ? null : roomNamed(here));
-  const away = exits(here === null ? '' : here)
-    .map((e) => ({ ...e, room: roomNamed(e.to) }))
-    .filter((e) => e.room !== null && floorOf(e.room) !== null && floorOf(e.room) !== mine);
-
-  els.offFloor.replaceChildren(...away.map((e) => {
-    const on = floorOf(e.room);
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'away';
-    const step = mine === null ? 0 : climb(mine, on);
-    b.textContent = `${step < 0 ? '\u2193' : '\u2191'} ${e.room.title || e.room.name}`;
-    b.title = `${e.label || 'through the door'} \u2014 ${titleOfFloor(on)}`;
-    b.addEventListener('click', () => walkTo(e.to));
-    return b;
-  }));
-}
 
 // Walking is a redraw, with a moment of dark between so it reads as leaving
 // one place and arriving in another.
@@ -2129,8 +2125,6 @@ function walkTo(name) {
   said = null;
   if (roomNamed(name) === null) return;
   onFloor = null;                         // the plan follows where you are
-  seen = null;                            // and so does the small map
-  miniView = null;
   // Already standing there: there is no step to take, so there is no step to
   // show. The fade takes the room to nothing and back, which over a bright
   // wallpaper is the dark page behind it flashing through -- a walk you did
@@ -2151,12 +2145,14 @@ function walkTo(name) {
 
 const shipView = document.getElementById('ship');
 
-// which page is showing, read off the url rather than held beside it
+// Whether the plan is raised over the room, read off the url rather than
+// held beside it. You are always in a room -- the plan is a surface over
+// the one you are in, as the desktop and the workspace are, so this says
+// what is on top and never that you are somewhere else.
 let showing = urlRoom() === null ? 'ship' : 'room';
 
 function show(which, push = true) {
   showing = which;
-  els.room.hidden = which !== 'room';
   shipView.hidden = which !== 'ship';
   if (which === 'ship') {
     drawPlan();
@@ -2168,6 +2164,7 @@ function show(which, push = true) {
     aim();
   }
   if (push) history.pushState(null, '', urlFor(which));
+  paintSurface();
 }
 
 // the path is where you are, so going back is reading it again
@@ -2187,7 +2184,6 @@ const plan = {
 
 const MAP = { w: 400, h: 330, r: 26, grid: 80, origin: 40 };
 const map = document.getElementById('map');
-const mini = document.getElementById('mini');
 
 // What part of the plan is on screen. The whole of it, until you zoom.
 const view = { x: 0, y: 0, w: MAP.w, h: MAP.h };
@@ -2308,21 +2304,6 @@ function fitting(which = floor()) {
 
 // What the small map frames: where you are, and the slots a neighbour could
 // stand in. Not the whole floor -- from inside a room the useful question is
-// what is next to you, and a floor of forty rooms answers it by making all
-// forty too small to read. Everything else is a scroll or a drag away.
-// How much of the floor the map opens on, counted in rings of slots around
-// where you are standing. One ring was right when the map was a panel in the
-// corner; the card is most of the window now, and opening that tight means
-// panning out to discover you were already in the middle of everything.
-const RINGS = 2;
-
-function framing(which) {
-  const mid = focus(which);
-  const reach = MAP.grid * RINGS + MAP.r + 24;
-  const w = reach * 2;
-  return { x: mid.x - w / 2, y: mid.y - (w * (MAP.h / MAP.w)) / 2, w, h: w * (MAP.h / MAP.w) };
-}
-
 function fit() {
   const v = fitting();
   view.x = v.x;
@@ -2450,134 +2431,17 @@ map.addEventListener('pointerdown', (ev) => {
 
 // ---- the small map ---------------------------------------------------------
 
-// The plan is for shaping the ship; this is for moving through it. So it does
-// not inherit the plan's gestures: every room on it is somewhere to go, the
-// arrows step through the floors without moving you, and the names wait for
-// a hover rather than crowding each other at this size.
-const small = {
-  floor: document.getElementById('miniFloor'),
-  up: document.getElementById('miniUp'),
-  down: document.getElementById('miniDown'),
-  fit: document.getElementById('miniFit'),
-};
-
-// the floor it is looking at, which is the one you are standing on until you
-// step it somewhere else
-let seen = null;
-let miniView = null;
-
-function shown() {
-  if (seen !== null && floorNames().includes(seen)) return seen;
-  return floor();
-}
-
-// frame the floor it is looking at, and say which floor that is
-function refit() {
-  miniView = null;
-  drawSmall();
-}
-
-function drawSmall() {
-  const on = shown();
-  drawMap(mini, false, on);
-
-  const ns = floorNames();
-  const at = ns.indexOf(on);
-  small.floor.textContent = floors.length < 2 ? '' : titleOfFloor(on);
-  for (const b of [small.up, small.down]) b.hidden = floors.length < 2;
-  small.down.disabled = at <= 0;
-  small.up.disabled = at < 0 || at >= ns.length - 1;
-  mini.classList.toggle('away', on !== floor());
-}
-
-function step(by) {
-  const ns = floorNames();
-  const at = ns.indexOf(shown());
-  const to = at + by;
-  if (to < 0 || to >= ns.length) return;
-  seen = ns[to];
-  refit();
-}
-
-small.up.addEventListener('click', () => step(1));
-small.down.addEventListener('click', () => step(-1));
-small.fit.addEventListener('click', refit);
-
-
-// Drag to move the view about, as the plan does. A drag that began on a room
-// is still a drag: the room only counts as pressed if the pointer stayed put,
-// so moving the map never walks you somewhere by accident.
-let panned = false;
-
-mini.addEventListener('pointerdown', (ev) => {
-  if (miniView === null) miniView = framing(shown());
-  const from = { x: ev.clientX, y: ev.clientY };
-  const was = { x: miniView.x, y: miniView.y };
-  const box = mini.getBoundingClientRect();
-  panned = false;
-
-  // Watched on the window rather than by capturing the pointer. Capturing it
-  // moves the whole gesture onto the map, so the click at the end of it lands
-  // on the map instead of on the room it started in, and pressing a room
-  // stops taking you there.
-  const move = (e) => {
-    if (!panned && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 3) return;
-    panned = true;
-    miniView = {
-      ...miniView,
-      x: was.x - (e.clientX - from.x) / box.width * miniView.w,
-      y: was.y - (e.clientY - from.y) / box.height * miniView.h,
-    };
-    mini.setAttribute('viewBox', `${miniView.x} ${miniView.y} ${miniView.w} ${miniView.h}`);
-  };
-  const up = () => {
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', up);
-  };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', up);
-});
-
-// Scroll to zoom, about the pointer, as the plan does. No panning: at this
-// size a drag is more likely to be a slip than a request to move the view,
-// and Fit is always one press away.
-mini.addEventListener('wheel', (ev) => {
-  ev.preventDefault();
-  if (miniView === null) miniView = framing(shown());
-  const box = mini.getBoundingClientRect();
-  const fx = (ev.clientX - box.left) / box.width;
-  const fy = (ev.clientY - box.top) / box.height;
-  const at = { x: miniView.x + fx * miniView.w, y: miniView.y + fy * miniView.h };
-
-  const w = clamp(miniView.w * Math.exp(ev.deltaY * 0.0015), MAP.grid * 2, MAP.grid * 400);
-  const h = w * (MAP.h / MAP.w);
-  miniView = { x: at.x - fx * w, y: at.y - fy * h, w, h };
-  mini.setAttribute('viewBox', `${miniView.x} ${miniView.y} ${miniView.w} ${miniView.h}`);
-}, { passive: false });
-
-
-// Drawn twice: the plan you arrange, and the minimap in the corner that only
-// says where you are. Same placement either way, so the two always agree.
-// Drawn twice: the plan you shape, and the minimap in the corner that only
-// says where you are. Same placement either way, so the two always agree.
-// Only the plan is live — the minimap takes no hand.
-function drawMap(target = map, live = true, which = floor()) {
+// The plan: the one picture of the ship, and the one you shape it on.
+function drawMap(which = floor()) {
   // a name being edited is on the plan itself, so redrawing the plan would
   // throw the field away mid-word -- and the minute-by-minute read of the
-  // ship redraws it
-  if (live && target.querySelector('.renaming') !== null) return;
+  // ship redraws it. A staged room is held by the same rule.
+  if (map.querySelector('.renaming') !== null) return;
   const ns = 'http://www.w3.org/2000/svg';
   const at = placements(which);
   const standing = held(which);
   const ways = new Map(exits(here === null ? '' : here).map((e) => [e.to, e.label]));
   const kids = [];
-
-  // On the small map the names are drawn in a layer of their own, after every
-  // room, so a name is never under the room beside it. Raising the room you
-  // are hovering instead would mean moving it in the middle of the hover,
-  // which fires the hover again and never settles.
-  const names = document.createElementNS(ns, 'g');
-  names.setAttribute('class', 'names');
 
   // doors next, so a room sits on top of the lines that reach it. A door with
   // only one end on this floor is a lift, and is drawn on the room it reaches
@@ -2599,7 +2463,7 @@ function drawMap(target = map, live = true, which = floor()) {
     line.dataset.b = d.b;
     g.append(line);
 
-    if (live) {
+    {
       // a fat invisible line is what the pointer actually has to hit
       const grab = document.createElementNS(ns, 'line');
       grab.setAttribute('x1', a.x);
@@ -2638,19 +2502,7 @@ function drawMap(target = map, live = true, which = floor()) {
     t.setAttribute('y', MAP.r + 14);
     t.textContent = r.title || r.name;
 
-    if (!live) {
-      // which rooms this one opens onto, so the way out of where you are
-      // stands out from the rest of the floor
-      g.dataset.room = r.name;
-      g.addEventListener('click', () => {
-        if (panned) return;           // that was the map being moved
-        // walking clears the frame and the next draw makes a new one around
-        // where you have got to. Re-framing here would do it a moment too
-        // early, around the room you are leaving.
-        walkTo(r.name);
-      });
-    }
-    if (live) {
+    {
       t.setAttribute('class', 'label');
       t.addEventListener('pointerdown', (ev) => ev.stopPropagation());
       t.addEventListener('click', (ev) => {
@@ -2660,51 +2512,9 @@ function drawMap(target = map, live = true, which = floor()) {
     }
 
     g.append(c);
-    if (live) g.append(t);
+    g.append(t);
 
-    // the marks a room carries go on after it, or the room is drawn over them
-    if (!live) {
-      // the name, and what the door to it is called, belong to the layer that
-      // is drawn last
-      const said = document.createElementNS(ns, 'g');
-      said.setAttribute('class', `said${r.name === here ? ' standing' : ''}`);
-      said.setAttribute('transform', `translate(${p.x} ${p.y})`);
-      said.append(t);
-      if (ways.has(r.name)) {
-        const how = document.createElementNS(ns, 'text');
-        how.setAttribute('y', MAP.r + 31);
-        how.setAttribute('class', 'how');
-        how.textContent = ways.get(r.name) || 'through the door';
-        said.append(how);
-      }
-      names.append(said);
-
-      // hovering a room shows its name. The name is in another layer, so the
-      // room says so rather than the stylesheet reaching across for it.
-      g.addEventListener('pointerenter', () => said.classList.add('shown'));
-      g.addEventListener('pointerleave', () => said.classList.remove('shown'));
-
-      // a pinned room says so where it stands, drawn as the plan draws it:
-      // the same badge in the same corner, so one map teaches the other
-      if (r.pinned) {
-        const peg = document.createElementNS(ns, 'g');
-        peg.setAttribute('class', 'peg');
-        peg.setAttribute('transform', `translate(${-(MAP.r - 6)} ${-(MAP.r - 6)})`);
-
-        const ring = document.createElementNS(ns, 'circle');
-        ring.setAttribute('r', 9);
-
-        const mark = document.createElementNS(ns, 'text');
-        mark.setAttribute('class', 'mark');
-        mark.setAttribute('y', 4);
-        mark.textContent = '\u2605';
-
-        peg.append(ring, mark);
-        g.append(peg);
-      }
-    }
-
-    if (live) {
+    {
       g.dataset.room = r.name;
       if (r.name === picked) g.classList.add('picked');
       g.append(pinBadge(r));
@@ -2717,23 +2527,12 @@ function drawMap(target = map, live = true, which = floor()) {
     kids.push(g);
   }
 
-  // the small map holds its own view, so scrolling it zooms it and it is not
-  // re-framed out from under you on every read of the ship
-  if (!live) {
-    if (miniView === null) miniView = framing(which);
-    const v = miniView;
-    target.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
-  }
-
-  if (!live) kids.push(names);
-  target.replaceChildren(...kids);
-  if (live) {
-    // kept out of the redraw and put back, so neither the dots nor a running
-    // wave are thrown away every time the plan is drawn
-    drawGrid();
-    map.append(wavePath);
-    drawWave();
-  }
+  map.replaceChildren(...kids);
+  // kept out of the redraw and put back, so neither the dots nor a running
+  // wave are thrown away every time the plan is drawn
+  drawGrid();
+  map.append(wavePath);
+  drawWave();
 }
 
 // A small round control on the thing it sits on. Shown on hover and on the
@@ -3700,17 +3499,6 @@ window.addEventListener('resize', () => {
 // the help is a page of words, so it is given a page rather than pushing the
 // map down the screen every time it is asked for
 const guide = document.getElementById('guide');
-// +planHere: back into the room you are standing in. The same step the
-// room's own enter badge takes, said once for the room you came from, so
-// leaving the plan never means hunting the green one to click it.
-document.getElementById('planHere').addEventListener('click', () => {
-  if (here === null || roomNamed(here) === null) return;
-  // the room is already the one you are in, so this is only a change of what
-  // you are looking at: the url becomes the room's again and the back button
-  // returns to the plan
-  show('room');
-  repaint();
-});
 
 document.getElementById('planHelp').addEventListener('click', () => {
   guide.showModal();
@@ -3750,13 +3538,20 @@ function pick(name) {
     g.classList.toggle('picked', g.dataset.room === picked);
   }
   // read the room before standing in it. Picking one is the step before
-  // walking in, so the files its desktop shows are fetched now and the
-  // walk finds them in hand. The arrangement itself rides in with the
-  // room, so this costs one round of reads and nothing else; if the walk
-  // never comes, the primes lapse on their own.
-  if (picked !== null && typeof window.PsPrefetch === 'function') {
-    const spec = workOf(picked);
-    if (spec) window.PsPrefetch(spec).catch(() => {});
+  // walking in, so what the walk renders is fetched now and found in hand.
+  //
+  // The desktop IS the room's directory -- its contents are the apps drawn
+  // as icons -- so that listing is the thing to warm. The arrangement is
+  // warmed too, for whatever its panes stand on. Both lapse on their own if
+  // the walk never comes.
+  if (picked !== null) {
+    if (typeof window.PsPrefetchDir === 'function') {
+      window.PsPrefetchDir(`/grubbery/ball/apps/shell/nautilus/at/${picked}/`);
+    }
+    if (typeof window.PsPrefetch === 'function') {
+      const spec = workOf(picked);
+      if (spec) window.PsPrefetch(spec).catch(() => {});
+    }
   }
 }
 
@@ -3768,41 +3563,96 @@ function pick(name) {
 // Shift-click, and on click rather than pointerdown: a plain click lands too
 // easily for something that changes the ship, and a drag that merely begins
 // on empty space is not a request for a room there either.
-map.addEventListener('click', async (ev) => {
+map.addEventListener('click', (ev) => {
   if (ev.target !== map) return;          // a room or a door took it
   if (!ev.shiftKey) {
     pick(null);                           // clicking away is letting it go
     return;
   }
-  const at = snap(atPointer(ev), null);
-  const title = placeholder();
-
-  try {
-    // one command, carrying where it goes: two would put the room on the
-    // plan with no place and then move it, which reads as it flying there
-    // the floor goes with it: a room made on this plan stands on this floor.
-    // Only the point is kept: a free slot comes back as the lattice's own
-    // cell, and which row and column it was is the lattice's business, not
-    // something to write into the ship.
-    await command({
-      do: 'make',
-      name: slug(title),
-      room: { title, floor: floor(), places: { x: at.x, y: at.y } },
-    });
-  } catch (err) {
-    fail(err);
-  }
+  stageRoom(snap(atPointer(ev), null));
 });
 
-// a name nothing else is using
-function placeholder() {
-  const taken = new Set(rooms.map((r) => r.name));
-  for (let n = rooms.length + 1; ; n += 1) {
-    const title = `Room ${n}`;
-    if (!taken.has(slug(title))) return title;
-  }
+// +stageRoom: a room put down but not yet made.
+//
+//   A room's name is its slug, and a slug cannot be taken back: calling it
+//   Room 4 and renaming it leaves the ship holding room-4 for good. So the
+//   placing and the naming are one gesture -- the room appears where you
+//   put it with its field open, and the ship hears nothing until you say
+//   what it is. Escape, or a name you never type, and nothing was made.
+//
+//   It is drawn straight onto the plan rather than added to the rooms,
+//   because it is not one yet. The open field is what keeps it there: a
+//   redraw stands down while a name is being edited, which is the same
+//   rule that protects a rename from the minute-by-minute read.
+function stageRoom(at) {
+  if (map.querySelector('.renaming') !== null) return;   // one at a time
+  const ns = 'http://www.w3.org/2000/svg';
+
+  const g = document.createElementNS(ns, 'g');
+  g.setAttribute('class', 'node staging');
+  g.setAttribute('transform', `translate(${at.x} ${at.y})`);
+
+  const c = document.createElementNS(ns, 'circle');
+  c.setAttribute('r', MAP.r);
+  c.setAttribute('class', 'body');
+  g.append(c);
+
+  const box = document.createElementNS(ns, 'foreignObject');
+  const w = 100;
+  box.setAttribute('x', -w / 2);
+  box.setAttribute('y', MAP.r + 1.7);
+  box.setAttribute('width', w);
+  box.setAttribute('height', 18);
+  box.setAttribute('class', 'renaming');
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.placeholder = 'Name it';
+
+  let done = false;
+  const drop = () => { done = true; g.remove(); };
+
+  const make = async () => {
+    if (done) return;
+    const title = input.value.trim();
+    // no name is no room: this one was never made, so there is nothing to
+    // undo and nothing to rename
+    if (!title) { drop(); return; }
+    const name = slug(title);
+    if (!name || roomNamed(name) !== null) { drop(); drawPlan(); return; }
+    drop();
+    try {
+      // one command, carrying where it goes: two would put the room on the
+      // plan with no place and then move it, which reads as it flying there.
+      // The floor goes with it: a room made on this plan stands on this
+      // floor. Only the point is kept -- a free slot comes back as the
+      // lattice's own cell, and which row and column it was is the
+      // lattice's business, not something to write into the ship.
+      await command({
+        do: 'make',
+        name,
+        room: { title, floor: floor(), places: { x: at.x, y: at.y } },
+      });
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  input.addEventListener('keydown', (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Escape') { drop(); drawPlan(); }
+    if (ev.key === 'Enter') make();
+  });
+  input.addEventListener('blur', make);
+  input.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+
+  box.append(input);
+  g.append(box);
+  map.append(g);
+  input.focus();
 }
 
+// a name nothing else is using
 function slug(title) {
   return title.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '');
 }
@@ -3897,9 +3747,6 @@ function askSeal(d) {
 function drawPlan() {
   drawMap();
   paintFloors();
-  // nothing to go back to on a ship with nowhere to stand
-  document.getElementById('planHere').disabled =
-    here === null || roomNamed(here) === null;
 }
 show(showing, false);
 load().catch(fail);
