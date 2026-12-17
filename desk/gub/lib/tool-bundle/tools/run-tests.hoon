@@ -74,12 +74,11 @@
   =?  test-arms  ?=(^ test-filter)
     %+  skim  test-arms
     |=(a=@tas =((end [3 (met 3 u.test-filter)] a) u.test-filter))
-  ::  Run each test arm
+  ::  Run each test arm, on from the totals so far: +roll starts from
+  ::  the gate's own sample, so they are its defaults
   =/  arm-results=[t=@ud p=@ud f=@ud r=(list @t)]
-    [total passed failed results]
-  =.  arm-results
     %+  roll  test-arms
-    |=  [arm=@tas t=@ud p=@ud f=@ud r=(list @t)]
+    |=  [arm=@tas t=_total p=_passed f=_failed r=_results]
     =/  test-name=tape  "{(spud file-path)}/{(trip arm)}"
     =/  fire-arm=nock
       q:(~(mint ut -:u.cor) p:!>(*tang) [%limb arm])
