@@ -54,6 +54,12 @@ A nexus binds by poking the state grub with an `$eyre-action`. `%bind`
 names the handler grub; `%bind-self` lets the kernel use the poker's own
 rail, so a nexus serving its own UI need not learn its absolute position;
 `%unbind` removes a binding and kicks any connection open on it.
+Both bind actions carry a `deep` flag, which opens the handler's subtree
+to publish cached pages under the route (see Caching a page below).
+`+bind-http-self` sends it off; `+bind-http-self-deep` sends it on. The
+state grub records the opened bindings in `deep`; a `%0` grub, from
+before the flag, is read and written back as `%1` with every subtree
+closed.
 
 ```live
 /desk/lib/nexus.hoon@f1d4c77d9ca3745156c78fb5e99648e8ee4e4290 133-149
@@ -156,8 +162,11 @@ clears it. The owner is the poking grub, as with `%bind-self`, and
 
 The kernel refuses a URL, and nacks the poke with the reason, when:
 
-1. it does not parse as a plain path: `/blog/` and `/blog?x=1` are
-   refused;
+1. it is not a path Eyre can cache: each segment holds letters of
+   either case, digits, the unreserved and sub-delim marks, and `%XX`
+   escapes, so `/Photos/My%20Cat.jpg` passes and `/blog/`,
+   `/blog?x=1`, `/a//b`, `/a/../b` and `/a%2Fb` are refused. The
+   later rules read the decoded path;
 2. its first segment is `~`, `~_~` or `_~_`, which Eyre reserves;
 3. another grub owns it in `main.eyre_pages`;
 4. Eyre's cache holds a live entry for it that the ledger does not, so
@@ -165,12 +174,15 @@ The kernel refuses a URL, and nacks the poke with the reason, when:
 5. it sits at or below a path bound in Eyre by someone else.
 
 The cache answers before bindings do, so rule 5 keeps a page from
-covering another app's route. Two exceptions keep it usable. A binding at
-`/` claims `/` and nothing below it; otherwise Landscape's binding there
+covering another app's route. Three exceptions keep it usable. A binding
+at `/` claims `/` and nothing below it; otherwise Landscape's binding there
 would refuse every page. A grubbery binding is the sender's own when its
 handler grub sits in the sender's directory: a nexus's root files may
-publish under the route its `main.sig` binds, and its deeper grubs may
-not.
+publish under the route its `main.sig` binds. And a binding made with
+`deep` on lets every grub below the handler's directory publish strictly
+below the route, never at it: a store whose files each publish themselves
+under one prefix binds this way, and Paste, whose editor must not be
+covered by a paste, does not.
 
 On success the kernel records the owner and hash and passes the task to
 Eyre. A page whose owner and hash are unchanged is acked and not resent,

@@ -1219,4 +1219,108 @@
     [(put-pace:hist:nexus ~ [1 ~2024.1.1] [%temp lobe1]) [2 ~2024.1.2] [%temp lobe2]]
   =/  silo3=silo:nexus  (~(drop-hist si:nexus silo2) hist)
   %+  expect-eq  !>(`@ud`0)  !>(~(wyt by jects.silo3))
+::  ==========================================
+::  +may-cover tests: rule 5 of %set-response
+::  ==========================================
+::
+++  test-may-cover-beside-handler
+  ::  a grub beside the handler may publish at the bound path itself
+  %+  expect-eq
+    !>  &
+  !>  (may-cover:nexus [/apps/pail %'app.css'] /pail /pail [/apps/pail %'web.sig'] |)
+::
+++  test-may-cover-below-closed
+  ::  a deeper grub is refused when the binding did not open its subtree
+  %+  expect-eq
+    !>  |
+  !>  %:  may-cover:nexus
+        [/apps/pail/objects/photos %cat]  /pail/photos/cat
+        /pail  [/apps/pail %'web.sig']  |
+      ==
+::
+++  test-may-cover-below-deep
+  ::  a deeper grub publishes below the route of a binding that opened it
+  %+  expect-eq
+    !>  &
+  !>  %:  may-cover:nexus
+        [/apps/pail/objects/photos %cat]  /pail/photos/cat
+        /pail  [/apps/pail %'web.sig']  &
+      ==
+::
+++  test-may-cover-deep-not-at-route
+  ::  even when open, a deeper grub may not cover the bound path itself
+  %+  expect-eq
+    !>  |
+  !>  %:  may-cover:nexus
+        [/apps/pail/objects %'x']  /pail
+        /pail  [/apps/pail %'web.sig']  &
+      ==
+::
+++  test-may-cover-outside-deep
+  ::  a grub outside the handler's directory is refused either way
+  %+  expect-eq
+    !>  |
+  !>  %:  may-cover:nexus
+        [/apps/paste/pastes %'index.paste']  /pail/photos
+        /pail  [/apps/pail %'web.sig']  &
+      ==
+::
+++  test-may-cover-sibling-prefix
+  ::  /apps/pailx is not below /apps/pail
+  %+  expect-eq
+    !>  |
+  !>  %:  may-cover:nexus
+        [/apps/pailx %'x']  /pail/x
+        /pail  [/apps/pail %'web.sig']  &
+      ==
+::  ==========================================
+::  +server-state-from-noun tests
+::  ==========================================
+::
+++  test-server-state-from-0
+  ::  a stored %0 opens no subtree and drops its conns
+  =/  bin=binding:eyre  [~ /pail]
+  =/  han=rail:tarball  [/apps/pail %'web.sig']
+  %+  expect-eq
+    !>  `server-state:nexus`[%1 (my [bin han] ~) ~]
+  !>  (server-state-from-noun:nexus [%0 (my [bin han] ~) (my [%id bin] ~)])
+::
+++  test-server-state-from-1
+  ::  a %1 comes back as it went in
+  =/  bin=binding:eyre  [~ /pail]
+  =/  st=server-state:nexus  [%1 (my [bin [/apps/pail %'web.sig']] ~) (sy bin ~)]
+  %+  expect-eq
+    !>  st
+  !>  (server-state-from-noun:nexus st)
+::
+::  +page-path tests: rule 1 of %set-response
+::  =========================================
+::
+++  test-page-path-plain
+  %+  expect-eq
+    !>  `(unit path)`[~ /pail/photos/cat]
+  !>  (page-path:nexus '/pail/photos/cat')
+::
+++  test-page-path-root
+  %+  expect-eq
+    !>  `(unit path)`[~ ~]
+  !>  (page-path:nexus '/')
+::
+++  test-page-path-capitals-and-escapes
+  ::  capitals pass as they are; an escape is decoded for the checks
+  %+  expect-eq
+    !>  `(unit path)`[~ ~['pail' 'Trip' 'My Report (1).txt']]
+  !>  (page-path:nexus '/pail/Trip/My%20Report%20%281%29.txt')
+::
+++  test-page-path-refused
+  ::  a query, an empty segment, a trailing slash, an escaped slash, a
+  ::  dot segment and a bare space are all refused
+  %+  expect-eq
+    !>  `(list (unit path))`(reap 7 ~)
+  !>  %+  turn
+        ^-  (list @t)
+        :~  '/pail?x=1'  '/pail//cat'  '/pail/'  '/pail/a%2Fb'
+            '/pail/../x'  '/pail/./x'  '/pail/a b'
+        ==
+      page-path:nexus
 --
