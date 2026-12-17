@@ -431,8 +431,9 @@
     ;<  ~  bind:m  (apply [%make %hall (room-at 'The Hall' %ground 200 120)])
     ;<  ~  bind:m  (apply [%make %kitchen (room-at 'Kitchen' %ground 120 120)])
     ;<  ~  bind:m  (apply [%make %study (room-at 'Study' %ground 200 200)])
-    ;<  ~  bind:m  (apply [%dig %hall %kitchen 'through the door'])
-    ;<  ~  bind:m  (apply [%dig %hall %study 'up the stairs'])
+    ::  dug with nothing said about them: a door is a door
+    ;<  ~  bind:m  (apply [%dig %hall %kitchen ''])
+    ;<  ~  bind:m  (apply [%dig %hall %study ''])
     (over:io flag [[/ %json] b+&])
   ::  +apply: carry out one command.
   ::

@@ -646,9 +646,10 @@ dialog#doorway button.sayDoor:hover {
   color: var(--text);
   border-color: var(--ws-line);
 }
-/* a door nobody has described yet says what it is by default, in the voice
-   of a placeholder rather than of a name */
-dialog#doorway .sayDoor.unsaid { font-style: italic; opacity: 0.75; }
+/* a door nobody has described says nothing, and holds the width it would
+   have if it did -- so the row does not jump when one is described, and
+   there is a place to press where the description would go */
+dialog#doorway .sayDoor.unsaid { font-style: italic; opacity: 0.75; min-width: 140px; }
 dialog#doorway input.sayDoor {
   color: var(--text);
   background: var(--ws-ground);
