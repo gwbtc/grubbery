@@ -12,7 +12,7 @@
 |%
 ::  fibers never scry; these route clay reads through the runtime's
 ::  scry service (dotket belongs to the grubbery runtime alone). A
-::  faulting scry bails the event either way — same as a raw .^ did.
+::  build that fails comes back as a nack, see +scry-build.
 ::
 ++  scry-exists
   |=  [dek=desk pax=path]
@@ -28,8 +28,15 @@
   ^-  form:m
   ;<  exists=?  bind:m  (scry-exists dek pax)
   ?.  exists  (pure:m ~)
-  ;<  =vase  bind:m  (typed-scry:io vase %noun (weld /ca/[dek] pax))
-  (pure:m `vase)
+  ::  soft: a file that does not compile is nacked, and that is one
+  ::  failed file, not the end of the run
+  ;<  nack=(unit tang)  bind:m
+    %+  poke-soft:io  &+&+[/sys/scry %'main.sig']
+    [[/ %scry-request] [%noun `path`(weld /ca/[dek] pax)]]
+  ?^  nack  (pure:m ~)
+  ;<  =sage:tarball  bind:m  take-poke:io
+  ::  the %noun mark answers untyped; a %ca is always a vase
+  (pure:m `!<(vase [-:!>(*vase) q.q.sage]))
 ::
 ++  do-tests
   |=  [dek=desk test-files=(list path) test-filter=(unit @tas)]

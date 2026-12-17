@@ -713,6 +713,12 @@
       abet:(on-clay-writ:hc dek +>.sign)
     [cards this]
     ::
+      [%clay-build @ @ *]
+    ?>  ?=([%clay %writ *] sign)
+    =^  cards  state
+      abet:(take-clay-build:hc t.wire +>.sign)
+    [cards this]
+    ::
       [%jael %public ~]
     ?>  ?=([%jael %public-keys *] sign)
     =^  cards  state
@@ -9930,10 +9936,40 @@
     (fail "no such file")
   ?:  &(=('g' vane) !=(%gu i.pat) !.^(? %gu /(scot %p our.bowl)/[i.t.pat]/(scot %da now.bowl)/$))
     (fail "no such agent")
+  ::  a build (%ca) fails whenever the source does not compile, and no
+  ::  scry says so first. Clay answers a %warp of one with ~ instead of
+  ::  crashing, so it is asked that way, and +take-clay-build replies.
+  ::  Wire is /clay-build/{mark}/{path-len}/{path...}/{name}/{wire...}
+  ?:  =(%ca i.pat)
+    =/  build-wire=path
+      :^  %clay-build  mark  (scot %ud (lent path.sender))
+      (weld path.sender [name.sender wire])
+    %-  emit-card
+    :*  %pass  build-wire  %arvo  %c  %warp  our.bowl  i.t.pat
+        ~  %sing  %a  da+now.bowl  t.t.pat
+    ==
   =/  res=*  .^(* i.pat at)
   =/  rel=from:fiber:nexus  (relativize-from:nexus sender scry-rail)
   =.  this  (enqu-take sender ~ ~ %poke rel [[/ mark] res])
   (enqu-take sender ~ ~ %pack wire ~)
+::  +take-clay-build: clay's answer to a %ca typed scry. ~ is a file that
+::  does not compile or is not there, and goes back as a failed pack.
+::
+++  take-clay-build
+  |=  [segs=wire =riot:clay]
+  ^+  this
+  ::  Decode wire: {mark}/{path-len}/{path...}/{name}/{wire...}
+  ?>  ?=([@ @ *] segs)
+  =/  path-len=@ud  (slav %ud i.t.segs)
+  =/  rest=wire  (slag path-len t.t.segs)
+  ?>  ?=(^ rest)
+  =/  sender=rail:tarball  [(scag path-len t.t.segs) i.rest]
+  ?~  riot
+    (enqu-take sender ~ ~ %pack t.rest `~[leaf+"clay could not build the file"])
+  =/  rel=from:fiber:nexus
+    (relativize-from:nexus sender [/sys/scry %'main.sig'])
+  =.  this  (enqu-take sender ~ ~ %poke rel [[/ i.segs] q.q.r.u.riot])
+  (enqu-take sender ~ ~ %pack t.rest ~)
 ::  /sys/scry remote-scry farm service, write side. Semantics ported
 ::  from nisfeb's PR #41 (the dart-shaped original); delivery moved to
 ::  service pokes so weirs gate it with no special cases and no state
