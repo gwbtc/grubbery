@@ -58,6 +58,9 @@ const STYLE = `
   .gl { font-size: 34px; line-height: 1.15; position: relative; }
   .gl .badge { position: absolute; right: -7px; bottom: -3px; font-size: 15px; }
   .gl img { width: 40px; height: 40px; object-fit: contain; display: block; }
+  /* a preview is the thing itself rather than a mark standing for it, so it
+     fills its frame and is cropped, the way a thumbnail is read */
+  .gl img.shot { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; }
   /* a tile: the picture on its own ground, rounded like the launcher's.
      A nexus says what it looks like and this draws it; a plain icon with
      no ground declared is left as it was. */
@@ -205,14 +208,21 @@ class FileGrid extends HTMLElement {
       const asked = this.#iconFn ? this.#iconFn(item) : null;
       const customIcon = (asked && typeof asked === 'object') ? asked.src : asked;
       const iconColor = (asked && typeof asked === 'object') ? asked.color : null;
+      const iconFit = (asked && typeof asked === 'object') ? asked.fit : null;
       if (customIcon) {
         const img = document.createElement('img');
         if (iconColor) { gl.classList.add('tile'); img.style.background = iconColor; }
+        if (iconFit === 'cover') img.classList.add('shot');
         // a nexus that ships no icon.svg is the ordinary case, and a
         // broken image says less than the folder it replaced. Swap back
         // to the glyph, keeping the badge that marks what it is.
         img.addEventListener('error', () => {
           img.remove();
+          if (item.kind !== 'dir') {
+            const ext = item.name.includes('.') ? item.name.split('.').pop().toLowerCase() : '';
+            gl.textContent = this.#glyphs[ext] || this.#glyphs.file || '\u{1F4C4}';
+            return;
+          }
           gl.textContent = this.#glyphs.dir || '\u{1F4C1}';
           const b = document.createElement('span');
           b.className = 'badge';

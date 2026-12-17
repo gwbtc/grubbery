@@ -894,9 +894,19 @@ async function deskGrid() {
     return null;
   }
   fg.icon = (it) => {
-    if (!it || !it.neck || it.kind !== 'dir' || !it.name) return null;
+    if (!it || !it.name) return null;
     const base = String(fg.baseHref || '').replace(/\/$/, '');
     if (!base) return null;
+    // a picture is its own icon: what it looks like says more than a mark
+    // meaning "a picture" does. Drawn from the file itself, so there is
+    // nothing to keep in step with it.
+    if (it.kind === 'file' && /^image\//.test(String(it.mime || ''))) {
+      // baseHref is where the file IS, not a url it can be fetched from:
+      // the ball serves the bytes, and asking it by peek saves the redirect
+      // it would answer with on every draw
+      return { src: `/grubbery/api/peek${base}/${it.name}`, fit: 'cover' };
+    }
+    if (!it.neck || it.kind !== 'dir') return null;
     return nexusFace(`${base}/${it.name}/`);
   };
   // The badge says what a marked folder IS. In the explorer it means an
