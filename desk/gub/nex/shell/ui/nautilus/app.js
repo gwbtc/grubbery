@@ -508,6 +508,58 @@ function atRoom(name) {
 // no session key beside it to agree with, and the title is free to be prose.
 const NAMEABLE = /^[a-z][a-z0-9-]*$/;
 
+// ---- room-relative moments -------------------------------------------------
+//
+// A room's arrangement is kept inside the room, and a rename MOVES the room:
+// the directory goes to the new name whole, because a room is a place rather
+// than a list of files. An arrangement holding absolute paths does not
+// survive that -- every pane goes on naming a room that is no longer there.
+//
+// So what is stored is relative: room:/states/ is the states in whichever
+// room is reading it. It is resolved on the way in and written back on the
+// way out, both here, because where you are standing is nautilus's business
+// and the workspace it hands the arrangement to has no rooms in it.
+//
+// Being relative, an arrangement is also one a second room can be given.
+const ROOM_AT = `${ROOT}/at/`;
+
+// +mapMoments: a spec with every moment in it put through f. Walked by key
+// rather than by the shape of a pane, so a tab or a division gaining a field
+// does not quietly leave some of them behind.
+function mapMoments(node, f) {
+  if (Array.isArray(node)) return node.map((x) => mapMoments(x, f));
+  if (node !== null && typeof node === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(node)) {
+      const moment = k === 'path' || k === 'src' || k === 'icon';
+      out[k] = (moment && typeof v === 'string') ? f(v) : mapMoments(v, f);
+    }
+    return out;
+  }
+  return node;
+}
+
+// +toRoom: an absolute moment in this room, said relatively. One anywhere
+// else is left as it is: it means that place and not this one.
+function toRoom(at, name) {
+  // a tab's icon is the same place said as a url, and breaks on a rename
+  // for the same reason, so it is said relatively too and wears its prefix
+  const url = at.startsWith(BALL + ROOM_AT);
+  const here_ = (url ? BALL : '') + ROOM_AT + name + '/';
+  if (!at.startsWith(here_)) return at;
+  return `room:${url ? '!' : ''}/${at.slice(here_.length)}`;
+}
+
+// +fromRoom: the other way, for the `!` form ALONE. A moment said as a url
+// is read by whoever holds it -- a tab's icon is an <img src> -- and nothing
+// there knows what a room is, so it is resolved here. The plain form is left
+// standing: the pane resolves it itself (see PsRoot), which is what lets it
+// wear its chip and say where it landed.
+function fromRoom(at, name) {
+  if (!name || !at.startsWith('room:!/')) return at;
+  return BALL + ROOM_AT + name + '/' + at.slice('room:!/'.length);
+}
+
 // +workOf: the arrangement this room was left in, or nothing the first time.
 // It rides in with the room, so a door costs nothing -- fetching it on the
 // walk made every door as slow as the ship, and you stood in the new room
@@ -515,7 +567,8 @@ const NAMEABLE = /^[a-z][a-z0-9-]*$/;
 function workOf(name) {
   const room = roomNamed(name);
   const spec = room === null ? null : room.workspace;
-  return spec && typeof spec === 'object' ? spec : null;
+  if (!spec || typeof spec !== 'object') return null;
+  return mapMoments(spec, (at) => fromRoom(at, name));
 }
 
 // +stow: keep what the room is now standing in. The workspace moves on every
@@ -524,8 +577,9 @@ let stowing = null;
 
 function stow(name, spec) {
   clearTimeout(stowing);
+  const said = mapMoments(spec, (at) => toRoom(at, name));
   stowing = setTimeout(() => {
-    command({ do: 'stow', name, spec }).catch(fail);
+    command({ do: 'stow', name, spec: said }).catch(fail);
   }, 600);
 }
 
@@ -550,10 +604,19 @@ function moved() {
   if (ps !== null) stow(mounted, ps.serialize());
 }
 
+// +rooted: tell the workspace where a room-relative moment is read
+// against. Set on every walk, because the answer changes with the room,
+// and BEFORE the workspace is handed an arrangement to stand up: the
+// moments in it are resolved as they go in.
+function rooted(name) {
+  if (typeof window.PsRoot === 'function') window.PsRoot(name ? ROOM_AT + name : null);
+}
+
 // put a room's arrangement up, without rebuilding anything
 function restore(spec) {
   const ps = gmux();
   if (ps === null) return;
+  rooted(mounted);
   laying = true;
   try {
     if (spec && typeof spec === 'object') ps.restore(spec);
@@ -644,6 +707,7 @@ function viewing(room) {
   // new arrangement is ready, so nothing is ever shown under the wrong name
   if (stage !== null) {
     mounted = want;
+    rooted(want);
     restore(spec);
     return;
   }
@@ -651,6 +715,7 @@ function viewing(room) {
     .then(() => {
       if (here !== want) return;        // walked on while the kit arrived
       mounted = want;
+      rooted(want);
       // the one and only mount
       stage = els.viewer;
       stage.hidden = false;
@@ -938,9 +1003,15 @@ async function deskGrid() {
 //
 // The trailing slash is the declaration: a directory opened without one is a
 // file, and the pane resolves everything beside it against the wrong parent.
-function openAt(path) {
+function openAt(said) {
   const ps = gmux();
   if (ps === null) return;
+  // a moment may be said relatively: room:/states/ is the states in the
+  // room doing the reading, which is what a note poked from inside one
+  // can say without knowing where it is kept. It goes in AS SAID -- the
+  // pane reads it against the room and shows which one it meant
+  const path = fromRoom(said, here);
+  if (!here && path.startsWith('room:')) return;   // nowhere to read it against
   showDesk(false);
   // somewhere in the workspace may already be showing it, in a pane that is
   // not on screen. Going to a thing means going to the one that is there,
@@ -3331,12 +3402,16 @@ function relabel(d, cell) {
   input.select();
 }
 
-// +doorSay: the button a door's description is read from, and goes back to
+// +doorSay: the button a door's description is read from, and goes back to.
+// A door that says nothing SAYS NOTHING: most doors are just doors, and
+// filling the silence with a sentence about doorness makes every one of
+// them look described. Empty, it keeps the row's shape and shows its edge
+// on hover, so there is still somewhere to press to say something.
 function doorSay(d) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'sayDoor' + (d.label ? '' : ' unsaid');
-  b.textContent = d.label || 'through the door';
+  b.textContent = d.label || '';
   b.title = 'Say what this door is';
   b.addEventListener('click', () => relabel(d, b));
   return b;

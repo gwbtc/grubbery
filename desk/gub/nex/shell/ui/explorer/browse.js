@@ -30,6 +30,14 @@ const VIM_URL = PREFIX + '/apps/shell/ui/explorer/vim-editor.json'; // the edito
 // ask for viewers from: the kernel's /grubbery/... and the shell's /apps/grubbery/...
 const OWN_ROUTE = /^\/(grubbery|apps\/grubbery)\/[^\s]*$/;
 
+// Where a room-relative moment is read against. The host says, and says it
+// BEFORE it mounts anything -- which is why this stands out here rather than
+// inside setup: a host that waited for a mount to exist before it could say
+// where it stood would restore its whole arrangement against nothing. Unset
+// is the honest answer for a host that stands nowhere.
+let ROOTED = null;
+window.PsRoot = (at) => { ROOTED = at || null; };
+
 function setup(root, opts) {
   const $ = (id) => root.querySelector('#' + id);
   const K = opts.storageKey || 'explorer';
@@ -1154,6 +1162,29 @@ function setup(root, opts) {
     const name = '/' + raw.replace(/^\/+/, '').replace(/\/+$/, '');
     return { name, idx: m[1] ? parseInt(m[1], 10) : 1, rest: (m[4] || '').replace(/^\/+/, ''), head: ns.slice(0, ns.length - (m[4] || '').length) };
   };
+  // the other symbolic head. A host may stand somewhere of its own and let a
+  // moment be said against it: nautilus sets this to the room you are in, so
+  // room:/states/ is the states in THAT room, and the same layout means the
+  // kitchen's states in the kitchen. Unset, it stands for nothing, and the
+  // moment says so rather than reaching for a place that was never named.
+  // (`!` marks a head whose writer spelled the resolved form as a url; it
+  // changes nothing here, where the serve prefix is added at fetch anyway.)
+  // THE SPELLING IS THE KIND here too: room:/ is the room as a FOLD and
+  // room: is the room as a grub, exactly as /a/b/ and /a/b differ. `bare`
+  // keeps them apart -- joining on a stripped rest spelled both the same
+  // way and lost the room's slash, which asks for a directory as a file.
+  const psRoom = (ns) => {
+    const m = /^room:(!?)(\/.*)?$/.exec(ns || '');
+    if (!m) return null;
+    return { head: 'room:' + m[1], rest: (m[2] || '').replace(/^\/+/, ''), bare: m[2] == null };
+  };
+  const psRoomAt = (ns) => {
+    const r = psRoom(ns);
+    if (!r || !ROOTED) return null;
+    const root = ROOTED.replace(/\/$/, '');
+    return r.bare ? (root || '/') : root + '/' + r.rest;
+  };
+  const psSym = (ns) => psLink(ns) || psRoom(ns);                           // either symbolic head
   const psLinkRoad = (name) => '/sys/link' + name + '/dest.lanes';
   const psLanes = new Map();                                                // name → Promise<[path]>
   const psLinkLanes = (name) => {
@@ -1166,15 +1197,19 @@ function setup(root, opts) {
     return p;
   };
   const psResolved = new Map();                                             // symbolic ns → resolved ns (for hints)
-  // the navbar chip: split a moment's leading @name off the rest so the field
-  // can show the name as a chip. ?args ride along on the rest, so rejoining
-  // head + '/' + rest gives back exactly what was there.
+  // the navbar chip: split a moment's leading symbolic head (@name, room:)
+  // off the rest so the field can show the head as a chip. ?args ride along
+  // on the rest, so rejoining head + '/' + rest gives back exactly what was
+  // there.
   const psChipParse = (p) => {
     const { path, query } = psSplit(p || '');
     const ns = (path && path.startsWith(PREFIX)) ? path.slice(PREFIX.length) : path;
-    const l = psLink(ns);
+    const l = psSym(ns);
     if (!l) return null;
-    return { head: l.head, rest: (l.rest ? '/' + l.rest : '') + (query ? '?' + query : '') };
+    // what is left after the head, AS SPELLED -- putting the separator back
+    // by hand spelled room:/ and room: the same way, and the room's slash
+    // is the difference between the fold and the grub
+    return { head: l.head, rest: ns.slice(l.head.length) + (query ? '?' + query : '') };
   };
   // the chip's other face. The claimant list may not be fetched yet, so this
   // resolves on demand and the chip fills in when the answer lands.
@@ -1185,6 +1220,11 @@ function setup(root, opts) {
   // the absolute path a symbolic ns stands for; rejects with a reason when
   // the name has no claimant (or not that many), or a file lane gets a suffix
   async function psResolve(ns) {
+    if (psRoom(ns)) {
+      const at = psRoomAt(ns);
+      if (!at) throw new Error('said against a room, and this is not one');
+      return at;
+    }
     const l = psLink(ns);
     if (!l) return ns;
     const lanes = await psLinkLanes(l.name);
@@ -1198,7 +1238,7 @@ function setup(root, opts) {
   // the moment one step up: within the suffix it stays symbolic; at the name
   // itself it is the claimant's own parent, a real place
   const psUp = (ns, abs) => {
-    const l = psLink(ns);
+    const l = psSym(ns);
     if (!l) return ns.replace(/\/$/, '').replace(/\/[^/]+$/, '');
     if (l.rest.replace(/\/$/, '').includes('/')) return ns.replace(/\/$/, '').replace(/\/[^/]+$/, '');
     if (l.rest.replace(/\/$/, '')) return l.head;
@@ -3173,7 +3213,7 @@ function setup(root, opts) {
       if (e.pane) { pane(e.pane); return; }
       if (typeof e.path !== 'string' || psIsUrl(e.path)) return;
       const ns = psNs(e.path), a = psArgs(e.path);
-      if (psLink(ns) || a.asof || a.case) return;   // an @name, a past version: the pane does those itself
+      if (psSym(ns) || a.asof || a.case) return;   // a symbolic head, a past version: the pane does those itself
       if (ns.endsWith('/')) { dirs.add(psUrl(ns) + '?list=1'); return; }
       urls.add(psUrl(ns));
     };
@@ -3217,13 +3257,14 @@ function setup(root, opts) {
     const raw = !!(ps.viewOf && ps.viewOf(paneId) === 'raw');                 // the mode this element is FOR, fixed now
     if (psIsUrl(path)) { el._fv = frameMount(el, { url: path, ps, paneId }); psLanded(ps, el); return el; }   // a served page, framed
     const ns = psNs(path);
-    if (!psLink(ns)) { paneContentAt(ps, paneId, el, path, ns, ns, raw); return el; }
-    // an @name moment: resolve the name first, then render at the place it
-    // stands for. The name is followed for the life of this content
+    if (!psSym(ns)) { paneContentAt(ps, paneId, el, path, ns, ns, raw); return el; }
+    // a symbolic moment (@name, room:): resolve the head first, then render
+    // at the place it stands for. A name is followed for the life of this
+    // content; a room is where the host stands and does not move under it
     psWait(el, 'resolving', ns);
     el._link = psWatchLink(ps, el, ns);
     psResolve(ns).then((abs) => { if (!el._dead) { psClear(el); ps.redrawBars(); paneContentAt(ps, paneId, el, path, ns, abs, raw); } })
-      .catch((e) => psWaitFail(el, 'link: ' + (e && e.message ? e.message : e), ns));
+      .catch((e) => psWaitFail(el, (e && e.message ? e.message : e), ns));
     return el;
   }
   // mount FileView holding a loading block over the pane until its first
@@ -5741,7 +5782,12 @@ function setup(root, opts) {
     ps.style.cssText = 'display:block;height:100%';
     ps.renderPath = (path, paneId, from) => paneContent(ps, paneId, path, from);
     ps.tabInfo = (p) => paneTabInfo(ps, p);          // the workspace is the host's, not this function's
-    ps.pathHint = (p) => { const ns = psNs(p); return psLink(ns) ? (psResolved.get(ns) || 'resolving ' + ns) : ''; };   // an @name moment's tooltip: where it landed
+    // a symbolic moment's tooltip: where it landed
+    ps.pathHint = (p) => {
+      const ns = psNs(p);
+      if (psRoom(ns)) return psRoomAt(ns) || 'said against a room, and this is not one';
+      return psLink(ns) ? (psResolved.get(ns) || 'resolving ' + ns) : '';
+    };
     ps.pathChip = psChipParse;
     ps.pathChipAlt = psChipAlt;
     // the same path with new ?args: a viewer that takes args (onArgs on what
