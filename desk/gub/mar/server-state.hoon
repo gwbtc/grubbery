@@ -1,4 +1,4 @@
-::  server-state: HTTP binding registry + active connections
+::  server-state: HTTP binding registry
 ::
 |_  st=server-state:nexus
 ++  grow
@@ -7,7 +7,7 @@
   ++  json
     ^-  ^json
     %-  pairs:enjs:format
-    :~  ['version' (numb:enjs:format 0)]
+    :~  ['version' (numb:enjs:format 1)]
         ['binding-count' (numb:enjs:format ~(wyt by bindings.st))]
         :-  'bindings'
         :-  %a
@@ -17,21 +17,14 @@
         :~  ['site' ?~(site.binding ~ s+u.site.binding)]
             ['path' s+(spat path.binding)]
             ['handler' s+(spat (snoc path.handler name.handler))]
-        ==
-        ['conn-count' (numb:enjs:format ~(wyt by conns.st))]
-        :-  'conns'
-        :-  %a
-        %+  turn  ~(tap by conns.st)
-        |=  [eyre-id=@ta =binding:eyre]
-        %-  pairs:enjs:format
-        :~  ['eyre-id' s+eyre-id]
-            ['path' s+(spat path.binding)]
+            ['deep' b+(~(has in deep.st) binding)]
         ==
     ==
   ++  mime  [/application/json (as-octs:mimes:html (en:json:html json))]
   --
 ++  grab
   |%
-  ++  noun  server-state:nexus
+  ::  a stored %0 is read as the live version
+  ++  noun  server-state-from-noun:nexus
   --
 --

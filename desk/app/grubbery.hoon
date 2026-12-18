@@ -7777,6 +7777,7 @@
   ::  binding in server-state with eyre — eyre's table and ours can
   ::  drift (nukes, rejected connects), and ours is authoritative.
   =/  st=server-state:nexus  get-server-state
+  =?  this  server-state-stale  (save-server-state st)
   %-  emit-cards
   %+  weld
     ^-  (list card)
@@ -7796,7 +7797,18 @@
   =/  old=(unit sang:tarball)  (peek-grub-now eyre-rail)
   ?~  old  *server-state:nexus
   ?:  (is-boom:tarball u.old)  *server-state:nexus
-  !<(server-state:nexus (need-vase:tarball u.old))
+  =/  vax=vase  (need-vase:tarball u.old)
+  ?:  ?=([%1 *] q.vax)  !<(server-state:nexus vax)
+  ::  stored before .deep; +sync-eyre writes it back as the live version
+  (server-state-from-noun:nexus q.vax)
+::  +server-state-stale: is the stored server-state an old version?
+::
+++  server-state-stale
+  ^-  ?
+  =/  old=(unit sang:tarball)  (peek-grub-now [/sys/eyre %'main.server-state'])
+  ?~  old  |
+  ?:  (is-boom:tarball u.old)  |
+  ?!  ?=([%1 *] (sang-noun:tarball u.old))
 ::
 ++  save-server-state
   |=  st=server-state:nexus
@@ -7806,11 +7818,7 @@
   ::  real ship is about 4.5KB of permanent event log and about a
   ::  second of eyre latency. bindings are authoritative and stay in
   ::  the namespace; they change rarely, at bind and unbind time.
-  ::
-  ::  conns goes out as ~ because the live map is agent state. The
-  ::  grub's field survives only so stored server-states still nest,
-  ::  and a stale copy in there would only mislead a reader.
-  (save-file [/sys/eyre %'main.server-state'] [[/ %server-state] st(conns ~)])
+  (save-file [/sys/eyre %'main.server-state'] [[/ %server-state] st])
 ::  +get-eyre-pages: the ledger of pages grubbery has cached in eyre
 ::
 ++  get-eyre-pages
@@ -9374,6 +9382,7 @@
     %+  skip  ~(tap by bindings.st)
     |=  [=binding:eyre *]
     (~(has in set-gone) binding)
+  =.  deep.st  (~(dif in deep.st) set-gone)
   (save-server-state st)
 ::  +root-handler: the grub that answers eyre's / after %bind-root: the
 ::  shell's router, which sends / to the launcher
@@ -9389,6 +9398,7 @@
     ~|(%bind-root-no-shell !!)
   =/  st=server-state:nexus  get-server-state
   =.  bindings.st  (~(put by bindings.st) [~ /] root-handler)
+  =.  deep.st  (~(del in deep.st) [~ /])
   =.  this  (save-server-state st)
   (emit-card [%pass /eyre-bind %arvo %e %connect [~ /] dap.bowl])
 ::  +free-root: forget /, and hand it to %docket as eyre had it before
@@ -9450,9 +9460,9 @@
 ++  refuse-page
   |=  [sender=rail:tarball url=@t have=(unit [owner=rail:tarball hash=@uv])]
   ^-  (unit tang)
-  =/  pax=(unit path)  (rush url stap)
+  =/  pax=(unit path)  (page-path:nexus url)
   ?~  pax
-    `~[leaf+"set-response: {(trip url)} is not a plain path"]
+    `~[leaf+"set-response: {(trip url)} is not a path eyre can cache"]
   ::  eyre serves its own pages under these
   ?:  ?=([?(%'~' %'~_~' %'_~_') *] u.pax)
     `~[leaf+"set-response: eyre reserves {(trip url)}"]
@@ -9471,8 +9481,9 @@
   ::  the cache answers before bindings do, so a page must not cover
   ::  anyone else's binding. a binding at / claims only /, or every
   ::  page would fall under landscape's. a grubbery binding is the
-  ::  sender's own when its handler sits in the sender's directory.
-  =/  ours=(map binding:eyre rail:tarball)  bindings:get-server-state
+  ::  sender's own when its handler sits in the sender's directory, or
+  ::  above the sender in a binding that opened its subtree.
+  =/  st=server-state:nexus  get-server-state
   =/  bound=(list [=binding:eyre =duct =action:eyre])
     .^  (list [=binding:eyre =duct =action:eyre])
         %e  /(scot %p our.bowl)/bindings/(scot %da now.bowl)
@@ -9483,13 +9494,24 @@
   ?.  ?:  =(~ path.bin)  =(~ u.pax)
       =(path.bin (scag (lent path.bin) u.pax))
     $(bound t.bound)
-  =/  handler=(unit rail:tarball)  (~(get by ours) bin)
+  =/  handler=(unit rail:tarball)  (~(get by bindings.st) bin)
   ?:  ?&  =([%app dap.bowl] action.i.bound)
           ?=(^ handler)
-          =(path.u.handler path.sender)
+          %:  may-cover:nexus
+            sender  u.pax  path.bin  u.handler
+            (~(has in deep.st) bin)
+          ==
       ==
     $(bound t.bound)
   `~[leaf+"set-response: {(trip url)} falls under the binding {(spud path.bin)}"]
+::  +put-deep: record whether .binding opened its subtree. a rebind
+::  says it again, so a binding that drops .deep closes the subtree.
+::
+++  put-deep
+  |=  [deep=(set binding:eyre) =binding:eyre on=?]
+  ^-  (set binding:eyre)
+  ?:  on  (~(put in deep) binding)
+  (~(del in deep) binding)
 ::  +handle-eyre-action: run an eyre action for .sender. a tang says
 ::  why it was refused, and goes back to the sender as a nack.
 ::
@@ -9530,6 +9552,7 @@
     ::  through to docket's catch-all). Bind dot-free paths.
     =/  st=server-state:nexus  get-server-state
     =.  bindings.st  (~(put by bindings.st) binding.act handler.act)
+    =.  deep.st  (put-deep deep.st binding.act deep.act)
     =.  this  (save-server-state st)
     (emit-card [%pass /eyre-bind %arvo %e %connect binding.act dap.bowl])
   ::
@@ -9539,6 +9562,7 @@
     ::  handler rail. This is the common case: a nexus serving its own UI.
     =/  st=server-state:nexus  get-server-state
     =.  bindings.st  (~(put by bindings.st) binding.act sender)
+    =.  deep.st  (put-deep deep.st binding.act deep.act)
     =.  this  (save-server-state st)
     (emit-card [%pass /eyre-bind %arvo %e %connect binding.act dap.bowl])
   ::

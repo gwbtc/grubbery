@@ -2128,7 +2128,7 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  here=rail:tarball  bind:m  get-here-abs
-  (eyre-poke [%bind binding here])
+  (eyre-poke [%bind binding here |])
 ::  +bind-http-self: bind requests to THIS grub, letting the kernel use the
 ::  poke's source rail. Avoids get-here-abs — so a nexus serving its own UI
 ::  needs no walk to root (no peek /). Use this unless you're binding a route
@@ -2136,6 +2136,18 @@
 ::
 ++  bind-http-self
   |=  =binding:eyre
+  (bind-self-as binding |)
+::  +bind-http-self-deep: +bind-http-self, and let every grub below this
+::  one's directory cache pages strictly below the bound path. A nexus
+::  whose files each publish themselves under its route uses this.
+::
+++  bind-http-self-deep
+  |=  =binding:eyre
+  (bind-self-as binding &)
+::  +bind-self-as: the bind behind both, with .deep said outright
+::
+++  bind-self-as
+  |=  [=binding:eyre deep=?]
   =/  m  (fiber ,~)
   ^-  form:m
   ::  veto-tolerant: a jailed app (fresh install, weir not yet approved)
@@ -2147,7 +2159,7 @@
   ::  which is itself vetoed in jail — the crash would land before the
   ::  tolerant take below. One bind per fiber; no collision.
   =/  =wire  /bind-self
-  ;<  ~  bind:m  (send-dart %node wire server-road %poke [[/ %eyre-action] [%bind-self binding]])
+  ;<  ~  bind:m  (send-dart %node wire server-road %poke [[/ %eyre-action] [%bind-self binding deep]])
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
