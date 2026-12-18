@@ -225,15 +225,19 @@
   ?.(=(/tree wire.u.in.input) ~ `~)
 ::  +quiet-tree: take waves of the tree until none has come for `span`
 ::
+::    Every wave is taken at whichever step it arrives. One left for a
+::    step that skips it is offered again at each later step, and a wave
+::    carries a read of the whole tree: a backlog of n costs n tree reads
+::    per step, and taking one wave per timer costs several steps each.
+::
 ++  quiet-tree
   |=  span=@dr
   =/  m  (fiber:fiber:nexus ,~)
   ^-  form:m
   |-  ^-  form:m
-  ;<  w=wire  bind:m  (nonce:io /quiet)
-  ;<  got=(unit wave:nexus)  bind:m
-    ((with-timeout:io ,wave:nexus) w span (take-news:io /tree))
-  ?~  got  (pure:m ~)
+  ;<  [* late=(list ~)]  bind:m
+    ((with-inbox:io ,~ ,~) tree-news (sleep:io span))
+  ?~  late  (pure:m ~)
   $
 ::  +read-tree-head: which commit tree/ was last materialized from.
 ::  ~ means never recorded — treat as needing checkout.
