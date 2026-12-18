@@ -135,7 +135,7 @@
                                        :: case: if set, read historical version
                                        :: deep: %.y recurse subdirs, %.n shallow
                                        :: remote: dest under /sys/ames/ships/[ship]/root/
-      [%keep blot=(unit blot:tarball)]  :: subscribe to changes at dest (grub or ball per road)
+      [%keep blot=(unit blot:tarball)] :: subscribe to changes at dest (grub or ball per road)
                                        :: blot: if set, convert file sage in news
       [%drop ~]                 :: unsubscribe from dest
       [%lose =lose]             :: drop hist entries, decrement silo refs
@@ -147,10 +147,20 @@
       [%born ~]                 :: read hist metadata at dest (file or fold)
       [%code ~]                 :: look up compiled artifacts at dest
   ==
-+$  dart
-  $%  [%node =wire road=road:tarball =load]
-      [%here =wire]
-      [%kept =wire]              :: see your own outgoing subscriptions
+::
++$  dart  [=wire =road:tarball =load]
+::  Grub service: poke payload for a grub's questions about itself.
+::
+::    %here  where this grub stands, as far as it may see
+::    %kept  the lanes this grub follows, relativized
+::
+::  +walk-here answers %here against the asker's own weir, so the
+::  answer is already cut to what it may know. Reaching
+::  the service therefore needs no grant of its own — see +sys-open.
+::
++$  grub-req
+  $%  [%here ~]
+      [%kept ~]
   ==
 ::  Eyre action: poke payload for HTTP binding/response operations.
 ::  Nexuses poke %grubbery with %eyre-action to register bindings
@@ -325,7 +335,7 @@
 
         [%fell =wire]                 :: subscription canceled (weir change, deletion, etc)
         [%news =wire =wave read=(unit view)] :: versions, and the content of a grub that is ours to read
-        [%veto =dart] :: notify that a dart was sandboxed
+        [%veto =wire] :: a dart of ours on this wire was sandboxed
         [%code =wire res=(each (axal (map @ta built)) built)]  :: code subtree or single artifact
         [%here =wire =here]
     ==
@@ -350,7 +360,7 @@
         [%seek =wire res=(each (list [=rail:tarball =cass:clay]) tang)]
         [%born =wire res=(each (list [=cass:clay tags=(set @t)]) tang)]
         [%fell =wire]
-        [%veto =dart]
+        [%veto =wire]
         [%here =wire =here]
     ==
   ::

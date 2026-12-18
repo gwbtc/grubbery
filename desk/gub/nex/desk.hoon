@@ -351,7 +351,7 @@
       $
         %eyre-action
       ?.  =(0 p.from)  $
-      ;<  ~  bind:m  (send-dart:io %node / server-road %poke [p.sage q.q.sage])
+      ;<  ~  bind:m  (tell:io / server-road %poke [p.sage q.q.sage])
       $
         %json
       ::  direct action poke: {"action": "fetch"} pulls from source now
@@ -1562,7 +1562,7 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error:io dart.u.in)]
+    [%fail ~[leaf+"vetoed on wire {(spud wire.u.in)}"]]
       [~ %news * *]
     ::  /link: the name the source is spelled by moved (see +resolve-source)
     ?:  =(/link wire.u.in)  [%done %moved ~]

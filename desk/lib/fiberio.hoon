@@ -50,14 +50,14 @@
 +$  intake  intake:fiber:nexus
 +$  dart    dart:nexus
 ::
-++  veto-error
-  |=  =dart
+::  +vetoed: a weir refused what we sent on this wire. The kernel slogs
+::  which weir and why; here we say only which of our own asks it was,
+::  because that is all the asker does not already know.
+::
+++  vetoed
+  |=  =wire
   ^-  tang
-  ?-  -.dart
-    %here  ~[leaf+"vetoed here request on wire {(spud wire.dart)}"]
-    %kept  ~[leaf+"vetoed kept request on wire {(spud wire.dart)}"]
-    %node  ~[leaf+"vetoed node operation on wire {(spud wire.dart)} dest {<road.dart>} load {<-.load.dart>}"]
-  ==
+  ~[leaf+"vetoed on wire {(spud wire)}"]
 ::
 ++  send-darts
   |=  darts=(list dart)
@@ -73,6 +73,25 @@
   =/  m  (fiber ,~)
   ^-  form:m
   (send-darts dart ~)
+::  +tell: send on a wire of the caller's choosing, and do not wait.
+::
+::    Every other verb here couples sending with awaiting: +poke blocks
+::    for the pack and crashes on a nack, +peek blocks for the view.
+::    That is right when the answer is the next thing the fiber needs,
+::    and wrong when the work outlives the fiber -- a reply that must
+::    survive a restart cannot live in a continuation. Such a caller
+::    writes its intent down first, tells, and takes the answer later
+::    by the wire it chose.
+::
+::    This is the only verb that hands a grub the wire. Without it an
+::    app reaches for +send-dart and builds a dart by hand, which is
+::    how four of them came to name a shape that is the kernel's.
+::
+++  tell
+  |=  [=wire road=road:tarball =load:nexus]
+  =/  m  (fiber ,~)
+  ^-  form:m
+  (send-dart wire road load)
 ::
 ++  trace
   |=  =tang
@@ -136,12 +155,33 @@
   ?>  =(~ in)
   [~ q:(f state) %done ~]
 ::
+::  +ask-grub: put a question about ourselves to /sys/grub and take the
+::  answer. The reply is a poke back and an ack, in either order, so
+::  +take-bowl drains both — the same shape every bowl read has.
+::
+::  The wire is fixed: a fiber is sequential, so no second question of
+::  ours is ever outstanding, and a nonce would cost a bowl round trip
+::  to answer a question about where we already are.
+::
+++  ask-grub
+  |*  a=mold
+  |=  [req=grub-req:nexus =blot:tarball]
+  =/  m  (fiber ,a)
+  ^-  form:m
+  ;<  ~  bind:m
+    (send-dart /sys/grub &+&+[/sys/grub %'main.sig'] %poke [[/ %grub-req] req])
+  ((take-bowl a) blot)
+::  +find-in-here: steps up from a grub to the nearest ancestor wearing
+::  .target, or ~ when no ancestor does.
+::
+::    Pure: a $here already carries each ancestor's neck, so once a grub
+::    knows where it stands this is arithmetic, not another question.
+::    The count is a bend step count, usable as it stands in
+::    +lane-from-bend.
+::
 ++  find-in-here
   |=  [=here:nexus target=(unit neck:tarball)]
   ^-  (unit @ud)
-  ::  Scan pant from nearest ancestor (end) for matching neck.
-  ::  Returns steps up from grub to ancestor nexus.
-  ::  Value is directly usable as bend step count in lane-from-bend.
   =/  rev=pant:nexus  (flop pant.here)
   =/  steps=@ud  0
   |-
@@ -155,17 +195,16 @@
 ::  +ancestor-road: resolve a lane relative to an ancestor nexus
 ::
 ::  Finds the nearest ancestor with the given neck (e.g. [/claw %agent])
-::  via find-in-here, then builds a road to the given lane within it.
-::  Works from any depth — no hardcoded offsets needed.
+::  and builds a road to the given lane within it. Works from any depth
+::  — no hardcoded offsets needed. One question, then local arithmetic:
+::  the walk a $here carries is all this needs.
 ::
 ++  ancestor-road
   |=  [=neck:tarball =lane:tarball]
   =/  m  (fiber ,road:tarball)
   ^-  form:m
-  ;<  =wire  bind:m  (nonce /ancestor)
-  ;<  ~  bind:m  (send-dart %here wire)
-  ;<  =here:nexus  bind:m  (take-here-raw wire)
-  =/  steps=(unit @ud)  (find-in-here here `neck)
+  ;<  loc=here:nexus  bind:m  get-here
+  =/  steps=(unit @ud)  (find-in-here loc `neck)
   ?~  steps
     ~&  >>>  ["fiberio: couldn't find ancestor" neck]
     (pure:m [%& lane])
@@ -180,22 +219,6 @@
   ^-  road:tarball
   [%| (lent path.here) target]
 ::
-++  take-here-raw
-  |=  =wire
-  =/  m  (fiber ,here:nexus)
-  ^-  form:m
-  |=  input
-  :+  ~  q.state
-  ?+  in  [%skip ~]
-      ~  [%wait ~]
-      [~ %veto *]
-    [%fail (veto-error dart.u.in)]
-      [~ %here * *]
-    ?.  =(wire wire.u.in)
-      [%skip ~]
-    [%done here.u.in]
-  ==
-::
 ++  coerce-here
   |=  =here:nexus
   ^-  rail:tarball
@@ -205,25 +228,7 @@
 ++  get-kept
   =/  m  (fiber ,kept:nexus)
   ^-  form:m
-  ;<  =wire  bind:m  (nonce /kept)
-  ;<  ~  bind:m  (send-dart %kept wire)
-  (take-kept wire)
-::
-++  take-kept
-  |=  =wire
-  =/  m  (fiber ,kept:nexus)
-  ^-  form:m
-  |=  input
-  :+  ~  q.state
-  ?+  in  [%skip ~]
-      ~  [%wait ~]
-      [~ %veto *]
-    [%fail (veto-error dart.u.in)]
-      [~ %kept * *]
-    ?.  =(wire wire.u.in)
-      [%skip ~]
-    [%done kept.u.in]
-  ==
+  ((ask-grub ,kept:nexus) [%kept ~] [/ %kept])
 ::  DELETE THIS ARM AND EVERY CALL TO IT. It does nothing.
 ::
 ::  `prod` is always ~ (see its definition in /lib/nexus.hoon), so the
@@ -260,7 +265,7 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    [%fail (vetoed wire.u.in)]
       [~ %poke * *]
     [%done sage.u.in]
   ==
@@ -278,7 +283,7 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    [%fail (vetoed wire.u.in)]
       [~ %poke * *]
     [%done [from sage]:u.in]
   ==
@@ -303,7 +308,8 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %made * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -321,7 +327,8 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %pack * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -339,7 +346,8 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %peek * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -352,7 +360,7 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /make)
-  ;<  ~  bind:m  (send-dart %node wire road %make %.n %.n make)
+  ;<  ~  bind:m  (send-dart wire road %make %.n %.n make)
   (take-made wire)
 ::  +over-fold: overwrite a directory subtree from a bole in ONE event —
 ::  the %over analog for directories. It force-makes, so it REPLACES an
@@ -365,7 +373,7 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /make)
-  ;<  ~  bind:m  (send-dart %node wire road %make %.y %.n &+bole)
+  ;<  ~  bind:m  (send-dart wire road %make %.y %.n &+bole)
   (take-made wire)
 ::  +make-gained: make born with gain set — retention on from the
 ::  first event. No make-then-gain window for a fast process's
@@ -376,7 +384,7 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /make)
-  ;<  ~  bind:m  (send-dart %node wire road %make %.n %.y make)
+  ;<  ~  bind:m  (send-dart wire road %make %.n %.y make)
   (take-made wire)
 ::
 ++  make-gained-soft
@@ -384,13 +392,14 @@
   =/  m  (fiber ,(unit tang))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /make)
-  ;<  ~  bind:m  (send-dart %node wire road %make %.n %.y make)
+  ;<  ~  bind:m  (send-dart wire road %make %.n %.y make)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %made * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -402,13 +411,14 @@
   =/  m  (fiber ,(unit tang))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /make)
-  ;<  ~  bind:m  (send-dart %node wire road %make %.n %.n make)
+  ;<  ~  bind:m  (send-dart wire road %make %.n %.n make)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %made * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -423,7 +433,7 @@
   ^-  form:m
   ?~  (road-to-remote road)
     ;<  =wire  bind:m  (nonce /poke)
-    ;<  ~  bind:m  (send-dart %node wire road %poke bask)
+    ;<  ~  bind:m  (send-dart wire road %poke bask)
     (take-pack wire)
   ;<  err=(unit tang)  bind:m  (poke-soft road bask)
   ?~  err  (pure:m ~)
@@ -458,7 +468,7 @@
   =/  m  (fiber ,(unit tang))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /poke)
-  ;<  ~  bind:m  (send-dart %node wire road %poke bask)
+  ;<  ~  bind:m  (send-dart wire road %poke bask)
   ::  local OR remote: the consumption result arrives as a %pack on our
   ::  wire. A cross-ship poke's pack comes back over the network and is
   ::  re-injected as a %pack by +process-pack — no local/remote fork.
@@ -467,7 +477,8 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%done `(veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%done `(vetoed wire)]
       [~ %pack * *]
     ?.  =(wire wire.u.in)  [%skip ~]
     ?~  err.u.in  [%done ~]
@@ -484,7 +495,8 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %held * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -502,7 +514,7 @@
   ^-  form:m
   ;<  =wire  bind:m  (nonce /firm)
   ;<  ~  bind:m
-    (send-dart %node wire road %firm tags)
+    (send-dart wire road %firm tags)
   (take-held wire)
 ::  +tag: set tags on a hist entry (file or fold, per road)
 ::
@@ -512,7 +524,7 @@
   ^-  form:m
   ;<  =wire  bind:m  (nonce /tag)
   ;<  ~  bind:m
-    (send-dart %node wire road %tags cas tags)
+    (send-dart wire road %tags cas tags)
   (take-held wire)
 ::
 ++  peek
@@ -520,7 +532,7 @@
   =/  m  (fiber ,view:nexus)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /peek)
-  ;<  ~  bind:m  (send-dart %node wire road %peek blot ~ %.y)
+  ;<  ~  bind:m  (send-dart wire road %peek blot ~ %.y)
   (take-peek wire)
 ::  Veto-tolerant peek: a peek whose destination may be outside our weir.
 ::  On veto it yields ~ instead of crashing — for scans that reach for
@@ -531,7 +543,7 @@
   =/  m  (fiber ,(unit view:nexus))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /peek)
-  ;<  ~  bind:m  (send-dart %node wire road %peek blot ~ %.y)
+  ;<  ~  bind:m  (send-dart wire road %peek blot ~ %.y)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
@@ -560,7 +572,7 @@
   =/  m  (fiber ,view:nexus)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /peek)
-  ;<  ~  bind:m  (send-dart %node wire road %peek blot ~ %.n)
+  ;<  ~  bind:m  (send-dart wire road %peek blot ~ %.n)
   (take-peek wire)
 ::
 ::  Shallow peek at a historical version: this level only, no recursion
@@ -570,7 +582,7 @@
   =/  m  (fiber ,view:nexus)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /peek)
-  ;<  ~  bind:m  (send-dart %node wire road %peek blot `case %.n)
+  ;<  ~  bind:m  (send-dart wire road %peek blot `case %.n)
   (take-peek wire)
 ::
 ::  Peek at a historical version of a file
@@ -580,7 +592,7 @@
   =/  m  (fiber ,view:nexus)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /peek)
-  ;<  ~  bind:m  (send-dart %node wire road %peek blot `case %.y)
+  ;<  ~  bind:m  (send-dart wire road %peek blot `case %.y)
   (take-peek wire)
 ::
 ::  Peek a remote ship. Constructs a road targeting
@@ -604,7 +616,7 @@
       ==
     ==
   ;<  =wire  bind:m  (nonce /peek)
-  ;<  ~  bind:m  (send-dart %node wire remote-road %peek ~ case %.y)
+  ;<  ~  bind:m  (send-dart wire remote-road %peek ~ case %.y)
   (take-peek wire)
 ::
 ::  Check if a target (file or directory) exists at a road.
@@ -669,13 +681,14 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /cull)
-  ;<  ~  bind:m  (send-dart %node wire road %cull ~)
+  ;<  ~  bind:m  (send-dart wire road %cull ~)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %gone * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -689,13 +702,14 @@
   =/  m  (fiber ,(unit tang))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /cull)
-  ;<  ~  bind:m  (send-dart %node wire road %cull ~)
+  ;<  ~  bind:m  (send-dart wire road %cull ~)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%done `(veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%done `(vetoed wire)]
       [~ %gone * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -707,13 +721,14 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /sand)
-  ;<  ~  bind:m  (send-dart %node wire road %sand weir)
+  ;<  ~  bind:m  (send-dart wire road %sand weir)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %sand * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -727,13 +742,14 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /gain)
-  ;<  ~  bind:m  (send-dart %node wire road %gain flag)
+  ;<  ~  bind:m  (send-dart wire road %gain flag)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %gain * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -747,13 +763,14 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /lose)
-  ;<  ~  bind:m  (send-dart %node wire road %lose lose)
+  ;<  ~  bind:m  (send-dart wire road %lose lose)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %lost * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -767,13 +784,14 @@
   =/  m  (fiber ,(each (list [=rail:tarball =cass:clay]) tang))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /seek)
-  ;<  ~  bind:m  (send-dart %node wire road %seek nobe)
+  ;<  ~  bind:m  (send-dart wire road %seek nobe)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %seek * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -785,13 +803,14 @@
   =/  m  (fiber ,(each (list [=cass:clay =sage:tarball]) tang))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /peep)
-  ;<  ~  bind:m  (send-dart %node wire road %peep find)
+  ;<  ~  bind:m  (send-dart wire road %peep find)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %peep * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -805,13 +824,14 @@
   =/  m  (fiber ,(each (list [=cass:clay tags=(set @t)]) tang))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /born)
-  ;<  ~  bind:m  (send-dart %node wire road %born ~)
+  ;<  ~  bind:m  (send-dart wire road %born ~)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %born * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -823,7 +843,7 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /make)
-  ;<  ~  bind:m  (send-dart %node wire road %make %.y %.n |+[bask ~])
+  ;<  ~  bind:m  (send-dart wire road %make %.y %.n |+[bask ~])
   (take-made wire)
 ::  +over-as: overwrite with a blot override — the runtime tubes
 ::  the given bask to the target blot and validates at destination.
@@ -833,7 +853,7 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /make)
-  ;<  ~  bind:m  (send-dart %node wire road %make %.y %.n |+[bask `blot])
+  ;<  ~  bind:m  (send-dart wire road %make %.y %.n |+[bask `blot])
   (take-made wire)
 ::  +over-as-soft: over-as that hands the failure back — a bad tube or
 ::  vale at the destination comes back as `tang for the caller to
@@ -844,13 +864,14 @@
   =/  m  (fiber ,(unit tang))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /make)
-  ;<  ~  bind:m  (send-dart %node wire road %make %.y %.n |+[bask `blot])
+  ;<  ~  bind:m  (send-dart wire road %make %.y %.n |+[bask `blot])
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %made * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -873,13 +894,14 @@
   =/  m  (fiber ,~)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /load)
-  ;<  ~  bind:m  (send-dart %node wire road %load ~)
+  ;<  ~  bind:m  (send-dart wire road %load ~)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %load * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -901,13 +923,14 @@
   =/  m  (fiber ,(unit tang))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /load)
-  ;<  ~  bind:m  (send-dart %node wire road %load ~)
+  ;<  ~  bind:m  (send-dart wire road %load ~)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%done `(veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%done `(vetoed wire)]
       [~ %load * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -919,7 +942,7 @@
   |=  [=wire =road:tarball blot=(unit blot:tarball)]
   =/  m  (fiber ,wave:nexus)
   ^-  form:m
-  ;<  ~  bind:m  (send-dart %node wire road %keep blot)
+  ;<  ~  bind:m  (send-dart wire road %keep blot)
   (take-bond wire)
 ::
 ::  +keep-soft: +keep with a deadline. ~ if the subscription was not
@@ -935,7 +958,7 @@
   |=  [=wire =road:tarball blot=(unit blot:tarball) lull=@dr]
   =/  m  (fiber ,(unit wave:nexus))
   ^-  form:m
-  ;<  ~  bind:m  (send-dart %node wire road %keep blot)
+  ;<  ~  bind:m  (send-dart wire road %keep blot)
   ;<  now=@da  bind:m  get-time
   =/  dead=^wire  (weld wire /keep-deadline)
   ;<  ~  bind:m  (set-timer dead (add now lull))
@@ -948,7 +971,7 @@
   |=  [=wire =road:tarball]
   =/  m  (fiber ,~)
   ^-  form:m
-  ;<  ~  bind:m  (send-dart %node wire road %drop ~)
+  ;<  ~  bind:m  (send-dart wire road %drop ~)
   (take-fell wire)
 ::
 ++  take-bond
@@ -982,7 +1005,8 @@
       ::  coming, indistinguishable from a lane that has not changed.
       ::
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %news * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -1005,7 +1029,7 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    [%fail (vetoed wire.u.in)]
       [~ %poke * *]
     ?.  =([/ mark] p.sage.u.in)  [%skip ~]
     [%done !<(mold q.sage.u.in)]
@@ -1083,7 +1107,8 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %poke * *]
     ?.  =([/ %keen-response] p.sage.u.in)  [%skip ~]
     =/  [ret=^wire pag=(unit page)]  !<([^wire (unit page)] q.sage.u.in)
@@ -1166,7 +1191,7 @@
   =/  m  (fiber ,(unit vase))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /code)
-  ;<  ~  bind:m  (send-dart %node wire road %code ~)
+  ;<  ~  bind:m  (send-dart wire road %code ~)
   (take-code wire)
 ::
 ++  take-code
@@ -1178,7 +1203,8 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %code * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -1195,13 +1221,14 @@
   =/  m  (fiber ,built:nexus)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /code)
-  ;<  ~  bind:m  (send-dart %node wire road %code ~)
+  ;<  ~  bind:m  (send-dart wire road %code ~)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %code * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -1216,13 +1243,14 @@
   =/  m  (fiber ,(axal (map @ta built:nexus)))
   ^-  form:m
   ;<  =wire  bind:m  (nonce /code)
-  ;<  ~  bind:m  (send-dart %node wire road %code ~)
+  ;<  ~  bind:m  (send-dart wire road %code ~)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %code * *]
     ?.  =(wire wire.u.in)
       [%skip ~]
@@ -1434,7 +1462,7 @@
   ^-  form:m
   ;<  =wire  bind:m  (nonce /gall-poke)
   ;<  ~  bind:m
-    (send-dart %node wire &+&+[/sys/gall %'main.sig'] %poke [[/ %gall-poke] [dock page]])
+    (send-dart wire &+&+[/sys/gall %'main.sig'] %poke [[/ %gall-poke] [dock page]])
   ::  the /sys/gall grub consumes our request first (%pack on our wire),
   ::  then the gall agent's ack comes back as a wire-keyed [/ %poke-ack].
   ;<  ~  bind:m  (take-pack wire)
@@ -1443,7 +1471,8 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %poke * *]
     ?.  =([/ %poke-ack] p.sage.u.in)  [%skip ~]
     =/  [w=^wire err=(unit tang)]  !<([^wire (unit tang)] q.sage.u.in)
@@ -1505,7 +1534,7 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    [%fail (vetoed wire.u.in)]
       [~ %poke * *]
     ?.  =([/ %timer-wake] p.sage.u.in)
       [%skip ~]
@@ -1665,7 +1694,7 @@
     ?+  in  [%skip ~]
         ~  [%wait ~]
         [~ %veto *]
-      [%fail (veto-error dart.u.in)]
+      [%fail ~[leaf+"vetoed asking for {<blot>}"]]
         [~ %pack *]
       [%done %| ~]
         [~ %poke * *]
@@ -1702,14 +1731,14 @@
   =/  m  (fiber ,ship)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /sys/our)
-  ;<  ~  bind:m  (send-dart %node wire &+&+[/sys %'bowl.sig'] %poke [[/ %bowl-req] %our])
+  ;<  ~  bind:m  (send-dart wire &+&+[/sys %'bowl.sig'] %poke [[/ %bowl-req] %our])
   ((take-bowl ship) [/ %ship])
 ::
 ++  get-time
   =/  m  (fiber ,@da)
   ^-  form:m
   ;<  =wire  bind:m  (nonce /sys/now)
-  ;<  ~  bind:m  (send-dart %node wire &+&+[/sys %'bowl.sig'] %poke [[/ %bowl-req] %now])
+  ;<  ~  bind:m  (send-dart wire &+&+[/sys %'bowl.sig'] %poke [[/ %bowl-req] %now])
   ((take-bowl @da) [/ %time])
 ::  get-entropy uses raw send-dart with a static /sys/eny wire to avoid
 ::  recursion: poke → nonce → get-entropy → poke. Static wire is safe
@@ -1718,7 +1747,7 @@
 ++  get-entropy
   =/  m  (fiber ,@uvJ)
   ^-  form:m
-  ;<  ~  bind:m  (send-dart %node /sys/eny &+&+[/sys %'bowl.sig'] %poke [[/ %bowl-req] %eny])
+  ;<  ~  bind:m  (send-dart /sys/eny &+&+[/sys %'bowl.sig'] %poke [[/ %bowl-req] %eny])
   ((take-bowl @uvJ) [/ %entropy])
 ::
 ++  nonce
@@ -1731,9 +1760,7 @@
 ++  get-here
   =/  m  (fiber ,here:nexus)
   ^-  form:m
-  ;<  =wire  bind:m  (nonce /here)
-  ;<  ~  bind:m  (send-dart %here wire)
-  (take-here-raw wire)
+  ((ask-grub ,here:nexus) [%here ~] [/ %here])
 ::  +get-here-abs: get absolute rail, crashes if blocked from root
 ::
 ++  get-here-abs
@@ -1781,7 +1808,7 @@
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    [%fail (vetoed wire.u.in)]
       [~ %poke * *]
     ?.  =([/ %http-response] p.sage.u.in)  [%skip ~]
     =/  resp=client-response:iris  !<(client-response:iris q.sage.u.in)
@@ -1820,7 +1847,7 @@
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
-      [~ %veto *]  [%fail (veto-error dart.u.in)]
+      [~ %veto *]  [%fail ~[leaf+"vetoed: websocket"]]
       [~ %poke * *]
     ?:  =([/ %ws-open] p.sage.u.in)  [%done `!<(@ud q.sage.u.in)]
     ?:  =([/ %ws-fail] p.sage.u.in)
@@ -1851,7 +1878,7 @@
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
-      [~ %veto *]  [%fail (veto-error dart.u.in)]
+      [~ %veto *]  [%fail ~[leaf+"vetoed: websocket"]]
       [~ %poke * *]
     ::  a frame or close for another socket is dropped (%wait), not
     ::  skipped: %skip retains the input and re-offers it on every later
@@ -1947,14 +1974,15 @@
   ;<  our=@p  bind:m  get-our
   ;<  =wire  bind:m  (nonce /gall-poke)
   ;<  ~  bind:m
-    (send-dart %node wire &+&+[/sys/gall %'main.sig'] %poke [[/ %gall-poke] [[our dude] page]])
+    (send-dart wire &+&+[/sys/gall %'main.sig'] %poke [[/ %gall-poke] [[our dude] page]])
   ;<  ~  bind:m  (take-pack wire)
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error dart.u.in)]
+    ?.  =(wire wire.u.in)  [%skip ~]
+    [%fail (vetoed wire)]
       [~ %poke * *]
     ?.  =([/ %poke-ack] p.sage.u.in)  [%skip ~]
     =/  [w=^wire err=(unit tang)]  !<([^wire (unit tang)] q.sage.u.in)
@@ -2147,7 +2175,7 @@
   ::  which is itself vetoed in jail — the crash would land before the
   ::  tolerant take below. One bind per fiber; no collision.
   =/  =wire  /bind-self
-  ;<  ~  bind:m  (send-dart %node wire server-road %poke [[/ %eyre-action] [%bind-self binding]])
+  ;<  ~  bind:m  (send-dart wire server-road %poke [[/ %eyre-action] [%bind-self binding]])
   |=  input
   :+  ~  q.state
   ?+  in  [%skip ~]
@@ -2176,7 +2204,7 @@
   ^-  form:m
   =/  =wire  /set-response
   ;<  ~  bind:m
-    %:  send-dart  %node  wire  server-road  %poke
+    %:  send-dart  wire  server-road  %poke
       [[/ %eyre-action] `eyre-action:nexus`[%set-response url entry]]
     ==
   |=  input
@@ -2275,7 +2303,7 @@
     ::  relayed with this nexus's own bindings, so only for its own
     ::  fibers: a sender with no steps up lives under this directory
     ?.  =(0 p.from)  $
-    ;<  ~  bind:m  (send-dart %node / server-road %poke [p.sage q.q.sage])
+    ;<  ~  bind:m  (send-dart / server-road %poke [p.sage q.q.sage])
     $
   ==
 ::  +resolve-bend: resolve a fiber bend to an absolute rail

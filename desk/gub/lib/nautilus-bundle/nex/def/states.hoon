@@ -313,7 +313,7 @@
   ?+    in  [%skip ~]
       ~  [%wait ~]
       [~ %veto *]
-    [%fail (veto-error:io dart.u.in)]
+    [%fail ~[leaf+"vetoed on wire {(spud wire.u.in)}"]]
       [~ %poke * *]
     ?:  =([/ %timer-wake] p.sage.u.in)
       =/  wak=path  !<(path q.sage.u.in)

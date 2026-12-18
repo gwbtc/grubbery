@@ -2277,7 +2277,7 @@
   =/  m  (fiber:fiber:nexus ,(unit (axal (map @ta built:nexus))))
   ^-  form:m
   ;<  =wire  bind:m  (nonce:io /code-tree)
-  ;<  ~  bind:m  (send-dart:io %node wire [%& %| dir] %code ~)
+  ;<  ~  bind:m  (tell:io wire [%& %| dir] %code ~)
   |=  input:fiber:nexus
   :+  ~  q.state
   ?+  in  [%skip ~]

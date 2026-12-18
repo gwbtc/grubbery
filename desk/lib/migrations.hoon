@@ -8,12 +8,16 @@
 ::  to live types precisely because it is unchanged. If a later change
 ::  touches a type a frozen chain refers to, that chain must deepen.
 ::
-::  Loads persist in exactly one place: pool process queues, via pend's
-::  [%veto =dart]. So a change to load freezes the chain load -> dart ->
-::  pend -> take -> proc -> pipe -> pool. The process slot widens to * :
-::  +on-save's bang-pool guarantees only %| tangs persist, and old
-::  continuations are never resumed — they are replaced wholesale by
-::  the reload machinery.
+::  No dart persists, as of %20. A veto carries the wire it refused,
+::  so a pend names no dart and no load, and a change to either
+::  freezes nothing. Before %20 a dart reached disk through pend's
+::  [%veto =dart] in two places -- pool process queues and owed -- and
+::  every load change froze the chain load -> dart -> pend -> take ->
+::  proc -> pipe -> pool. The frozen chains below are what that cost.
+::
+::  The process slot widens to * : +on-save's bang-pool guarantees only
+::  %| tangs persist, and old continuations are never resumed -- they
+::  are replaced wholesale by the reload machinery.
 ::
 ::  state-0 -> state-1: %make loads grew a gain=? flag (born-gained
 ::  grubs, no make-then-gain race).
@@ -265,7 +269,7 @@
       [%seek =wire res=(each (list [=rail:tarball =cass:clay]) tang)]
       [%born =wire res=(each (list [=cass:clay tags=(set @t)]) tang)]
       [%fell =wire]
-      [%veto =dart]
+      [%veto dart=dart-14]
       [%here =wire =here]
   ==
 +$  ftake-17  [give=(unit give) in=(unit pend-17)]
@@ -277,6 +281,80 @@
   ==
 +$  pipe-17  [bang=(unit tang) proc=(map @ta proc-17)]
 +$  pool-17  (axal pipe-17)
+::  %18 -> %19: a dart is no longer tagged, and %here and %kept are no
+::  longer kinds of one. A grub asks /sys/grub where it stands and what
+::  it follows, so every dart names a place and the tag distinguished
+::  nothing. The chain dart -> pend -> take -> proc -> pipe -> pool
+::  freezes here, and so does owed, the OTHER place a dart persists.
+::
++$  pend-18
+  $%  [%poke =from =bask:tarball]
+      [%peek =wire =cite]
+      [%peep =wire res=(each (list [=cass:clay lobe=jobe]) tang)]
+      [%code =wire res=(each (axal (map @ta @uv)) (each @uv tang))]
+      [%news =wire =wave read=(unit cite)]
+      [%kept =wire =kept]
+      [%made =wire err=(unit tang)]
+      [%gone =wire err=(unit tang)]
+      [%pack =wire err=(unit tang)]
+      [%sand =wire err=(unit tang)]
+      [%load =wire err=(unit tang)]
+      [%lost =wire err=(unit tang)]
+      [%gain =wire err=(unit tang)]
+      [%held =wire err=(unit tang)]
+      [%seek =wire res=(each (list [=rail:tarball =cass:clay]) tang)]
+      [%born =wire res=(each (list [=cass:clay tags=(set @t)]) tang)]
+      [%fell =wire]
+      [%veto dart=dart-14]
+      [%here =wire =here]
+  ==
++$  ftake-18  [give=(unit give) in=(unit pend-18)]
++$  otake-18  [here=rail:tarball ftake-18]
++$  proc-18
+  $:  process=(each * tang)
+      next=(qeu ftake-18)
+      skip=(qeu ftake-18)
+  ==
++$  pipe-18  [bang=(unit tang) proc=(map @ta proc-18)]
++$  pool-18  (axal pipe-18)
+::  %19 -> %20: a veto carries the wire it refused, not the dart. The
+::  dart was only ever stringified for an error message the asker could
+::  have written itself, and carrying it is the single reason a dart
+::  persisted at all -- see the warning on +bang-pool. With this the
+::  chain dart -> pend -> take -> proc -> pipe -> pool is cut for good:
+::  no future change to a dart or a load freezes anything.
+::
++$  dart-19  [=wire road=road:tarball =load]
++$  pend-19
+  $%  [%poke =from =bask:tarball]
+      [%peek =wire =cite]
+      [%peep =wire res=(each (list [=cass:clay lobe=jobe]) tang)]
+      [%code =wire res=(each (axal (map @ta @uv)) (each @uv tang))]
+      [%news =wire =wave read=(unit cite)]
+      [%kept =wire =kept]
+      [%made =wire err=(unit tang)]
+      [%gone =wire err=(unit tang)]
+      [%pack =wire err=(unit tang)]
+      [%sand =wire err=(unit tang)]
+      [%load =wire err=(unit tang)]
+      [%lost =wire err=(unit tang)]
+      [%gain =wire err=(unit tang)]
+      [%held =wire err=(unit tang)]
+      [%seek =wire res=(each (list [=rail:tarball =cass:clay]) tang)]
+      [%born =wire res=(each (list [=cass:clay tags=(set @t)]) tang)]
+      [%fell =wire]
+      [%veto dart=dart-19]
+      [%here =wire =here]
+  ==
++$  ftake-19  [give=(unit give) in=(unit pend-19)]
++$  otake-19  [here=rail:tarball ftake-19]
++$  proc-19
+  $:  process=(each * tang)
+      next=(qeu ftake-19)
+      skip=(qeu ftake-19)
+  ==
++$  pipe-19  [bang=(unit tang) proc=(map @ta proc-19)]
++$  pool-19  (axal pipe-19)
 ::
 +|  %versions
 ::  state-0: the full state of the grubbery agent, frozen.
@@ -1088,7 +1166,7 @@
 ::
 ++  dart-11-to-dart
   |=  d=dart-11
-  ^-  dart:nexus
+  ^-  dart-14
   ?.  ?=(%node -.d)  d
   [%node wire.d road.d (load-11-to-load load.d)]
 ::
@@ -1124,6 +1202,17 @@
       [%veto ~]
       [%tomb ~]
   ==
+::  the dart as it stood through %17: %here and %kept were kinds of
+::  their own, before a grub came to ask /sys/grub where it stands and
+::  what it follows. %14, %16 and %17 all held this shape, so they
+::  share it, as %10 and %11 share dart-11. The load is live: it has
+::  not moved since.
+::
++$  dart-14
+  $%  [%node =wire road=road:tarball =load]
+      [%here =wire]
+      [%kept =wire]
+  ==
 +$  pend-14
   $%  [%poke =from =bask:tarball]
       [%peek =wire cite=cite-14]
@@ -1142,7 +1231,7 @@
       [%seek =wire res=(each (list [=rail:tarball =cass:clay]) tang)]
       [%born =wire res=(each (list [=cass:clay tags=(set @t) tomb=?]) tang)]
       [%fell =wire]
-      [%veto =dart]
+      [%veto dart=dart-14]
       [%here =wire =here]
   ==
 +$  take-14  [give=(unit give) in=(unit pend-14)]
@@ -1183,6 +1272,44 @@
   ==
 +$  state-18
   $:  %18
+      =born:nexus
+      =peak:nexus
+      =silo:nexus
+      =subs:nexus
+      pool=pool-18
+      =code:nexus
+      =bins:nexus
+      =vale:nexus
+      =remo:nexus
+      =upki:nexus
+      =last:nexus
+      conns=(map @ta binding:eyre)
+      owed=(qeu otake-18)
+      halt=_|
+  ==
+::  state-19: the dart loses its tag, and with it %here and %kept.
+::
++$  state-19
+  $:  %19
+      =born:nexus
+      =peak:nexus
+      =silo:nexus
+      =subs:nexus
+      pool=pool-19
+      =code:nexus
+      =bins:nexus
+      =vale:nexus
+      =remo:nexus
+      =upki:nexus
+      =last:nexus
+      conns=(map @ta binding:eyre)
+      owed=(qeu otake-19)
+      halt=_|
+  ==
+::  state-20: a veto carries the wire it refused. No dart persists.
+::
++$  state-20
+  $:  %20
       =born:nexus
       =peak:nexus
       =silo:nexus
@@ -1275,7 +1402,7 @@
       [%seek =wire res=(each (list [=rail:tarball =cass:clay]) tang)]
       [%born =wire res=(each (list [=cass:clay tags=(set @t)]) tang)]
       [%fell =wire]
-      [%veto =dart]
+      [%veto dart=dart-14]
       [%here =wire =here]
   ==
 ::  ftake-16: the fiber-level take (held in a process's queues). otake-16:
@@ -1396,38 +1523,145 @@
 ::
 ++  pend-17-to-pend
   |=  p=pend-17
-  ^-  pend:fiber:nexus
+  ^-  pend-18
   ?.  ?=(%news -.p)  p
   [%news wire.p wave.p ~]
 ++  ftake-17-to-ftake
   |=  t=ftake-17
-  ^-  take:fiber:nexus
+  ^-  ftake-18
   [give.t ?~(in.t ~ `(pend-17-to-pend u.in.t))]
 ++  ftakes-17-to-ftakes
   |=  q=(qeu ftake-17)
-  ^-  (qeu take:fiber:nexus)
-  (~(gas to *(qeu take:fiber:nexus)) (turn ~(tap to q) ftake-17-to-ftake))
+  ^-  (qeu ftake-18)
+  (~(gas to *(qeu ftake-18)) (turn ~(tap to q) ftake-17-to-ftake))
 ++  otakes-17-to-otakes
   |=  q=(qeu otake-17)
-  ^-  (qeu take:nexus)
-  %-  ~(gas to *(qeu take:nexus))
+  ^-  (qeu otake-18)
+  %-  ~(gas to *(qeu otake-18))
   %+  turn  ~(tap to q)
   |=  t=otake-17
-  ^-  take:nexus
+  ^-  otake-18
   [here.t (ftake-17-to-ftake +.t)]
 ++  proc-17-to-proc
   |=  p=proc-17
-  ^-  proc:fiber:nexus
+  ^-  proc-18
   :+  ?:  ?=(%| -.process.p)  process.p
       |+~[leaf+"migrated: process rebuilt on load (%17 -> %18)"]
     (ftakes-17-to-ftakes next.p)
   (ftakes-17-to-ftakes skip.p)
 ++  pool-17-to-pool
   |=  p=pool-17
-  ^-  pool:nexus
+  ^-  pool-18
   :-  ?~  fil.p  ~
       `[bang.u.fil.p (~(run by proc.u.fil.p) proc-17-to-proc)]
   (~(run by dir.p) pool-17-to-pool)
+::  a dart sheds its tag, and a veto of a %here or %kept dart goes with
+::  the kinds themselves — the %font drop again, the question having
+::  moved into the namespace. A dart persists in TWO places, the pool's
+::  process queues and owed, and both are walked here.
+::
+++  pend-18-to-pend
+  |=  p=pend-18
+  ^-  (unit pend-19)
+  ?.  ?=(%veto -.p)  `p
+  ?.  ?=(%node -.dart.p)  ~
+  `[%veto wire.dart.p road.dart.p load.dart.p]
+++  ftake-18-to-ftake
+  |=  t=ftake-18
+  ^-  (unit ftake-19)
+  ?~  in.t  `[give.t ~]
+  =/  p=(unit pend-19)  (pend-18-to-pend u.in.t)
+  ?~  p  ~
+  `[give.t p]
+++  ftakes-18-to-ftakes
+  |=  q=(qeu ftake-18)
+  ^-  (qeu ftake-19)
+  (~(gas to *(qeu ftake-19)) (murn ~(tap to q) ftake-18-to-ftake))
+++  otakes-18-to-otakes
+  |=  q=(qeu otake-18)
+  ^-  (qeu otake-19)
+  %-  ~(gas to *(qeu otake-19))
+  %+  murn  ~(tap to q)
+  |=  t=otake-18
+  ^-  (unit otake-19)
+  =/  f=(unit ftake-19)  (ftake-18-to-ftake +.t)
+  ?~  f  ~
+  `[here.t u.f]
+++  proc-18-to-proc
+  |=  p=proc-18
+  ^-  proc-19
+  :+  ?:  ?=(%| -.process.p)  process.p
+      |+~[leaf+"migrated: process rebuilt on load (%18 -> %19)"]
+    (ftakes-18-to-ftakes next.p)
+  (ftakes-18-to-ftakes skip.p)
+++  pool-18-to-pool
+  |=  p=pool-18
+  ^-  pool-19
+  :-  ?~  fil.p  ~
+      `[bang.u.fil.p (~(run by proc.u.fil.p) proc-18-to-proc)]
+  (~(run by dir.p) pool-18-to-pool)
+::  the last of this family: a veto keeps only the wire it refused, so
+::  no dart reaches disk and nothing downstream of a dart ever needs
+::  freezing again.
+::
+++  pend-19-to-pend
+  |=  p=pend-19
+  ^-  pend:fiber:nexus
+  ?.  ?=(%veto -.p)  p
+  [%veto wire.dart.p]
+++  ftake-19-to-ftake
+  |=  t=ftake-19
+  ^-  take:fiber:nexus
+  [give.t ?~(in.t ~ `(pend-19-to-pend u.in.t))]
+++  ftakes-19-to-ftakes
+  |=  q=(qeu ftake-19)
+  ^-  (qeu take:fiber:nexus)
+  (~(gas to *(qeu take:fiber:nexus)) (turn ~(tap to q) ftake-19-to-ftake))
+++  otakes-19-to-otakes
+  |=  q=(qeu otake-19)
+  ^-  (qeu take:nexus)
+  %-  ~(gas to *(qeu take:nexus))
+  %+  turn  ~(tap to q)
+  |=  t=otake-19
+  ^-  take:nexus
+  [here.t (ftake-19-to-ftake +.t)]
+++  proc-19-to-proc
+  |=  p=proc-19
+  ^-  proc:fiber:nexus
+  :+  ?:  ?=(%| -.process.p)  process.p
+      |+~[leaf+"migrated: process rebuilt on load (%19 -> %20)"]
+    (ftakes-19-to-ftakes next.p)
+  (ftakes-19-to-ftakes skip.p)
+++  pool-19-to-pool
+  |=  p=pool-19
+  ^-  pool:nexus
+  :-  ?~  fil.p  ~
+      `[bang.u.fil.p (~(run by proc.u.fil.p) proc-19-to-proc)]
+  (~(run by dir.p) pool-19-to-pool)
+++  state-19-to-20
+  |=  old=state-19
+  ^-  state-20
+  ~>  %slog.[0 leaf+"grubbery: migrating state %19 -> %20"]
+  :*  %20
+      born.old  peak.old  silo.old  subs.old
+      (pool-19-to-pool pool.old)
+      code.old  bins.old  vale.old  remo.old
+      upki.old  last.old  conns.old
+      (otakes-19-to-otakes owed.old)
+      halt.old
+  ==
+++  state-18-to-19
+  |=  old=state-18
+  ^-  state-19
+  ~>  %slog.[0 leaf+"grubbery: migrating state %18 -> %19"]
+  :*  %19
+      born.old  peak.old  silo.old  subs.old
+      (pool-18-to-pool pool.old)
+      code.old  bins.old  vale.old  remo.old
+      upki.old  last.old  conns.old
+      (otakes-18-to-otakes owed.old)
+      halt.old
+  ==
 ++  state-17-to-18
   |=  old=state-17
   ^-  state-18
@@ -1440,21 +1674,21 @@
       (otakes-17-to-otakes owed.old)
       halt.old
   ==
-::  state-live: the state as the agent runs it -- %18's, and the code
+::  state-live: the state as the agent runs it -- %20's, and the code
 ::  namespaces whose build is held open across events.
 ::
 ::  A hold is half of a compile: artifacts and a changed set made by the
 ::  compiler and the source as they stood. Carrying that across an
 ::  upgrade would resume a build against code that has moved, which is
 ::  the one thing +on-save already refuses for the pool. So it never
-::  reaches disk: +on-save writes a $state-18 without it, +on-load
-::  starts it empty, and the stored version stays %18.
+::  reaches disk: +on-save writes a $state-20 without it, +on-load
+::  starts it empty, and the stored version stays %20.
 ::
 ::  Nothing is lost by dropping it. An empty hold is a build not yet
 ::  begun, and the next write to the namespace begins it.
 ::
 +$  state-live
-  $:  %18
+  $:  %20
       =born:nexus
       =peak:nexus
       =silo:nexus
@@ -1474,9 +1708,9 @@
 ::  +stored-to-live: what was saved, with no build under way.
 ::
 ++  stored-to-live
-  |=  old=state-18
+  |=  old=state-20
   ^-  state-live
-  :*  %18
+  :*  %20
       born.old  peak.old  silo.old  subs.old  pool.old
       code.old  bins.old  vale.old  remo.old
       upki.old  last.old  conns.old  owed.old  halt.old
@@ -1486,8 +1720,8 @@
 ::
 ++  live-to-stored
   |=  liv=state-live
-  ^-  state-18
-  :*  %18
+  ^-  state-20
+  :*  %20
       born.liv  peak.liv  silo.liv  subs.liv  pool.liv
       code.liv  bins.liv  vale.liv  remo.liv
       upki.liv  last.liv  conns.liv  owed.liv  halt.liv

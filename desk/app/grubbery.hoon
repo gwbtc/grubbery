@@ -59,7 +59,9 @@
 /=  t-  /tests/loader
 |%
 +$  versioned-state
-  $%  state-18:migrations
+  $%  state-20:migrations
+      state-19:migrations
+      state-18:migrations
       state-17:migrations
       state-16:migrations
       state-15:migrations
@@ -222,8 +224,24 @@
   |=  old-state=vase
   ^-  (quip card _this)
   =/  old  !<(versioned-state old-state)
-  ?:  ?=(%18 -.old)
+  ?:  ?=(%20 -.old)
     =.  state  (stored-to-live:migrations old)
+    =^  start-cards  state
+      abet:cold-start:hc
+    [start-cards this]
+  ::  %19 -> %20: a veto carries the wire it refused, not the dart it
+  ::  refused. The asker knows what it sent on that wire; the dart was
+  ::  only ever stringified. No dart reaches disk after this.
+  ?:  ?=(%19 -.old)
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations old))
+    =^  start-cards  state
+      abet:cold-start:hc
+    [start-cards this]
+  ::  %18 -> %19: a dart loses its tag, and %here and %kept stop being
+  ::  kinds of one — a grub asks /sys/grub where it stands and what it
+  ::  follows. A veto of either is dropped, from the pool and from owed.
+  ?:  ?=(%18 -.old)
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations (state-18-to-19:migrations old)))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -231,33 +249,33 @@
   ::  a watcher was told about is pinned until it reads. One queued before
   ::  keeps the versions alone.
   ?:  ?=(%17 -.old)
-    =.  state  (stored-to-live:migrations (state-17-to-18:migrations old))
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations (state-18-to-19:migrations (state-17-to-18:migrations old))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %16 -> %17: ckey and namespace leave the ject; every stored ject is
   ::  rewritten to the new shape in place.
   ?:  ?=(%16 -.old)
-    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations old)))
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations old)))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %15 -> %17: the kernel gained a halt flag, and parked takes stopped
   ::  being discarded at save -- see +on-save.
   ?:  ?=(%15 -.old)
-    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations old))))
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations old))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %14 -> %15: no tomb pace; a dropped version is absent.
   ?:  ?=(%14 -.old)
-    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations old)))))
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations old)))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %13 -> %14: the take queue gets a place to wait between events.
   ?:  ?=(%13 -.old)
-    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations old))))))
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations old))))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -265,21 +283,21 @@
   ::  reference goes, and a rail left with no versions goes with them --
   ::  peak still holds its number.
   ?:  ?=(%12 -.old)
-    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations old)))))))
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations old)))))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %11 -> %12: the %firm load carries the labels to set on the
   ::  version it promotes. A queued %firm carried none, so it gets none.
   ?:  ?=(%11 -.old)
-    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations old))))))))
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations old))))))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
   ::  %10 -> %11: a %file cite carries the grub's position. A queued
   ::  peek is given its reader's, where its mark resolved from before.
   ?:  ?=(%10 -.old)
-    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations old)))))))))
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations old)))))))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -287,7 +305,7 @@
   ::  but a suspended process is typed by it, so +proc-9-to-proc-10 replaces
   ::  live continuations with a crash tang and the reload rebuilds them.
   ?:  ?=(%9 -.old)
-    =.  state  (stored-to-live:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations (state-9-to-10:migrations old))))))))))
+    =.  state  (stored-to-live:migrations (state-19-to-20:migrations (state-18-to-19:migrations (state-17-to-18:migrations (state-16-to-17:migrations (state-15-to-16:migrations (state-14-to-15:migrations (state-13-to-14:migrations (state-12-to-13:migrations (state-11-to-12:migrations (state-10-to-11:migrations (state-9-to-10:migrations old))))))))))))
     =^  start-cards  state
       abet:cold-start:hc
     [start-cards this]
@@ -321,6 +339,8 @@
     (state-7-to-8:migrations as-7)
   =.  state
     %-  stored-to-live:migrations
+    %-  state-19-to-20:migrations
+    %-  state-18-to-19:migrations
     %-  state-17-to-18:migrations
     %-  state-16-to-17:migrations
     %-  state-15-to-16:migrations
@@ -1274,7 +1294,7 @@
   ?-    -.op
       %poke
     %+  process-dart  caller
-    [%node cwire [%& %& [path.op name.op]] %poke [[/ mark.op] noun.op]]
+    [cwire [%& %& [path.op name.op]] %poke [[/ mark.op] noun.op]]
   ::
       %make-file
     ::  a conflicting make crashes the event kernel-side; answer it as
@@ -1282,14 +1302,14 @@
     ?:  &(!force.op ?=(^ (peek-grub-now path.op name.op)))
       (give-client-fact chan.cmd [%ack `~[leaf+"already exists"]])
     %+  process-dart  caller
-    :^  %node  cwire  [%& %& [path.op name.op]]
+    :+  cwire  [%& %& [path.op name.op]]
     [%make force.op %.y %| [[/ mark.op] noun.op] ~]
   ::
       %make-dir
     ?:  &(!force.op ?=(^ (~(get of born) path.op)))
       (give-client-fact chan.cmd [%ack `~[leaf+"already exists"]])
     %+  process-dart  caller
-    :^  %node  cwire  [%& %| path.op]
+    :+  cwire  [%& %| path.op]
     [%make force.op %.y %& `[~ ~ %.n ~] ~]
   ::
       %cull
@@ -1303,7 +1323,7 @@
       ==
     ?.  exists
       (give-client-fact chan.cmd [%ack `~[leaf+"nothing there"]])
-    (process-dart caller [%node cwire [%& dest] %cull ~])
+    (process-dart caller [cwire [%& dest] %cull ~])
   ::
       %keep
     ::  subscribe the channel to a target: %news facts on changes.
@@ -1377,7 +1397,7 @@
   ^+  this
   =.  this  (ensure-peer-ship src.bowl)
   =/  caller=rail:tarball  (ship-sig-rail src.bowl)
-  =/  dart  |=(l=load:nexus (process-dart caller [%node /peer [%& dest.req] l]))
+  =/  dart  |=(l=load:nexus (process-dart caller [/peer [%& dest.req] l]))
   ?-  +<.req
     %peek  (process-peek caller req)
     %keep  (process-keep caller req)
@@ -1385,7 +1405,7 @@
     ::  pokes keep the request wire so the consumption %pack lands on
     ::  the caller's ship.sig with the sender-encoded return address
     ::  (see the forward in +process-take)
-    %poke  (process-dart caller [%node wire.req [%& dest.req] %poke bask.req])
+    %poke  (process-dart caller [wire.req [%& dest.req] %poke bask.req])
     %make  (dart [%make force.req gain.req make.req])
     %cull  (dart [%cull ~])
     %sand  (dart [%sand weir.req])
@@ -2849,12 +2869,12 @@
 ::  +bang-pool: prepare pool for persistence
 ::
 ::  Bangs processes to crash tangs (gates can't survive reload).
-::  If latest=%.n, also clears skip/next queues — queues hold pend
-::  values which reference dart/load via %veto, and load changes
-::  across versions. Clearing queues avoids nesting failures on load.
+::  If latest=%.n, also clears skip/next queues.
 ::
-::  WARNING: clearing queues loses queued inputs. Post-release, fix
-::  %veto to not carry =dart (root cause of pend referencing load).
+::  A %veto carries the wire it refused, not the dart, so a pend no
+::  longer references a dart or a load and a queue survives a load
+::  change on its own. Clearing is now only for the case the caller
+::  asks for, not a hedge against nesting failures.
 ::
 ::  bang-pool: neutralize every running process in the pool, replacing its
 ::  live continuation with a %| "rebuild me" marker so on-load re-spawns it
@@ -3882,9 +3902,6 @@
 ++  process-dart
   |=  [here=rail:tarball =dart:nexus]
   ^+  this
-  ::  %here does its own permission checks — skip weir pre-check
-  ?:  ?=(%here -.dart)
-    (handle-dart here dart ~ ~)
   =/  [=jump:nexus dest=(unit lane:tarball)]  (dart-to-dest here dart)
   ::  a road into the peer tree under OUR OWN ship names nothing. We are
   ::  not our own peer (+ensure-peer-ship refuses to make us one), so the
@@ -3902,22 +3919,22 @@
   ::  road it may not take are the same answer, and either way its fiber
   ::  has to move. Dropping in silence left the fiber waiting forever —
   ::  an HTTP request on the other end of it hung with no response.
-  ?:  &(?=(%node -.dart) ?=(~ dest))
+  ?:  ?=(~ dest)
     ~&  >>  [%node-bad-road here road.dart]
     ?:  ?=([%sys %ames %ships @ ~] path.here)
       ~|  [%peer-bad-road name.here road.dart]
       !!
-    (enqu-take here ~ ~ %veto dart)
+    (enqu-take here ~ ~ %veto wire.dart)
   =/  =filt:nexus  (allowed jump here dest)
   ?+    filt  (handle-dart here dart filt dest)
       [~ %|]
     ::  Vetoed — crash for foreign ship darts (gall nacks the sender),
     ::  send %veto intake back to source for internal darts.
-    ~&  >>>  [%process-dart-vetoed jump=jump here=here dest=dest filt=filt dart-type=-.dart]
+    ~&  >>>  [%process-dart-vetoed jump=jump here=here dest=dest filt=filt load=-.load.dart]
     ?:  ?=([%sys %ames %ships @ ~] path.here)
       ~|  [%peer-vetoed name.here dest]
       !!
-    (enqu-take here ~ ~ %veto dart)
+    (enqu-take here ~ ~ %veto wire.dart)
     ::
       [~ %&]
     ::  Weir boundary allowed — validation happens in handler for all dart types.
@@ -3932,18 +3949,15 @@
 ++  dart-to-dest
   |=  [here=rail:tarball =dart:nexus]
   ^-  [jump:nexus (unit lane:tarball)]
-  ?+    -.dart  [%peek ~]          :: system darts: no dest, always allowed
-      %node                        :: %node darts target a file/dir
-    =/  dest-lane=(unit lane:tarball)  (lane-from-road:tarball [%& here] road.dart)
-    :_  dest-lane
-    ?-  -.load.dart
-      ?(%peek %keep %drop %seek %peep %code %born)  %peek  :: read operations
-      %poke                       %poke
-        $?  %make  %cull  %sand  %load
-            %lose  %gain  %firm  %tags
-        ==
-      %make  :: all modify tree structure
-    ==
+  =/  dest-lane=(unit lane:tarball)  (lane-from-road:tarball [%& here] road.dart)
+  :_  dest-lane
+  ?-  -.load.dart
+    ?(%peek %keep %drop %seek %peep %code %born)  %peek  :: read operations
+    %poke                       %poke
+      $?  %make  %cull  %sand  %load
+          %lose  %gain  %firm  %tags
+      ==
+    %make  :: all modify tree structure
   ==
 ::
 ::  +self-peer-lane: does this lane address US in the peer tree? The
@@ -3980,12 +3994,10 @@
       ==
   ^+  this
   =/  cod=path  path.here
-  ?-    -.dart
-      %node
-    ::  Send load to another path. Road was resolved in process-dart;
-    ::  bad roads are dropped there, so %node always has a dest.
-    ?>  ?=(^ dest)
-    =*  dest-lane  dest
+  ::  Road was resolved in process-dart; bad roads are dropped there,
+  ::  so a dart always has a dest by the time it lands here.
+  ?>  ?=(^ dest)
+  =*  dest-lane  dest
     ?-    -.load.dart
         %poke
       ?>  ?=(^ dest-lane)
@@ -4172,22 +4184,6 @@
         %&  (enqu-take:p.res here ~ ~ %held wire.dart ~)
         %|  (enqu-take here ~ ~ %held wire.dart `p.res)
       ==
-    ==
-    ::
-      %here
-    ::  Request location — walk up, reveal as much as allowed
-    =/  loc=here:nexus  (walk-here here)
-    (enqu-take here ~ ~ %here wire.dart loc)
-    ::
-    ::
-      %kept
-    ::  Return this grub's outgoing subscriptions, relativized
-    =/  targets=(set lane:tarball)  (rev-get here)
-    =/  =kept:nexus
-      %-  ~(gas in *kept:nexus)
-      %+  turn  ~(tap in targets)
-      |=(target=lane:tarball (make-bend:tarball here target))
-    (enqu-take here ~ ~ %kept wire.dart kept)
   ==
 ::  dart-peek: resolve a %peek dart. a remote dest (under /sys/ames/ships/…)
 ::  stages the peek and forwards a %peek load to the owning ship, suspending
@@ -4197,7 +4193,6 @@
 ++  dart-peek
   |=  [here=rail:tarball =dart:nexus dest-lane=lane:tarball]
   ^+  this
-  ?>  ?=([%node *] dart)
   ?>  ?=([%peek *] load.dart)
   ::  Remote peek: if dest is under /sys/ames/ships/[ship]/root/,
   ::  stage the peek and send %peek load to the remote ship.
@@ -4295,7 +4290,6 @@
 ++  dart-code
   |=  [here=rail:tarball =dart:nexus dest-lane=lane:tarball]
   ^+  this
-  ?>  ?=([%node *] dart)
   ?-    -.dest-lane
       %|
     =/  dest=fold:tarball  p.dest-lane
@@ -4352,7 +4346,6 @@
 ++  dart-poke
   |=  [here=rail:tarball =dart:nexus dest-lane=lane:tarball]
   ^+  this
-  ?>  ?=([%node *] dart)
   ?>  ?=([%poke *] load.dart)
   ::  Poke destination must be a file
   ?>  ?=(%& -.dest-lane)
@@ -4433,7 +4426,6 @@
 ++  dart-peep
   |=  [here=rail:tarball =dart:nexus dest-lane=lane:tarball]
   ^+  this
-  ?>  ?=([%node *] dart)
   ?>  ?=([%peep *] load.dart)
   ?>  ?=(%& -.dest-lane)
   =/  dest=rail:tarball  p.dest-lane
@@ -4553,10 +4545,9 @@
           =(%'ship.sig' name.here)
           ?=(^ in.take)
           ?=([%veto *] u.in.take)
-          ?=([%node *] dart.u.in.take)
-          ?=([%client @ *] wire.dart.u.in.take)
+          ?=([%client @ *] wire.u.in.take)
       ==
-    =/  id=@ta  i.t.wire.dart.u.in.take
+    =/  id=@ta  i.t.wire.u.in.take
     (give-client-fact id [%ack `~[leaf+"vetoed by weir"]])
   ::  Get pipe at directory
   =/  =pipe:nexus  (fall (~(get of pool) path.here) *pipe:nexus)
@@ -5275,6 +5266,15 @@
   |=  [=jump:nexus here=rail:tarball dest=(unit lane:tarball)]
   ^-  filt:nexus
   (allowed-loud & jump here dest)
+::  +sys-open: a service every grub may reach without saying so. Only
+::  /sys/grub, whose every answer is about the asker and is cut to what
+::  the asker may already see.
+::
+++  sys-open
+  |=  =lane:tarball
+  ^-  ?
+  ?.  ?=(%& -.lane)  |
+  =([/sys/grub %'main.sig'] p.lane)
 ::  +allowed-quiet: the same check with no veto printf. For probes that
 ::  only ask the question (e.g. +give-poke-ack deciding whether to
 ::  sanitize a nack) — a veto there blocks nothing, so it must not log
@@ -5288,8 +5288,15 @@
 ++  allowed-loud
   |=  [loud=? =jump:nexus here=rail:tarball dest=(unit lane:tarball)]
   ^-  filt:nexus
-  ::  No destination (%kept): crosses no boundary, no weir has jurisdiction
+  ::  A dart that names no destination crosses no boundary, so no weir
+  ::  has jurisdiction over it
   ?~  dest  ~
+  ::  /sys/grub answers a grub's questions about ITSELF, and answers
+  ::  them against the asker's own weir: +walk-here stops at the first
+  ::  ancestor the asker may not peek. A grant would therefore gate
+  ::  nothing a weir does not already gate, and requiring one would
+  ::  mean every app declaring a road to learn where it stands.
+  ?:  (sys-open u.dest)  ~
   =/  gov=(unit fold:tarball)  (nearest-governor here dest)
   =/  dest-lane=lane:tarball  u.dest
   =|  =filt:nexus
@@ -8983,6 +8990,10 @@
   ?.  ?=([%sys @ *] path.dest)  ~
   =/  service=@tas  i.t.path.dest
   ?+  service  ~
+      %grub
+    ?.  =([/ %grub-req] p.sage)  ~
+    =.  this  (handle-grub-req here wir q.sage)
+    `(enqu-take here ~ ~ %pack wir ~)
       %clay
     ?:  =([/ %mount-desk] p.sage)
       =/  dek=desk  !<(desk q.sage)
@@ -10145,6 +10156,31 @@
   =/  scry-rail=rail:tarball  [/sys/scry %'main.sig']
   =/  rel=from:fiber:nexus  (relativize-from:nexus sender scry-rail)
   (enqu-take sender ~ ~ %poke rel [[/ %keen-response] [ret pag]])
+::
+::  +handle-grub-req: what a grub may ask about itself.
+::
+::    The answer is poked back the way bowl's is. Nothing here is
+::    filtered at the door: +walk-here already stops at the first
+::    ancestor the asker may not peek, so a grub learns exactly as
+::    much about where it stands as its own weir lets it read.
+::
+++  handle-grub-req
+  |=  [sender=rail:tarball =wire vaz=vase]
+  ^+  this
+  =/  req=grub-req:nexus  !<(grub-req:nexus vaz)
+  =/  grub-rail=rail:tarball  [/sys/grub %'main.sig']
+  =/  rel=from:fiber:nexus  (relativize-from:nexus sender grub-rail)
+  ?-    -.req
+      %here
+    (enqu-take sender ~ ~ %poke rel [[/ %here] (walk-here sender)])
+      %kept
+    =/  targets=(set lane:tarball)  (rev-get sender)
+    =/  =kept:nexus
+      %-  ~(gas in *kept:nexus)
+      %+  turn  ~(tap in targets)
+      |=(target=lane:tarball (make-bend:tarball sender target))
+    (enqu-take sender ~ ~ %poke rel [[/ %kept] kept])
+  ==
 ::
 ++  handle-bowl-req
   |=  [sender=rail:tarball =wire vaz=vase]

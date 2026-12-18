@@ -434,15 +434,14 @@
   |=  [=wire =road:tarball]
   =/  m  (fiber:fiber:nexus ,?)
   ^-  form:m
-  ;<  ~  bind:m  (send-dart:io %node wire road %keep ~)
+  ;<  ~  bind:m  (tell:io wire road %keep ~)
   |=  input:fiber:nexus
   :+  ~  q.state
   ?+  in  [%skip ~]
       ~  [%wait ~]
   ::
       [~ %veto *]
-    ?.  ?=([%node *] dart.u.in)  [%skip ~]
-    ?.  =(wire wire.dart.u.in)  [%skip ~]
+    ?.  =(wire wire.u.in)  [%skip ~]
     [%done %.n]
   ::
       [~ %news * *]
