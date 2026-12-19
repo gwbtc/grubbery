@@ -166,9 +166,14 @@
 ::  Nexuses poke %grubbery with %eyre-action to register bindings
 ::  and send HTTP responses.
 ::
+::
+::    .deep on %bind and %bind-self opens the handler's subtree: every
+::    grub below the handler's directory may cache pages strictly below
+::    the bound path. Off, only grubs beside the handler may.
+::
 +$  eyre-action
-  $%  [%bind =binding:eyre handler=rail:tarball]
-      [%bind-self =binding:eyre]
+  $%  [%bind =binding:eyre handler=rail:tarball deep=?]
+      [%bind-self =binding:eyre deep=?]
       [%unbind =binding:eyre]
       [%send eyre-id=@ta =eyre-update]
       [%set-response url=@t entry=(unit cache-entry:eyre)]
@@ -183,16 +188,69 @@
 ::  Eyre state: binding registry + active connection tracking.
 ::  Stored as a grub at /sys/eyre/main.server-state.
 ::
+::  The live conns map is grubbery's agent state, not a field here:
+::  keeping it here would make every inbound HTTP request a grub write,
+::  which on a real ship measured about 4.5KB of permanent event log and
+::  about a second of latency per request.
+::
 +$  server-state
+  $:  %1
+      bindings=(map binding:eyre rail:tarball)
+      ::  the bindings whose handler opened its subtree; see $eyre-action
+      deep=(set binding:eyre)
+  ==
+::  $server-state-0: before .deep. .conns was always written as ~.
+::
++$  server-state-0
   $:  %0
       bindings=(map binding:eyre rail:tarball)
-      ::  the live conns map is grubbery's agent state. keeping it here
-      ::  would make every inbound HTTP request a grub write, which on
-      ::  a real ship measured about 4.5KB of permanent event log and
-      ::  about a second of latency per request. the field stays so
-      ::  stored server-states still nest, and grubbery always writes
-      ::  it as ~.
       conns=(map @ta binding:eyre)
+  ==
+::  +server-state-from-noun: a stored server-state of any version, as
+::  the live one. a %0 binding opened no subtree.
+::
+++  server-state-from-noun
+  |=  non=*
+  ^-  server-state
+  ?:  ?=([%0 *] non)
+    =/  old  ;;(server-state-0 non)
+    [%1 bindings.old ~]
+  ;;(server-state non)
+::  +page-path: a cache url as the path eyre routes it by, decoded. a
+::  segment holds letters of either case, digits, the unreserved and
+::  sub-delim marks, and %xx escapes. ~ for a query, a fragment, an
+::  empty segment, an escaped /, or a . or .. segment: eyre would
+::  cache those under a key no browser sends, or route them elsewhere.
+::
+++  page-path
+  |=  url=@t
+  ^-  (unit path)
+  ?:  =('/' url)  `~
+  =/  segs=(unit (list @t))
+    (rush url ;~(pfix fas (more fas smeg:de-purl:html)))
+  ?~  segs  ~
+  ?:  %+  lien  u.segs
+      |=  seg=@t
+      ?|  =('' seg)
+          =('.' seg)
+          =('..' seg)
+          (lien (trip seg) |=(c=@ =('/' c)))
+      ==
+    ~
+  `(turn u.segs |=(seg=@t ^-(@ta seg)))
+::  +may-cover: may .sender cache a page at .url, which falls under a
+::  grubbery binding at .bound answered by .handler? a grub beside the
+::  handler may, at or below .bound. a grub deeper in the handler's
+::  directory may only when the binding is .deep, and only strictly
+::  below .bound, so no page can cover the route itself.
+::
+++  may-cover
+  |=  [sender=rail:tarball url=path bound=path handler=rail:tarball deep=?]
+  ^-  ?
+  ?:  =(path.handler path.sender)  &
+  ?&  deep
+      (gth (lent url) (lent bound))
+      =(path.handler (scag (lent path.handler) path.sender))
   ==
 ::  $eyre-pages: which grub owns each url grubbery has put in eyre's
 ::  cache, and a hash of the entry so an unchanged page is not resent.
