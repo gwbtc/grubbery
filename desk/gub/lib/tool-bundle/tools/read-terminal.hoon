@@ -23,6 +23,19 @@
 ::    logs:     interleave the slog stream (default: true)
 ::
 !:
+::  the tool core holds exactly the arms $tool names; helpers live here
+=>  |%
+    ::  +to-lines: a text on newlines (an empty trailing line dropped)
+    ++  to-lines
+      |=  t=tape
+      ^-  (list tape)
+      =|  cur=tape
+      =|  acc=(list tape)
+      |-  ^-  (list tape)
+      ?~  t  (flop ?~(cur acc [(flop cur) acc]))
+      ?:  =('\0a' i.t)  $(t t.t, acc [(flop cur) acc], cur ~)
+      $(t t.t, cur [i.t cur])
+    --
 ^-  tool:tools
 |%
 ++  name  'read_terminal'
@@ -124,14 +137,4 @@
   =/  all-blits=(list blit:dill)  (zing (turn all |=([* b=(list blit:dill)] b)))
   =/  rendered=@t  (render-blits:clurd all-blits wid)
   (pure:m [%text (crip "Terminal ({<session>}, versions {<range-from>}-{<range-to>} of {<cur-ver>}, {(a-co:co (lent slogs))} log entries):\0a{(trip rendered)}")])
-::  +to-lines: a text on newlines (an empty trailing line dropped)
-++  to-lines
-  |=  t=tape
-  ^-  (list tape)
-  =|  cur=tape
-  =|  acc=(list tape)
-  |-  ^-  (list tape)
-  ?~  t  (flop ?~(cur acc [(flop cur) acc]))
-  ?:  =('\0a' i.t)  $(t t.t, acc [(flop cur) acc], cur ~)
-  $(t t.t, cur [i.t cur])
 --
