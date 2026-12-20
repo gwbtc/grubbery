@@ -403,9 +403,9 @@ test('Bento Today surface, Utilities dock, command filter, and mobile breakpoint
   `, sandbox);
 
   // Bento grid rendered app widget + permissions attention + inbox + ship pulse = 4 cards
-  assert.equal(byId.get('bento-grid').children.length, 4);
+  assert.equal(byId.get('bento-grid').children.length, 3);
   assert.match(byId.get('bento-grid').textContent, /Orrery/);
-  assert.match(byId.get('bento-grid').textContent, /calendar wants permissions/);
+  assert.match(byId.get('bento-grid').textContent, /Inbox[\s\S]*calendar[\s\S]*Review/);
   assert.match(byId.get('bento-grid').textContent, /Ship Pulse/);
 
   // Utilities dock visible on Apps tab with Forge pill
@@ -478,7 +478,7 @@ test('widget hardening: malformed payloads, tone allowlist, same-origin + ungran
 
   // H1 + LOW: Malformed null items/metrics did not throw, and title stayed 'Safe App' (not 'SPOOFED TITLE')
   const grid = byId.get('bento-grid');
-  assert.equal(grid.children.length, 3); // Safe App widget + Inbox + Ship Pulse
+  assert.equal(grid.children.length, 2); // Safe App widget + Ship Pulse (empty Inbox hides)
   assert.match(grid.textContent, /Safe App/);
   assert.doesNotMatch(grid.textContent, /SPOOFED TITLE/);
   assert.match(grid.textContent, /Real item/);
@@ -511,7 +511,7 @@ test('widget hardening: malformed payloads, tone allowlist, same-origin + ungran
   assert.equal(vm.runInContext(`'safe' in widgetData`, sandbox), false);
   vm.runInContext(`clearDragUI();`, sandbox);
   assert.equal(vm.runInContext(`pendingWidgetRepaint`, sandbox), false);
-  assert.equal(byId.get('bento-grid').children.length, 2);
+  assert.equal(byId.get('bento-grid').children.length, 1);
 });
 
 test('search spans apps and utilities across tabs, Ship Pulse avoids stale defaults, and UI/CSS review fixes hold', () => {

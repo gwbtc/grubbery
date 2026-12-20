@@ -19,6 +19,7 @@
 /<  app-js         shell/ui/app.js
 /<  push-js        shell/ui/push.js
 /<  permit-summary-js  shell/ui/permit-summary.js
+/<  inbox-util-js      shell/ui/inbox-util.js
 /<  app-css        shell/ui/style.css
 /<  permits-html   shell/ui/permits.html
 /<  home-html      shell/ui/home.html
@@ -91,6 +92,7 @@
           [%over %& [/ui %'app.js'] [[/ %mime] app-js]]
           [%over %& [/ui %'push.js'] [[/ %mime] push-js]]
           [%over %& [/ui %'permit-summary.js'] [[/ %mime] permit-summary-js]]
+          [%over %& [/ui %'inbox-util.js'] [[/ %mime] inbox-util-js]]
           [%over %& [/ui %'style.css'] [[/ %mime] app-css]]
           [%over %& [/ui %'permits.html'] [[/ %mime] permits-html]]
           [%fall %| /ui/peers empty-dir:loader]
@@ -969,6 +971,7 @@
         ?:  ?|  ?=([%'app.js' ~] suffix)
                 ?=([%'push.js' ~] suffix)
                 ?=([%'permit-summary.js' ~] suffix)
+                ?=([%'inbox-util.js' ~] suffix)
                 ?=([%'style.css' ~] suffix)
             ==
           =/  fname=@ta  ?>(?=([@ ~] suffix) i.suffix)
@@ -2988,11 +2991,16 @@
     ?:  ?=([%apps %shell %desks @ %desk %data @ ~] pax)
       (rap 3 (app-slug i.t.t.t.pax) '/' (app-slug i.t.t.t.t.t.t.pax) ~)
     (app-slug (rear pax))
+  =/  perm-url=@t
+    (crip (weld "/apps/grubbery/permits?app=" (en-urlt:html (trip app))))
   =/  meta=json
     %-  pairs:enjs:format
     :~  ['title' s+(cat 3 nm ' wants permissions')]
-        ['body' s+'A new access request — tap to review and approve.']
-        ['url' s+'/apps/grubbery/permits']
+        ['body' s+'Review access request']
+        ['url' s+perm-url]
+        ['category' s+'permission']
+        ['target' s+nm]
+        ['app_path' s+app]
     ==
   =/  payload=json
     %-  pairs:enjs:format

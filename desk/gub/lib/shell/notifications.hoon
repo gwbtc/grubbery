@@ -27,7 +27,7 @@
   |-
   ;<  [=from:fiber:nexus =sage:tarball]  bind:m  take-poke-from:io
   =/  jon=json  (fall (mole |.(!<(json q.sage))) *json)
-  ?.  ?=(%o -.jon)  $
+  ?.  ?=([%o *] jon)  $
   =/  act=@t  (gs jon 'action')
   ::  from is a bend relative to this grub; resolve to the sender's
   ::  absolute rail
@@ -36,6 +36,10 @@
   ?:  =('register' act)
     =/  name=@t  (gs jon 'name')
     ?:  =('' name)  $
+    =/  shell-root=path  (snip path.here)
+    ?:  &((is-reserved-name name) !(is-shell-sender shell-root path.sender))
+      ~&  >>>  "%shell notifications: reserved name {(trip name)} refused for {(spud path.sender)}"
+      $
     ;<  reg=(map @t json)  bind:m  read-registry
     =/  key=@t  (crip (spud path.sender))
     ;<  ~  bind:m  (write-registry (~(put by reg) key s+name))
@@ -46,7 +50,7 @@
     ?~  app
       ~&  >>>  "%shell notifications: unregistered sender {(spud path.sender)}"
       $
-    =/  push=?  =('true' (gs jon 'push'))
+    =/  push=?  (gb jon 'push')
     =/  metadata=(map @t json)
       =/  md=(unit json)  (~(get by p.jon) 'metadata')
       ?.(?=([~ %o *] md) ~ p.u.md)
@@ -66,7 +70,7 @@
       :*  (md-str metadata 'title')
           (md-str metadata 'body')
           ~
-          ?:(=('' (md-str metadata 'url')) `'/apps/grubbery' `(md-str metadata 'url'))
+          `(safe-push-url (md-str metadata 'url'))
           ~
       ==
     $
@@ -93,14 +97,38 @@
 ++  gs
   |=  [jon=json k=@t]
   ^-  @t
-  ?.  ?=(%o -.jon)  ''
-  (fall (bind (~(get by p.jon) k) |=(=json ?>(?=(%s -.json) p.json))) '')
+  ?.  ?=([%o *] jon)  ''
+  =/  v=(unit json)  (~(get by p.jon) k)
+  ?.  ?=([~ %s *] v)  ''
+  p.u.v
+::  +gb: extract boolean flag from json object (boolean or 'true')
+::
+++  gb
+  |=  [jon=json k=@t]
+  ^-  ?
+  ?.  ?=([%o *] jon)  %.n
+  =/  v=(unit json)  (~(get by p.jon) k)
+  ?:  ?=([~ %b *] v)  p.u.v
+  ?:  ?=([~ %s *] v)  =('true' p.u.v)
+  %.n
+::  +md-str: extract string field from metadata map, or empty cord
 ::
 ++  md-str
   |=  [md=(map @t json) k=@t]
   ^-  @t
   =/  j=(unit json)  (~(get by md) k)
   ?.(?=([~ %s *] j) '' p.u.j)
+::  +safe-push-url: allow only same-origin root-relative paths (not // or /\)
+::
+++  safe-push-url
+  |=  url=@t
+  ^-  @t
+  =/  t=tape  (trip url)
+  ?~  t  '/apps/grubbery'
+  ?.  =('/' i.t)  '/apps/grubbery'
+  ?:  &(?=(^ t.t) |(=('/' i.t.t) =('\\' i.t.t)))
+    '/apps/grubbery'
+  url
 ::
 ++  read-registry
   =/  m  (fiber:fiber:nexus ,(map @t json))
@@ -110,7 +138,7 @@
   %-  pure:m
   ?.  ?=([%file *] view)  ~
   =/  j=json  (fall (mole |.(!<(json (need-vase:tarball sang.view)))) *json)
-  ?.(?=(%o -.j) ~ p.j)
+  ?.(?=([%o *] j) ~ p.j)
 ::
 ++  write-registry
   |=  reg=(map @t json)
@@ -129,7 +157,7 @@
   ?~  entries
     ?~(best ~ `name.u.best)
   =/  [key=@t val=json]  i.entries
-  ?.  ?=(%s -.val)  $(entries t.entries)
+  ?.  ?=([%s *] val)  $(entries t.entries)
   =/  pax=(unit path)  (mole |.((stab key)))
   ?~  pax  $(entries t.entries)
   ?.  (is-prefix u.pax sender)  $(entries t.entries)
@@ -137,6 +165,32 @@
   ?:  |(?=(~ best) (gth len len.u.best))
     $(entries t.entries, best `[len p.val])
   $(entries t.entries)
+::
+++  is-reserved-name
+  |=  name=@t
+  ^-  ?
+  =/  low=@t  (cass-cord name)
+  ?|  =('permissions' low)
+      =('permits' low)
+      =('weir' low)
+      =('system' low)
+      =('shell' low)
+      =('grubbery' low)
+  ==
+::  +cass-cord: lowercase ASCII letters in a cord
+::
+++  cass-cord
+  |=  t=@t
+  ^-  @t
+  (crip (cass (trip t)))
+::  +is-shell-sender: true if sender lives inside shell-root outside /desks
+::
+++  is-shell-sender
+  |=  [shell-root=path sender=path]
+  ^-  ?
+  ?&  (is-prefix shell-root sender)
+      !(is-prefix (snoc shell-root %desks) sender)
+  ==
 ::
 ++  is-prefix
   |=  [pre=path pax=path]

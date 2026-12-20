@@ -94,13 +94,15 @@
       </div>
     </div>
     <div id="bell-backdrop" onclick="closeBell(event)">
-      <div id="bell-panel">
+      <div id="bell-panel" role="dialog" aria-modal="true" aria-labelledby="bell-title" tabindex="-1">
         <div id="bell-head">
-          <span>Notifications</span>
-          <div>
-            <button id="bell-enable-push" class="hdr-btn" hidden>Enable on this device</button>
-            <button id="bell-ack-all" class="hdr-btn" onclick="bellAckAll()">Mark all as read</button>
-            <button class="hdr-btn" onclick="closeBellNow()">close</button>
+          <span id="bell-title">Inbox</span>
+          <div class="bell-head-acts">
+            <button id="bell-enable-push" class="hdr-btn" type="button" hidden>Enable on this device</button>
+            <button id="bell-ack-all" class="hdr-btn" type="button" onclick="bellAckAll()">Mark all as read</button>
+            <button id="bell-clear-read" class="hdr-btn" type="button" onclick="bellClearRead()" style="display:none">Clear read</button>
+            <button id="bell-clear-all" class="hdr-btn" type="button" onclick="bellClearAll()" style="display:none">Clear all</button>
+            <button id="bell-close" class="hdr-btn" type="button" onclick="closeBellNow()">Close</button>
           </div>
         </div>
         <div id="bell-notes"></div>
@@ -214,7 +216,7 @@
       </div>
     </div>
     <main id="home-main">
-      <section id="bento-section" aria-label="Today on your ship">
+      <section id="bento-section" class="is-hidden" aria-label="Today on your ship">
         <div class="bento-section-head">
           <span class="eyebrow">Today</span>
           <span id="bento-subtitle" class="bento-hint">Live ship pulse</span>
@@ -256,6 +258,7 @@
   </div>
   <script src="/apps/grubbery/push.js"></script>
   <script src="/apps/grubbery/permit-summary.js"></script>
+  <script src="/apps/grubbery/inbox-util.js"></script>
   <script src="/grubbery/tiles/app.js"></script>
 </body>
 </html>
