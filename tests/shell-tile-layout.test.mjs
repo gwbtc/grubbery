@@ -102,6 +102,9 @@ class FakeElement {
     }
     return this.attributes.has(k) ? this.attributes.get(k) : null;
   }
+  removeAttribute(k) {
+    this.attributes.delete(k);
+  }
   appendChild(child) {
     if (child.parentNode) child.parentNode.removeChild(child);
     child.parentNode = this;
@@ -275,10 +278,11 @@ function createHarness(options = {}) {
 
   // Wire the essential home.html skeleton elements into document.body
   const ids = [
-    'tiles', 'tiles-top', 'loading-tile', 'tile-tabs', 'hidden-btn',
+    'pinned-section', 'pinned-empty', 'pinned-add-btn', 'tiles', 'loading-tile',
+    'trinity-bar', 'cmd-bar', 'cmd-input', 'call-btn',
     'bell', 'bell-count', 'bell-backdrop', 'bell-notes', 'bell-ack-all',
     'profile-backdrop', 'set-menu', 'set-window', 'set-back', 'set-title',
-    'pref-solo', 'reset-layout-btn', 'prof-ship', 'prof-copied',
+    'reset-layout-btn', 'prof-ship', 'prof-copied',
     'edit-backdrop', 'edit-title', 'edit-json', 'edit-status', 'edit-form',
     'edit-preview', 'edit-preview-title', 'edit-fields',
     'edit-pin', 'edit-hide', 'edit-uninstall', 'edit-edit', 'edit-close',
@@ -289,13 +293,6 @@ function createHarness(options = {}) {
   for (const id of ids) {
     const el = doc.getElementById(id);
     doc.body.appendChild(el);
-  }
-  const tileTabs = doc.getElementById('tile-tabs');
-  for (const kind of ['suite', 'app', 'utility', 'other']) {
-    const b = new FakeElement('button', doc);
-    b.className = kind === 'app' ? 'ttab active' : 'ttab';
-    b.setAttribute('data-kind', kind);
-    tileTabs.appendChild(b);
   }
 
   const state = {
@@ -399,7 +396,6 @@ function renderedStructure(doc) {
   return doc.getElementById('tiles').children
     .filter((c) => c.id !== 'loading-tile')
     .map((c) => {
-      if (c.classList.contains('tiles-sep')) return `SEP:${c.dataset.section}:${c.textContent}`;
       if (c.classList.contains('tile')) return `TILE:${c.dataset.tile}:${c.classList.contains('is-pinned') ? 'pinned' : 'unpinned'}`;
       return `OTHER:${c.className}`;
     });
@@ -539,7 +535,7 @@ test('tileLayout.moveByStep moves within section and clamps at boundaries', () =
 // 2. DOM rendering, pin button, drag-and-drop, keyboard, and persistence tests
 // =========================================================================
 
-test('Dashboard renders saved pinned and ordered tiles with section headers and preserves DOM cache on toggle', async () => {
+test('Pinned Home renders only saved pinned tiles in order, preserves DOM cache, and shows empty prompt when unpinned', async () => {
   const tiles = [
     { name: 'alpha', title: 'Alpha', kind: 'app', href: '/apps/alpha', image: '/img/a.png' },
     { name: 'beta', title: 'Beta', kind: 'app', href: '/apps/beta', image: '/img/b.png' },
@@ -547,52 +543,55 @@ test('Dashboard renders saved pinned and ordered tiles with section headers and 
     { name: 'delta', title: 'Delta', kind: 'app', href: '/apps/delta' },
     { name: 'util1', title: 'Util 1', kind: 'utility', href: '/apps/u1' }
   ];
-  const { doc, state } = createHarness({
+  const { sandbox, doc, state } = createHarness({
     tiles,
-    launcher: { pinned: ['gamma'], order: ['delta', 'alpha', 'beta'] }
+    launcher: { pinned: ['gamma', 'beta'], order: ['delta', 'alpha', 'beta'] }
   });
   await flushMicrotasks();
 
   assert.deepEqual(renderedStructure(doc), [
-    'SEP:pinned:Pinned',
     'TILE:gamma:pinned',
-    'SEP:unpinned:Apps',
-    'TILE:delta:unpinned',
-    'TILE:alpha:unpinned',
-    'TILE:beta:unpinned'
+    'TILE:beta:pinned'
   ]);
+  assert.equal(doc.getElementById('pinned-empty').style.display, 'none');
 
-  // Grab the cached DOM node for 'beta' before clicking its pin button
-  const betaElBefore = doc.querySelector('[data-tile="beta"]');
-  const pinBtn = betaElBefore.querySelector('.tile-pin-btn');
-  assert.equal(pinBtn.getAttribute('aria-pressed'), 'false');
+  // Grab the cached DOM node for 'gamma' before unpinning 'beta'
+  const gammaElBefore = doc.querySelector('[data-tile="gamma"]');
+  const betaPinBtn = doc.querySelector('[data-tile="beta"] .tile-pin-btn');
+  assert.equal(betaPinBtn.getAttribute('aria-pressed'), 'true');
 
-  pinBtn.click();
+  betaPinBtn.click();
   await flushMicrotasks();
 
-  // 'beta' moved to pinned section, same DOM node reused (no <img> rebuild)
-  const betaElAfter = doc.querySelector('[data-tile="beta"]');
-  assert.equal(betaElAfter, betaElBefore);
-  assert.equal(betaElAfter.classList.contains('is-pinned'), true);
-  assert.equal(pinBtn.getAttribute('aria-pressed'), 'true');
-  assert.deepEqual(renderedStructure(doc), [
-    'SEP:pinned:Pinned',
-    'TILE:gamma:pinned',
-    'TILE:beta:pinned',
-    'SEP:unpinned:Apps',
-    'TILE:delta:unpinned',
-    'TILE:alpha:unpinned'
-  ]);
-  assert.deepEqual(state.posts[state.posts.length - 1], { pinned: ['gamma', 'beta'] });
+  // 'gamma' DOM node is preserved (no <img> rebuild), 'beta' removed from pinned row
+  const gammaElAfter = doc.querySelector('[data-tile="gamma"]');
+  assert.equal(gammaElAfter, gammaElBefore);
+  assert.deepEqual(renderedStructure(doc), ['TILE:gamma:pinned']);
+  assert.deepEqual(state.posts[state.posts.length - 1], { pinned: ['gamma'] });
+
+  // Pinning a utility via setPinTile adds it cleanly to the pinned row
+  sandbox.setPinTile('util1', true);
+  await flushMicrotasks();
+  assert.deepEqual(renderedStructure(doc), ['TILE:gamma:pinned', 'TILE:util1:pinned']);
+
+  // Unpinning all shows the compact "Pin apps" empty prompt
+  sandbox.setPinTile('gamma', false);
+  sandbox.setPinTile('util1', false);
+  await flushMicrotasks();
+  assert.deepEqual(renderedStructure(doc), []);
+  assert.equal(doc.getElementById('pinned-empty').style.display, '');
 });
 
-test('HTML5 drag-and-drop reorders tiles, crosses pinned boundary, and suppresses post-drop click', async () => {
+test('HTML5 drag-and-drop reorders pinned tiles and suppresses post-drop click', async () => {
   const tiles = [
     { name: 'alpha', title: 'Alpha', kind: 'app', href: '/apps/alpha' },
     { name: 'beta', title: 'Beta', kind: 'app', href: '/apps/beta' },
     { name: 'gamma', title: 'Gamma', kind: 'app', href: '/apps/gamma' }
   ];
-  const { doc, state } = createHarness({ tiles });
+  const { doc, state } = createHarness({
+    tiles,
+    launcher: { pinned: ['alpha', 'beta', 'gamma'], order: [] }
+  });
   await flushMicrotasks();
 
   assert.deepEqual(renderedTileOrder(doc), ['alpha', 'beta', 'gamma']);
@@ -615,38 +614,12 @@ test('HTML5 drag-and-drop reorders tiles, crosses pinned boundary, and suppresse
   assert.equal(tilesDiv.classList.contains('drag-active'), false);
   assert.equal(alphaEl.classList.contains('drop-before'), false);
   assert.deepEqual(renderedTileOrder(doc), ['gamma', 'alpha', 'beta']);
-  assert.deepEqual(state.posts[0], { pinned: [], order: ['gamma', 'alpha', 'beta'] });
+  assert.deepEqual(state.posts[0], { pinned: ['gamma', 'alpha', 'beta'], order: [] });
 
   // Immediately clicking the tile link right after drop is suppressed
   const linkEv = { type: 'click', target: gammaEl.querySelector('.tile-link') };
   gammaEl.querySelector('.tile-link').dispatchEvent(linkEv);
   assert.equal(linkEv.defaultPrevented, true);
-
-  // Pin gamma, then drag beta onto right half of gamma -> beta becomes pinned after gamma
-  gammaEl.querySelector('.tile-pin-btn').click();
-  await flushMicrotasks();
-  assert.deepEqual(renderedStructure(doc), [
-    'SEP:pinned:Pinned',
-    'TILE:gamma:pinned',
-    'SEP:unpinned:Apps',
-    'TILE:alpha:unpinned',
-    'TILE:beta:unpinned'
-  ]);
-
-  const betaEl = doc.querySelector('[data-tile="beta"]');
-  gammaEl._rect = { left: 100, top: 0, width: 256, height: 256, right: 356, bottom: 256 };
-  tilesDiv.dispatchEvent({ type: 'dragstart', target: betaEl, dataTransfer: dt });
-  tilesDiv.dispatchEvent({ type: 'dragover', target: gammaEl, clientX: 300, clientY: 100, dataTransfer: dt });
-  assert.equal(gammaEl.classList.contains('drop-after'), true);
-  tilesDiv.dispatchEvent({ type: 'drop', target: gammaEl, clientX: 300, clientY: 100, dataTransfer: dt });
-
-  assert.deepEqual(renderedStructure(doc), [
-    'SEP:pinned:Pinned',
-    'TILE:gamma:pinned',
-    'TILE:beta:pinned',
-    'SEP:unpinned:Apps',
-    'TILE:alpha:unpinned'
-  ]);
 
   // Dragging from action button is ignored (preventDefault called)
   const btnDrag = { type: 'dragstart', target: gammaEl.querySelector('.tile-pin-btn'), dataTransfer: dt };
@@ -655,13 +628,16 @@ test('HTML5 drag-and-drop reorders tiles, crosses pinned boundary, and suppresse
   assert.equal(tilesDiv.classList.contains('drag-active'), false);
 });
 
-test('Keyboard Alt+ArrowLeft / Alt+ArrowRight reorders focused tile and persists', async () => {
+test('Keyboard Alt+ArrowLeft / Alt+ArrowRight reorders focused pinned tile and persists', async () => {
   const tiles = [
     { name: 'alpha', title: 'Alpha', kind: 'app', href: '/apps/alpha' },
     { name: 'beta', title: 'Beta', kind: 'app', href: '/apps/beta' },
     { name: 'gamma', title: 'Gamma', kind: 'app', href: '/apps/gamma' }
   ];
-  const { doc, state } = createHarness({ tiles });
+  const { doc, state } = createHarness({
+    tiles,
+    launcher: { pinned: ['alpha', 'beta', 'gamma'], order: [] }
+  });
   await flushMicrotasks();
 
   const tilesDiv = doc.getElementById('tiles');
@@ -669,7 +645,7 @@ test('Keyboard Alt+ArrowLeft / Alt+ArrowRight reorders focused tile and persists
   tilesDiv.dispatchEvent({ type: 'keydown', target: betaLink, key: 'ArrowLeft', altKey: true });
 
   assert.deepEqual(renderedTileOrder(doc), ['beta', 'alpha', 'gamma']);
-  assert.deepEqual(state.posts[0], { pinned: [], order: ['beta', 'alpha', 'gamma'] });
+  assert.deepEqual(state.posts[0], { pinned: ['beta', 'alpha', 'gamma'], order: [] });
 });
 
 test('Rapid preference updates coalesce while a ship POST is in flight', async () => {
@@ -678,17 +654,17 @@ test('Rapid preference updates coalesce while a ship POST is in flight', async (
     { name: 'beta', title: 'Beta', kind: 'app', href: '/apps/beta' },
     { name: 'gamma', title: 'Gamma', kind: 'app', href: '/apps/gamma' }
   ];
-  const { doc, state } = createHarness({ tiles, manualPostFlush: true });
+  const { sandbox, state } = createHarness({ tiles, manualPostFlush: true });
   await flushMicrotasks();
 
   // First pin sends POST #1 (stays in flight)
-  doc.querySelector('[data-tile="alpha"] .tile-pin-btn').click();
+  sandbox.setPinTile('alpha', true);
   assert.equal(state.posts.length, 1);
   assert.deepEqual(state.posts[0], { pinned: ['alpha'] });
 
   // Two more pins happen while POST #1 is still in flight -> coalesced into one pending patch
-  doc.querySelector('[data-tile="beta"] .tile-pin-btn').click();
-  doc.querySelector('[data-tile="gamma"] .tile-pin-btn').click();
+  sandbox.setPinTile('beta', true);
+  sandbox.setPinTile('gamma', true);
   assert.equal(state.posts.length, 1);
 
   // Resolve POST #1 -> flushes POST #2 with the latest combined state
@@ -698,7 +674,7 @@ test('Rapid preference updates coalesce while a ship POST is in flight', async (
   assert.deepEqual(state.posts[1], { pinned: ['alpha', 'beta', 'gamma'] });
 });
 
-test('View modal offers pin/unpin for visible tiles, hides pin for suites and hidden tiles', async () => {
+test('View modal offers pin/unpin for visible tiles and hides pin for hidden tiles', async () => {
   const tiles = [
     { name: 'alpha', title: 'Alpha', kind: 'app', href: '/apps/alpha' },
     { name: 'secret', title: 'Secret', kind: 'app', href: '/apps/secret', hidden: true }
@@ -706,8 +682,7 @@ test('View modal offers pin/unpin for visible tiles, hides pin for suites and hi
   const { sandbox, doc, state } = createHarness({ tiles });
   await flushMicrotasks();
 
-  const alphaEl = doc.querySelector('[data-tile="alpha"]');
-  sandbox.viewTile(alphaEl, 'alpha');
+  sandbox.viewTile(null, 'alpha');
   const pinBtn = doc.getElementById('edit-pin');
   assert.equal(pinBtn.style.display, '');
   assert.equal(pinBtn.textContent, 'pin');
@@ -717,19 +692,11 @@ test('View modal offers pin/unpin for visible tiles, hides pin for suites and hi
   assert.deepEqual(state.launcher.pinned, ['alpha']);
 
   // Reopen modal: now says 'unpin'
-  sandbox.viewTile(alphaEl, 'alpha');
+  sandbox.viewTile(null, 'alpha');
   assert.equal(pinBtn.textContent, 'unpin');
 
-  // Suite modal hides edit-pin
-  sandbox.viewSuite({ name: 'test.desk', title: 'Test Suite' }, []);
-  assert.equal(pinBtn.style.display, 'none');
-
-  // Hidden tile view hides edit-pin and disables draggable on grid
-  sandbox.toggleHiddenView();
-  assert.equal(doc.getElementById('tiles').classList.contains('hidden-view'), true);
-  const secretEl = doc.querySelector('[data-tile="secret"]');
-  assert.equal(secretEl.draggable, false);
-  sandbox.viewTile(secretEl, 'secret');
+  // Hidden tile hides edit-pin
+  sandbox.viewTile(null, 'secret');
   assert.equal(pinBtn.style.display, 'none');
 });
 
@@ -744,13 +711,12 @@ test('Settings shows Reset Tile Order only when customized and clears pinned/ord
   sandbox.openSettings();
   assert.equal(doc.getElementById('reset-layout-btn').style.display, 'none');
 
-  doc.querySelector('[data-tile="beta"] .tile-pin-btn').click();
+  sandbox.setPinTile('beta', true);
   await flushMicrotasks();
   sandbox.openSettings();
   assert.equal(doc.getElementById('reset-layout-btn').style.display, '');
 
   sandbox.resetTileLayout();
-  // Confirm dialog OK button
   const okBtn = doc.querySelector('.dlg-danger');
   assert.ok(okBtn);
   okBtn.click();
@@ -758,16 +724,17 @@ test('Settings shows Reset Tile Order only when customized and clears pinned/ord
 
   assert.deepEqual(state.launcher.pinned, []);
   assert.deepEqual(state.launcher.order, []);
-  assert.deepEqual(renderedTileOrder(doc), ['alpha', 'beta']);
+  assert.deepEqual(renderedTileOrder(doc), []);
+  assert.equal(doc.getElementById('pinned-empty').style.display, '');
 });
 
-test('Dropping in grid gap resolves nearest tile and dropping on section header pins/unpins', async () => {
+test('Dropping in grid gap resolves nearest pinned tile', async () => {
   const tiles = [
     { name: 'alpha', title: 'Alpha', kind: 'app', href: '/apps/alpha' },
     { name: 'beta', title: 'Beta', kind: 'app', href: '/apps/beta' },
     { name: 'gamma', title: 'Gamma', kind: 'app', href: '/apps/gamma' }
   ];
-  const { doc } = createHarness({ tiles, launcher: { pinned: ['alpha'], order: ['beta', 'gamma'] } });
+  const { doc } = createHarness({ tiles, launcher: { pinned: ['alpha', 'beta', 'gamma'], order: [] } });
   await flushMicrotasks();
 
   const tilesDiv = doc.getElementById('tiles');
@@ -778,39 +745,22 @@ test('Dropping in grid gap resolves nearest tile and dropping on section header 
   betaEl._rect = { left: 0, top: 300, width: 256, height: 256, right: 256, bottom: 556 };
   gammaEl._rect = { left: 276, top: 300, width: 256, height: 256, right: 532, bottom: 556 };
 
-  // Drop gamma in the 20px gap right next to left side of beta (x=266 is 10px from beta.right? Wait: beta.right=256, gamma.left=276; drop at x=260 -> closer to beta right half -> after beta, noop; drop at x=-10 -> 10px left of beta -> before beta!)
   const dt = { setData: () => {}, effectAllowed: '', dropEffect: '' };
   tilesDiv.dispatchEvent({ type: 'dragstart', target: gammaEl, dataTransfer: dt });
   tilesDiv.dispatchEvent({ type: 'drop', target: tilesDiv, clientX: -10, clientY: 400, dataTransfer: dt });
-  assert.deepEqual(renderedStructure(doc), [
-    'SEP:pinned:Pinned',
-    'TILE:alpha:pinned',
-    'SEP:unpinned:Apps',
-    'TILE:gamma:unpinned',
-    'TILE:beta:unpinned'
-  ]);
-
-  // Drop beta onto the Pinned section separator -> pins beta at top of pinned
-  const pinSep = doc.querySelector('.tiles-sep[data-section="pinned"]');
-  tilesDiv.dispatchEvent({ type: 'dragstart', target: betaEl, dataTransfer: dt });
-  tilesDiv.dispatchEvent({ type: 'dragover', target: pinSep, clientX: 50, clientY: 10, dataTransfer: dt });
-  assert.equal(pinSep.classList.contains('drop-over'), true);
-  tilesDiv.dispatchEvent({ type: 'drop', target: pinSep, clientX: 50, clientY: 10, dataTransfer: dt });
-  assert.deepEqual(renderedStructure(doc), [
-    'SEP:pinned:Pinned',
-    'TILE:beta:pinned',
-    'TILE:alpha:pinned',
-    'SEP:unpinned:Apps',
-    'TILE:gamma:unpinned'
-  ]);
+  assert.deepEqual(renderedTileOrder(doc), ['alpha', 'gamma', 'beta']);
 });
 
-test('Touch long-press drag reorders tiles while scrolling cancels the hold timer', async () => {
+test('Touch long-press drag reorders pinned tiles while scrolling cancels the hold timer', async () => {
   const tiles = [
     { name: 'alpha', title: 'Alpha', kind: 'app', href: '/apps/alpha' },
     { name: 'beta', title: 'Beta', kind: 'app', href: '/apps/beta' }
   ];
-  const { doc, pendingTimers } = createHarness({ tiles, captureTimers: true });
+  const { doc, pendingTimers } = createHarness({
+    tiles,
+    launcher: { pinned: ['alpha', 'beta'], order: [] },
+    captureTimers: true
+  });
   await flushMicrotasks();
 
   const tilesDiv = doc.getElementById('tiles');
@@ -841,33 +791,4 @@ test('Touch long-press drag reorders tiles while scrolling cancels the hold time
 
   tilesDiv.dispatchEvent({ type: 'touchend', target: betaEl });
   assert.deepEqual(renderedTileOrder(doc), ['beta', 'alpha']);
-});
-
-test('Open suite respects pinned and custom tile order', async () => {
-  const tiles = [
-    { name: 'a', title: 'A', kind: 'app', root: '/apps/shell/desks/suite.desk/desk/data/a' },
-    { name: 'b', title: 'B', kind: 'app', root: '/apps/shell/desks/suite.desk/desk/data/b' },
-    { name: 'c', title: 'C', kind: 'app', root: '/apps/shell/desks/suite.desk/desk/data/c' }
-  ];
-  const desks = [{ name: 'suite.desk', title: 'My Suite', color: '#222' }];
-  const { sandbox, doc } = createHarness({
-    tiles,
-    desks,
-    launcher: { pinned: ['c'], order: ['b', 'a'] }
-  });
-  await flushMicrotasks();
-
-  sandbox.setTileTab('suite');
-  // Click the suite card to open it
-  const suiteCard = doc.querySelector('.suite-card');
-  assert.ok(suiteCard);
-  suiteCard.click();
-
-  assert.deepEqual(renderedStructure(doc), [
-    'SEP:pinned:Pinned',
-    'TILE:c:pinned',
-    'SEP:unpinned:More',
-    'TILE:b:unpinned',
-    'TILE:a:unpinned'
-  ]);
 });

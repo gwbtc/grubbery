@@ -1,0 +1,61 @@
+/* Grubbery Trinity Top Bar: host layout helpers and pre-upgrade sizing.
+ *
+ * Served at /apps/grubbery/trinity-bar.css (and /grubbery/tiles/trinity-bar.css).
+ * Companion to /apps/grubbery/trinity-bar.js.
+ *
+ * Color and typography tokens are intentionally NOT set on :root here so
+ * Shadow DOM dark/light defaults, explicit theme="dark|light" overrides, and
+ * automatic host-theme adoption work even when a host app uses
+ * no-document-theme instead of html[data-theme="dark"]. Host apps may still
+ * define any --gtb-* (or --gtb-light-* / --gtb-dark-*) custom properties to
+ * override individual tokens explicitly.
+ */
+
+:root {
+  --gtb-height: 40px;
+  --gtb-height-mobile: 39px;
+}
+
+grubbery-topbar {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+grubbery-topbar[sticky] {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+}
+
+grubbery-topbar:not(:defined) {
+  min-height: var(--gtb-height, 40px);
+  background: var(--gtb-bg, var(--bg, #f5f4f0));
+  border-bottom: 1px solid var(--gtb-border, var(--border-soft, rgba(20, 22, 28, 0.09)));
+}
+
+html[data-theme="dark"] grubbery-topbar:not(:defined) {
+  background: var(--gtb-dark-bg, var(--gtb-bg, var(--bg, #0f1116)));
+  border-bottom-color: var(--gtb-dark-border, var(--gtb-border, var(--border-soft, rgba(255, 255, 255, 0.09))));
+}
+
+@media (max-width: 640px) {
+  grubbery-topbar:not(:defined) {
+    min-height: var(--gtb-height-mobile, 39px);
+  }
+}
+
+grubbery-trinity,
+grubbery-topbar[mode="controls"] {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+}
+
+grubbery-trinity:not(:defined),
+grubbery-topbar[mode="controls"]:not(:defined) {
+  min-width: 87px;
+  min-height: 40px;
+  background: transparent;
+  border-bottom: none;
+}

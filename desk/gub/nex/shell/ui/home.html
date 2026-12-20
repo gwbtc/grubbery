@@ -2,48 +2,26 @@
 <head>
   <title>home</title>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <link rel="icon" type="image/svg+xml" href="/apps/grubbery/icon.svg">
+  <link rel="stylesheet" href="/apps/grubbery/trinity-bar.css">
   <link rel="stylesheet" href="/grubbery/tiles/style.css">
   <script>(function(){try{var t=localStorage.getItem('grubbery-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 </head>
 <body>
   <div id="app">
     <header id="header">
-      <div class="ship-id">
-        <a class="brand-mark" href="/apps/grubbery" title="Home">
-          <img src="/apps/grubbery/icon.svg" alt="">
-        </a>
-        <div class="ship-meta">
-          <div class="ship-patp"><span class="live-dot"></span><span id="ship-patp">…</span></div>
-          <div id="ship-date" class="ship-date"></div>
-        </div>
-      </div>
-      <div class="cmd-bar">
-        <svg class="cmd-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input id="cmd-input" type="text" placeholder="Jump to app or utility…" autocomplete="off" spellcheck="false" aria-label="Filter apps and utilities">
-        <button id="cmd-clear" class="cmd-clear" type="button" onclick="clearCmdSearch()" style="display:none" aria-label="Clear filter">&times;</button>
-        <span class="kbd" aria-hidden="true">&#8984;K</span>
-      </div>
+      <button id="call-btn" class="icon-pill sq call-icon-btn" type="button" onclick="openQuickDialer()" aria-label="Call" title="Call">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      </button>
       <div class="top-actions">
-        <a id="bell" class="icon-pill" href="#" onclick="openBell(event)" title="Notifications">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-bell"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-          <span class="act-label">Inbox</span>
-          <span id="bell-count" style="display:none"></span>
-        </a>
-        <button id="add-btn" class="icon-btn icon-pill" onclick="openAdd('ships')" title="Install apps">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-plus"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          <span class="act-label">Install</span>
-        </button>
-        <a id="profile-btn" class="icon-btn icon-pill sq" href="#" onclick="openMe(event)" title="You">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-user"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-        </a>
-        <button id="theme-btn" class="icon-btn icon-pill sq" type="button" onclick="toggleTheme()" title="Toggle light or dark theme" aria-label="Toggle theme">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-        </button>
-        <button id="settings-btn" class="icon-btn icon-pill sq" onclick="openSettings()" title="Settings">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-settings"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-        </button>
+        <grubbery-trinity id="trinity-bar" active-href="/apps/grubbery" allow-manage no-auto-fetch>
+          <span class="trinity-fallback">
+            <a href="/grubbery/inbox" class="hdr-btn">Inbox</a>
+            <a href="/apps/grubbery/permits" class="hdr-btn">Permissions</a>
+            <button type="button" class="hdr-btn" onclick="openSettings()">Settings</button>
+          </span>
+        </grubbery-trinity>
       </div>
     </header>
     <div id="profile-backdrop" onclick="closeProfile(event)">
@@ -58,7 +36,13 @@
             <button class="set-item" onclick="setWindow()">Software Update Window<span class="set-sub">When this ship takes app updates</span></button>
             <a class="set-item" href="/apps/grubbery/permits">Permission Management<span class="set-sub">What each app may reach</span></a>
             <button class="set-item" onclick="closeProfileNow(); openAdd('mine')">Installed Apps<span class="set-sub">The apps on this ship</span></button>
-            <label class="set-item set-check"><input type="checkbox" id="pref-solo" onchange="savePref('hide-solo-suites', !this.checked)"><span>Show single-app suites<span class="set-sub">Show desks that install one app as their own card in Suites (empty desks stay hidden)</span></span></label>
+            <form class="set-item set-field" onsubmit="saveAssistantName(event)">
+              <label for="pref-assistant-name">Assistant name<span class="set-sub">Name shown for the built-in AI chat (default: Assistant)</span></label>
+              <div class="set-field-row">
+                <input id="pref-assistant-name" type="text" maxlength="32" placeholder="Assistant" autocomplete="off" spellcheck="false">
+                <button id="pref-assistant-save" class="hdr-btn" type="submit">Save</button>
+              </div>
+            </form>
             <button id="reset-layout-btn" class="set-item" onclick="resetTileLayout()" style="display:none">Reset Tile Order<span class="set-sub">Clear pinned tiles and restore alphabetical order</span></button>
             <div class="prof-label">this ship</div>
             <button id="prof-ship" class="prof-ship" onclick="copyShip()">…</button>
@@ -94,13 +78,15 @@
       </div>
     </div>
     <div id="bell-backdrop" onclick="closeBell(event)">
-      <div id="bell-panel">
+      <div id="bell-panel" role="dialog" aria-modal="true" aria-labelledby="bell-title" tabindex="-1">
         <div id="bell-head">
-          <span>Notifications</span>
-          <div>
-            <button id="bell-enable-push" class="hdr-btn" hidden>Enable on this device</button>
-            <button id="bell-ack-all" class="hdr-btn" onclick="bellAckAll()">Mark all as read</button>
-            <button class="hdr-btn" onclick="closeBellNow()">close</button>
+          <span id="bell-title">Inbox</span>
+          <div class="bell-head-acts">
+            <button id="bell-enable-push" class="hdr-btn" type="button" hidden>Enable on this device</button>
+            <button id="bell-ack-all" class="hdr-btn" type="button" onclick="bellAckAll()">Mark all as read</button>
+            <button id="bell-clear-read" class="hdr-btn" type="button" onclick="bellClearRead()" style="display:none">Clear read</button>
+            <button id="bell-clear-all" class="hdr-btn" type="button" onclick="bellClearAll()" style="display:none">Clear all</button>
+            <button id="bell-close" class="hdr-btn" type="button" onclick="closeBellNow()">Close</button>
           </div>
         </div>
         <div id="bell-notes"></div>
@@ -213,11 +199,89 @@
         </div>
       </div>
     </div>
+    <div id="dialer-backdrop" onclick="closeDialer(event)">
+      <div id="dialer-panel" role="dialog" aria-modal="true" aria-labelledby="dialer-title" tabindex="-1">
+        <div id="dialer-head">
+          <span id="dialer-title">Call</span>
+          <button id="dialer-close-btn" class="hdr-btn" type="button" onclick="closeDialerNow(true)">close</button>
+        </div>
+        <div id="dialer-body">
+          <div id="dialer-picker">
+            <form id="dialer-form" onsubmit="submitQuickDial(event)">
+              <input id="dialer-input" type="text" placeholder="Filter by @p, nickname, or pet name…" autocomplete="off" spellcheck="false" aria-label="Filter contacts by @p, nickname, or pet name">
+              <button class="hdr-btn primary" type="submit">Call</button>
+            </form>
+            <div id="dialer-status" class="dialer-status" role="status" aria-live="polite" style="display:none"></div>
+            <div id="dialer-recents" class="dialer-recents" role="group" aria-label="Recent calls"></div>
+            <div id="dialer-contacts" class="dialer-contacts" aria-live="polite"></div>
+          </div>
+          <div id="call-stage" class="call-stage" style="display:none">
+            <div class="call-peer">
+              <div id="call-peer-av" class="call-peer-av">~</div>
+              <div class="call-peer-meta">
+                <div id="call-peer-name" class="call-peer-name"></div>
+                <div id="call-peer-ship" class="call-peer-ship"></div>
+              </div>
+              <div class="call-status-wrap">
+                <span id="call-state" class="call-state">Calling…</span>
+                <span id="call-timer" class="call-timer" style="display:none">00:00</span>
+              </div>
+            </div>
+            <div id="call-notice" class="dialer-status" role="status" aria-live="polite" style="display:none"></div>
+            <div id="call-io" class="call-io">
+              <label class="call-io-row" for="call-mic-select">
+                <span>Microphone</span>
+                <select id="call-mic-select" aria-label="Microphone"></select>
+              </label>
+              <label id="call-spk-row" class="call-io-row" for="call-spk-select" style="display:none">
+                <span>Speaker</span>
+                <select id="call-spk-select" aria-label="Speaker"></select>
+              </label>
+            </div>
+            <div class="call-controls">
+              <button id="call-mute-btn" class="call-ctrl-btn" type="button" onclick="toggleCallMute()" aria-pressed="false">
+                <span id="call-mute-ico" aria-hidden="true"></span>
+                <span id="call-mute-lbl">Mute</span>
+              </button>
+              <button id="call-hangup-btn" class="call-ctrl-btn danger" type="button" onclick="hangupVoiceCall()">Hang up</button>
+              <button id="call-retry-btn" class="call-ctrl-btn primary" type="button" onclick="retryVoiceCall()" style="display:none">Call again</button>
+              <button id="call-back-btn" class="call-ctrl-btn" type="button" onclick="returnToDialerPicker()" style="display:none">Contacts</button>
+            </div>
+            <audio id="call-remote-audio" autoplay playsinline></audio>
+          </div>
+        </div>
+      </div>
+    </div>
     <main id="home-main">
-      <section id="bento-section" aria-label="Today on your ship">
+      <section id="home-hero" class="home-hero" aria-label="Search and AI">
+        <div id="home-greeting" class="home-greeting">
+          <div id="home-date" class="home-date"></div>
+          <h1 id="home-greeting-text" class="home-greeting-text"></h1>
+        </div>
+        <div class="cmd-bar" id="cmd-bar">
+          <svg class="cmd-icon" xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input id="cmd-input" type="text" placeholder="Search apps or ask AI…" autocomplete="off" spellcheck="false" maxlength="2000" role="combobox" aria-autocomplete="list" aria-controls="cmd-results" aria-expanded="false" aria-label="Search apps or ask AI">
+          <button id="cmd-clear" class="cmd-clear" type="button" onclick="clearCmdSearch()" style="display:none" aria-label="Clear filter">&times;</button>
+          <button id="cmd-ask" class="cmd-ask" type="button" onclick="askFromCmdBar()" style="display:none" title="Ask AI (Shift+Enter)">Ask</button>
+          <span class="kbd" aria-hidden="true">&#8984;K</span>
+          <div id="cmd-results" class="cmd-results" role="listbox" aria-label="Search results" style="display:none"></div>
+          <div id="cmd-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+        </div>
+      </section>
+      <section id="pinned-section" class="pinned-section" aria-label="Pinned apps">
+        <div id="tiles" class="pinned-grid">
+          <div id="loading-tile">
+            <div class="spinner"></div>
+          </div>
+        </div>
+        <div id="pinned-empty" class="pinned-empty" style="display:none">
+          <button id="pinned-add-btn" class="pinned-empty-btn" type="button" onclick="openAppDrawer()" aria-label="Pin favorite apps to Home"><span aria-hidden="true">+</span> Pin apps</button>
+        </div>
+      </section>
+      <section id="bento-section" class="is-hidden" aria-label="Today on your ship">
         <div class="bento-section-head">
           <span class="eyebrow">Today</span>
-          <span id="bento-subtitle" class="bento-hint">Live ship pulse</span>
+          <span id="bento-subtitle" class="bento-hint">Today on your ship</span>
           <button id="bento-toggle" class="bento-toggle" type="button"
                   onclick="toggleBento()" aria-expanded="true"
                   aria-controls="bento-grid" title="Collapse Today (gives the room to your apps)">
@@ -226,36 +290,80 @@
         </div>
         <div id="bento-grid" class="bento-grid"></div>
       </section>
-      <section id="apps-section" aria-label="Applications">
-        <div class="picker-bar">
-          <div class="picker-left">
-            <div id="tile-tabs">
-              <button class="ttab active" data-kind="app" onclick="setTileTab('app')">Apps</button>
-              <button class="ttab" data-kind="suite" onclick="setTileTab('suite')" style="display:none">Suites</button>
-              <button class="ttab" data-kind="utility" onclick="setTileTab('utility')" title="Infrastructure &amp; system utilities">Utilities</button>
-            </div>
-            <button id="hidden-btn" class="hdr-btn" onclick="toggleHiddenView()" style="display:none">Hidden</button>
-          </div>
-          <span id="picker-hint" class="picker-hint">Pinned first &middot; Drag to reorder</span>
-        </div>
-        <div id="tiles-top"></div>
-        <div id="tiles">
-          <div id="loading-tile">
-            <div class="spinner"></div>
-          </div>
-        </div>
-      </section>
-      <footer id="utilities-dock" class="utilities-dock" style="display:none" aria-label="System utilities">
-        <div class="util-label">
-          <strong>Utilities</strong>
-          <span>System &amp; infra</span>
-        </div>
-        <div id="utilities-strip" class="util-strip"></div>
-      </footer>
     </main>
+    <section id="ask-view" class="ask-view" aria-label="Ask AI" aria-hidden="true" tabindex="-1">
+      <div class="ask-subbar">
+        <div class="ask-subbar-left">
+          <button id="ask-back" class="ask-back-btn" type="button" onclick="closeHelperNow()" title="Back to Home">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            <span>Home</span>
+          </button>
+          <span class="ask-brand-mark" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+          </span>
+          <span id="helper-title" class="ask-title">Ask AI</span>
+          <span id="ask-model-chip" class="ask-model-chip" style="display:none"></span>
+        </div>
+        <div class="ask-subbar-right">
+          <button id="ask-new-btn" class="hdr-btn" type="button" onclick="newAskChat()">New chat</button>
+        </div>
+      </div>
+      <div id="ask-scroll" class="ask-scroll">
+        <div id="ask-live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+        <div id="helper-body" class="ask-thread" aria-busy="false"></div>
+      </div>
+      <div class="ask-composer-wrap">
+        <div class="ask-composer-inner">
+          <form id="helper-form" class="ask-composer" onsubmit="submitHelperFollowup(event)">
+            <textarea id="helper-followup" rows="1" placeholder="Message AI about your ship, friends, or apps…" autocomplete="off" spellcheck="true" maxlength="2000" aria-label="Message AI"></textarea>
+            <div class="ask-composer-actions">
+              <button id="ask-stop" class="ask-stop-btn" type="button" onclick="stopHelperStream()" style="display:none" title="Stop generating">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg>
+                <span>Stop</span>
+              </button>
+              <button id="helper-send" class="ask-send-btn" type="submit" aria-label="Send message" title="Send (Enter)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+              </button>
+            </div>
+          </form>
+          <div id="helper-meta" class="ask-composer-meta"></div>
+        </div>
+      </div>
+      <aside id="ask-usage-dock" class="ask-usage-dock" aria-label="AI credit balance and token usage">
+        <div id="helper-topup" class="helper-topup ask-topup-popover" style="display:none">
+          <div class="helper-topup-head">
+            <span class="helper-topup-title">Top up credits</span>
+            <div class="helper-rail-tabs" role="radiogroup" aria-label="Payment method">
+              <button type="button" class="helper-rail active" data-rail="stripe" onclick="setHelperTopupRail('stripe')">Card</button>
+              <button type="button" class="helper-rail" data-rail="btcpay" onclick="setHelperTopupRail('btcpay')">Bitcoin</button>
+            </div>
+            <button type="button" class="ask-topup-close" onclick="toggleHelperTopup(false)" aria-label="Close top-up">&times;</button>
+          </div>
+          <div id="helper-topup-presets" class="helper-topup-presets"></div>
+          <form id="helper-topup-form" class="helper-topup-form" onsubmit="submitHelperTopupCustom(event)">
+            <label class="helper-topup-amt">
+              <span>$</span>
+              <input id="helper-topup-input" type="text" inputmode="decimal" placeholder="Other amount" autocomplete="off" aria-label="Top up amount in US dollars">
+            </label>
+            <button id="helper-topup-go" class="hdr-btn primary" type="submit">Pay</button>
+          </form>
+          <div id="helper-topup-status" class="helper-topup-status" style="display:none"></div>
+          <div class="ask-topup-foot">
+            <a href="/apps/armillary" target="_blank" rel="noopener">Manage in Armillary &nearr;</a>
+          </div>
+        </div>
+        <div id="ask-usage-pill" class="ask-usage-pill">
+          <span id="ask-usage-dot" class="ask-usage-dot" aria-hidden="true"></span>
+          <a id="helper-balance" class="helper-balance ask-usage-bal" href="/apps/armillary" target="_blank" rel="noopener" style="display:none" title="Open Armillary"></a>
+          <span id="ask-token-meter" class="ask-token-meter" title="Session token usage">0 tok</span>
+          <button id="helper-topup-btn" class="ask-topup-cta" type="button" onclick="toggleHelperTopup()" style="display:none" aria-expanded="false" aria-controls="helper-topup">Top up</button>
+        </div>
+      </aside>
+    </section>
   </div>
-  <script src="/apps/grubbery/push.js"></script>
   <script src="/apps/grubbery/permit-summary.js"></script>
+  <script src="/apps/grubbery/push.js"></script>
+  <script src="/apps/grubbery/trinity-bar.js"></script>
   <script src="/grubbery/tiles/app.js"></script>
 </body>
 </html>
