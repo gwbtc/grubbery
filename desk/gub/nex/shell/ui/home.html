@@ -59,6 +59,13 @@
             <a class="set-item" href="/apps/grubbery/permits">Permission Management<span class="set-sub">What each app may reach</span></a>
             <button class="set-item" onclick="closeProfileNow(); openAdd('mine')">Installed Apps<span class="set-sub">The apps on this ship</span></button>
             <label class="set-item set-check"><input type="checkbox" id="pref-solo" onchange="savePref('hide-solo-suites', !this.checked)"><span>Show single-app suites<span class="set-sub">Show desks that install one app as their own card in Suites (empty desks stay hidden)</span></span></label>
+            <form class="set-item set-field" onsubmit="saveAssistantName(event)">
+              <label for="pref-assistant-name">Assistant name<span class="set-sub">Name shown for the built-in AI chat (default: Assistant)</span></label>
+              <div class="set-field-row">
+                <input id="pref-assistant-name" type="text" maxlength="32" placeholder="Assistant" autocomplete="off" spellcheck="false">
+                <button id="pref-assistant-save" class="hdr-btn" type="submit">Save</button>
+              </div>
+            </form>
             <button id="reset-layout-btn" class="set-item" onclick="resetTileLayout()" style="display:none">Reset Tile Order<span class="set-sub">Clear pinned tiles and restore alphabetical order</span></button>
             <div class="prof-label">this ship</div>
             <button id="prof-ship" class="prof-ship" onclick="copyShip()">…</button>
@@ -253,6 +260,75 @@
         <div id="utilities-strip" class="util-strip"></div>
       </footer>
     </main>
+      <section id="ask-view" class="ask-view" aria-label="Ask AI" aria-hidden="true" tabindex="-1">
+      <div class="ask-subbar">
+        <div class="ask-subbar-left">
+          <button id="ask-back" class="ask-back-btn" type="button" onclick="closeHelperNow()" title="Back to Home">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            <span>Home</span>
+          </button>
+          <span class="ask-brand-mark" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+          </span>
+          <span id="helper-title" class="ask-title">Ask AI</span>
+          <span id="ask-model-chip" class="ask-model-chip" style="display:none"></span>
+        </div>
+        <div class="ask-subbar-right">
+          <button id="ask-new-btn" class="hdr-btn" type="button" onclick="newAskChat()">New chat</button>
+        </div>
+      </div>
+      <div id="ask-scroll" class="ask-scroll">
+        <div id="ask-live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+        <div id="helper-body" class="ask-thread" aria-busy="false"></div>
+      </div>
+      <div class="ask-composer-wrap">
+        <div class="ask-composer-inner">
+          <form id="helper-form" class="ask-composer" onsubmit="submitHelperFollowup(event)">
+            <textarea id="helper-followup" rows="1" placeholder="Message AI about your ship, friends, or apps…" autocomplete="off" spellcheck="true" maxlength="2000" aria-label="Message AI"></textarea>
+            <div class="ask-composer-actions">
+              <button id="ask-stop" class="ask-stop-btn" type="button" onclick="stopHelperStream()" style="display:none" title="Stop generating">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg>
+                <span>Stop</span>
+              </button>
+              <button id="helper-send" class="ask-send-btn" type="submit" aria-label="Send message" title="Send (Enter)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+              </button>
+            </div>
+          </form>
+          <div id="helper-meta" class="ask-composer-meta"></div>
+        </div>
+      </div>
+      <aside id="ask-usage-dock" class="ask-usage-dock" aria-label="AI credit balance and token usage">
+        <div id="helper-topup" class="helper-topup ask-topup-popover" style="display:none">
+          <div class="helper-topup-head">
+            <span class="helper-topup-title">Top up credits</span>
+            <div class="helper-rail-tabs" role="radiogroup" aria-label="Payment method">
+              <button type="button" class="helper-rail active" data-rail="stripe" onclick="setHelperTopupRail('stripe')">Card</button>
+              <button type="button" class="helper-rail" data-rail="btcpay" onclick="setHelperTopupRail('btcpay')">Bitcoin</button>
+            </div>
+            <button type="button" class="ask-topup-close" onclick="toggleHelperTopup(false)" aria-label="Close top-up">&times;</button>
+          </div>
+          <div id="helper-topup-presets" class="helper-topup-presets"></div>
+          <form id="helper-topup-form" class="helper-topup-form" onsubmit="submitHelperTopupCustom(event)">
+            <label class="helper-topup-amt">
+              <span>$</span>
+              <input id="helper-topup-input" type="text" inputmode="decimal" placeholder="Other amount" autocomplete="off" aria-label="Top up amount in US dollars">
+            </label>
+            <button id="helper-topup-go" class="hdr-btn primary" type="submit">Pay</button>
+          </form>
+          <div id="helper-topup-status" class="helper-topup-status" style="display:none"></div>
+          <div class="ask-topup-foot">
+            <a href="/apps/armillary" target="_blank" rel="noopener">Manage in Armillary &nearr;</a>
+          </div>
+        </div>
+        <div id="ask-usage-pill" class="ask-usage-pill">
+          <span id="ask-usage-dot" class="ask-usage-dot" aria-hidden="true"></span>
+          <a id="helper-balance" class="helper-balance ask-usage-bal" href="/apps/armillary" target="_blank" rel="noopener" style="display:none" title="Open Armillary"></a>
+          <span id="ask-token-meter" class="ask-token-meter" title="Session token usage">0 tok</span>
+          <button id="helper-topup-btn" class="ask-topup-cta" type="button" onclick="toggleHelperTopup()" style="display:none" aria-expanded="false" aria-controls="helper-topup">Top up</button>
+        </div>
+      </aside>
+    </section>
   </div>
   <script src="/apps/grubbery/push.js"></script>
   <script src="/apps/grubbery/permit-summary.js"></script>
