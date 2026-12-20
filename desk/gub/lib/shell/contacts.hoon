@@ -9,17 +9,20 @@
 ::  them, labels, notes; one file per ship. Apps find all of it by NAME:
 ::  /sys/link/contacts points at the shell's /contacts directory.
 ::
-::    <shell>/contacts/main.sig                 pokes: set / del / facet / pull
+::    <shell>/contacts/main.sig                 pokes: set / del / facet / pull / import
 ::    <shell>/contacts/profiles/<ship>/<group>/profile.json
 ::                                              what that group of theirs
 ::                                              was told, as we read it
 ::    <shell>/contacts/overlays/<ship>.json     your overlay on that ship
+::    <shell>/contacts/book/<id>.json           non-ship address book contact
 ::    <shell>/contacts/share/<group>/profile.json   your facet for that group
 ::    <shell>/ui/contacts/*                     the page, at /grubbery/contacts
-::    GET /grubbery/contacts/api/overlays   yours on them, by ship
-::    GET /grubbery/contacts/api/profiles   their facets unioned, by ship
-::    GET /grubbery/contacts/api/peers      their facets apart, + clashes
-::    GET /grubbery/contacts/api/facets     your own, by group
+::    GET  /grubbery/contacts/api/overlays      yours on them, by ship
+::    GET  /grubbery/contacts/api/book          non-ship contacts, by id
+::    GET  /grubbery/contacts/api/profiles      their facets unioned, by ship
+::    GET  /grubbery/contacts/api/peers         their facets apart, + clashes
+::    GET  /grubbery/contacts/api/facets        your own, by group
+::    POST /grubbery/contacts/api/import        batch import with dedup
 ::
 ::  There is no file for your own ship under profiles/: your profile is not
 ::  something you read back, it is something you serve.
@@ -34,6 +37,7 @@
 ::  reads and writes only its own directory wherever the shell lives, and
 ::  a facet is a file like any other.
 ::
+/<  cimp  /lib/shell/contacts-import.hoon
 |%
 ::  +serve: the main.sig loop. Takes pokes forever; a malformed poke is
 ::  skipped, never fatal.
@@ -42,6 +46,12 @@
 ::      your overlay on that ship, replaced whole
 ::    {"action": "del", "ship": "~zod"}
 ::      your overlay on that ship and its profile both go
+::    {"action": "set-book", "id": "alice-smith", "contact": {...}}
+::      non-ship contact under /contacts/book/<id>.json, replaced whole
+::    {"action": "del-book", "id": "alice-smith"}
+::      remove non-ship contact /contacts/book/<id>.json
+::    {"action": "import", "mode": "skip"|"merge"|"overwrite", "contacts": [...]}
+::      batch import ship overlays and non-ship book entries with dedup
 ::    {"action": "facet", "group": "/friends", "profile": {...}}
 ::      the profile this ship publishes to that usergroup, replaced whole
 ::    {"action": "facet", "group": "/friends", "remove": true}
@@ -77,6 +87,26 @@
     ?~  who  $
     ;<  *  bind:m  (cull-soft:io (ship-file /overlays u.who))
     ;<  *  bind:m  (cull-soft:io (peer-dir u.who))
+    $
+  ?:  =('set-book' act)
+    =/  id=@t  (gs jon 'id')
+    ?.  (valid-book-id:cimp id)  $
+    =/  entry=(unit (map @t json))  (sanitize-book-entry:cimp (gj jon 'contact'))
+    ?~  entry  $
+    ;<  ~  bind:m  (ensure-book-dir |=(l=lane:tarball [%| 0 l]))
+    ;<  ~  bind:m  (write (book-file `@ta`id) [%o u.entry])
+    $
+  ?:  =('del-book' act)
+    =/  id=@t  (gs jon 'id')
+    ?.  (valid-book-id:cimp id)  $
+    ;<  *  bind:m  (cull-soft:io (book-file `@ta`id))
+    $
+  ?:  =('import' act)
+    =/  parsed=(each [mode=dup-mode:cimp contacts=(list json)] @t)
+      (parse-import-request:cimp jon)
+    ?.  ?=(%& -.parsed)  $
+    ;<  *  bind:m
+      (run-import |=(l=lane:tarball [%| 0 l]) mode.p.parsed contacts.p.parsed)
     $
   ?:  =('facet' act)
     =/  grp=(unit path)  (rush (gs jon 'group') stap)
@@ -152,6 +182,90 @@
   |=  [dir=path who=@p]
   ^-  road:tarball
   [%| 0 [%& dir (rap 3 (rsh [3 1] (scot %p who)) '.json' ~)]]
+::  +book-file: a non-ship contact file under /book
+::
+++  book-file
+  |=  id=@ta
+  ^-  road:tarball
+  [%| 0 [%& /book (rap 3 id '.json' ~)]]
+::  +read-book: every non-ship contact json under a /book directory
+::
+++  read-book
+  |=  =road:tarball
+  =/  m  (fiber:fiber:nexus ,(list [id=@ta doc=json]))
+  ^-  form:m
+  ;<  =view:nexus  bind:m  (peek:io road ~)
+  ?.  ?=([%ball *] view)  (pure:m ~)
+  =/  =lump:tarball  (fall fil.ball.view *lump:tarball)
+  %-  pure:m
+  %+  murn  ~(tap by contents.lump)
+  |=  [name=@ta =sang:tarball gain=? bang=(unit tang)]
+  ^-  (unit [@ta json])
+  =/  stem=tape  (trip name)
+  =/  len=@ud  (lent stem)
+  ?.  &((gth len 5) =(".json" (slag (sub len 5) stem)))  ~
+  =/  id=@t  (crip (scag (sub len 5) stem))
+  ?.  (valid-book-id:cimp id)  ~
+  ?:  (is-boom:tarball sang)  ~
+  =/  doc=(unit json)  (mole |.(!<(json (need-vase:tarball sang))))
+  ?~  doc  ~
+  ?.  ?=([%o *] u.doc)  ~
+  `[`@ta`id u.doc]
+::  +ensure-book-dir: create /contacts/book if missing without touching entries
+::
+++  ensure-book-dir
+  |=  at=$-(lane:tarball road:tarball)
+  =/  m  (fiber:fiber:nexus ,~)
+  ^-  form:m
+  (ensure-fold:io (at [%| /]) (put-bole:loader empty-dir:loader /book empty-dir:loader))
+::  +run-import: plan and persist a batch contact import across overlays and book
+::
+::    Reads a snapshot of /overlays and /book, computes the deterministic
+::    import plan, and writes each planned file sequentially. Writes are
+::    not atomic across files: an abrupt failure mid-batch can leave
+::    earlier entries written while returning no summary.
+::
+++  run-import
+  |=  [at=$-(lane:tarball road:tarball) mode=dup-mode:cimp contacts=(list json)]
+  =/  m  (fiber:fiber:nexus ,import-plan:cimp)
+  ^-  form:m
+  ;<  our=@p  bind:m  get-our:io
+  ;<  ov-rows=(list [who=@p doc=json])  bind:m  (read-dir (at [%| /overlays]))
+  ;<  bk-rows=(list [id=@ta doc=json])  bind:m  (read-book (at [%| /book]))
+  =/  cur-ov=(map @p (map @t json))
+    (malt (turn ov-rows |=([who=@p doc=json] [who (json-map:cimp doc)])))
+  =/  cur-bk=(map @ta (map @t json))
+    (malt (turn bk-rows |=([id=@ta doc=json] [id (json-map:cimp doc)])))
+  =/  plan=import-plan:cimp
+    (plan-import:cimp our mode cur-ov cur-bk contacts)
+  ;<  ~  bind:m  (write-overlays at overlays.plan)
+  ;<  ~  bind:m  (write-book at book.plan)
+  (pure:m plan)
+::  +write-overlays: persist each planned ship overlay under /overlays
+::
+++  write-overlays
+  |=  [at=$-(lane:tarball road:tarball) ovs=(list [who=@p doc=json])]
+  =/  m  (fiber:fiber:nexus ,~)
+  ^-  form:m
+  |-
+  ?~  ovs  (pure:m ~)
+  ;<  ~  bind:m
+    (write (at [%& /overlays (rap 3 (peer-name who.i.ovs) '.json' ~)]) doc.i.ovs)
+  $(ovs t.ovs)
+::  +write-book: persist each planned non-ship contact under /book
+::
+++  write-book
+  |=  [at=$-(lane:tarball road:tarball) bks=(list [id=@ta doc=json])]
+  =/  m  (fiber:fiber:nexus ,~)
+  ^-  form:m
+  ?~  bks  (pure:m ~)
+  ;<  ~  bind:m  (ensure-book-dir at)
+  =/  rem=(list [id=@ta doc=json])  bks
+  |-
+  ?~  rem  (pure:m ~)
+  ;<  ~  bind:m
+    (write (at [%& /book (rap 3 id.i.rem '.json' ~)]) doc.i.rem)
+  $(rem t.rem)
 ::  +facet-file: where the facet for one usergroup lives. The group path
 ::  IS the directory path, so /guestbook/readers nests the same way it
 ::  does in the registry, and /public needs no special case.
@@ -362,10 +476,40 @@
     ;<  rows=(list [who=@p doc=json])  bind:m
       (read-dir (nex-road:io rail [%| /contacts/overlays]))
     =/  out=json  [%o (malt (turn rows |=([who=@p doc=json] [`@t`(scot %p who) doc])))]
-    ;<  ~  bind:m
-      %+  send-simple:http-res:io  eyre-id
-      [[200 ~[['content-type' 'application/json']]] `(as-octs:mimes:html (en:json:html out))]
-    (pure:m ~)
+    (send-json eyre-id 200 out)
+  ::  /api/book: non-ship imported/local contacts keyed by safe @ta id
+  ?:  ?=([%api %book ~] suffix)
+    ;<  rows=(list [id=@ta doc=json])  bind:m
+      (read-book (nex-road:io rail [%| /contacts/book]))
+    =/  out=json  [%o (malt (turn rows |=([id=@ta doc=json] [`@t`id doc])))]
+    (send-json eyre-id 200 out)
+  ::  POST /api/import: validate, deduplicate, and persist a batch import
+  ?:  ?=([%api %import ~] suffix)
+    ?.  =('POST' method.request.req)
+      (send-json eyre-id 405 (pairs:enjs:format ~[['error' s+'Method not allowed.']]))
+    ?.  (is-json-content-type header-list.request.req)
+      (send-json eyre-id 415 (pairs:enjs:format ~[['error' s+'Content-Type must be application/json.']]))
+    =/  raw-body=octs  (fall body.request.req [0 ''])
+    ?:  (gth p.raw-body 2.097.152)
+      (send-json eyre-id 413 (pairs:enjs:format ~[['error' s+'Import payload exceeds 2 MB limit.']]))
+    =/  parsed-json=(unit json)  (de:json:html q.raw-body)
+    ?~  parsed-json
+      (send-json eyre-id 400 (pairs:enjs:format ~[['error' s+'Invalid JSON body.']]))
+    =/  req-check=(each [mode=dup-mode:cimp contacts=(list json)] @t)
+      (parse-import-request:cimp u.parsed-json)
+    ?:  ?=(%| -.req-check)
+      (send-json eyre-id 400 (pairs:enjs:format ~[['error' s+p.req-check]]))
+    =/  at=$-(lane:tarball road:tarball)
+      |=  l=lane:tarball
+      ^-  road:tarball
+      %+  nex-road:io  rail
+      ?-  -.l
+        %&  [%& (weld /contacts path.p.l) name.p.l]
+        %|  [%| (weld /contacts p.l)]
+      ==
+    ;<  plan=import-plan:cimp  bind:m
+      (run-import at mode.p.req-check contacts.p.req-check)
+    (send-json eyre-id 200 (encode-summary:cimp plan))
   ::  /api/profiles: a ship's facets as one profile — the union, which is
   ::  what an app asking "who is this" wants. /api/peers is the honest
   ::  version, with the facets kept apart.
@@ -413,11 +557,34 @@
   =/  =mime  !<(mime (need-vase:tarball sang.file-view))
   ;<  ~  bind:m  (send-simple:http-res:io eyre-id (mime-response:http-utils mime))
   (pure:m ~)
+::  +is-json-content-type: check that content-type header is application/json
+::
+++  is-json-content-type
+  |=  hed=header-list:http
+  ^-  ?
+  =/  ct=(unit @t)  (get-header:http 'content-type' hed)
+  ?~  ct  %.n
+  =/  low=tape  (cass (trip (trim-ws:cimp u.ct)))
+  =("application/json" (scag 16 low))
+::  +send-json: send an http json response with status code
+::
+++  send-json
+  |=  [eyre-id=@ta code=@ud out=json]
+  =/  m  (fiber:fiber:nexus ,~)
+  ^-  form:m
+  ;<  ~  bind:m
+    %+  send-simple:http-res:io  eyre-id
+    [[code ~[['content-type' 'application/json']]] `(as-octs:mimes:html (en:json:html out))]
+  (pure:m ~)
+::  +gs: extract string field from json object, empty if absent or non-string
+::
 ++  gs
   |=  [jon=json k=@t]
   ^-  @t
   =/  v=json  (gj jon k)
   ?:(?=([%s *] v) p.v '')
+::  +gj: extract json value by key from json object, null if absent
+::
 ++  gj
   |=  [jon=json k=@t]
   ^-  json

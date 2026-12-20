@@ -30,16 +30,91 @@
     <section class="panel grow">
       <div class="panel-head">
         <h2>people</h2>
-        <form id="add-form">
-          <input id="add-ship" placeholder="~sampel-palnet" spellcheck="false">
-          <button type="submit">Add</button>
-        </form>
-        <button type="button" id="sync-ames" title="Add every ship ames knows that is not here yet">Import peers</button>
+        <div class="head-controls">
+          <form id="add-form">
+            <input id="add-ship" placeholder="~sampel-palnet" spellcheck="false">
+            <button type="submit">Add</button>
+          </form>
+          <button type="button" id="open-import" title="Import contacts from a vCard (.vcf) or CSV file">Import file</button>
+          <button type="button" id="sync-ames" title="Add every ship ames knows that is not here yet">Import peers</button>
+        </div>
+      </div>
+      <div id="import-result" class="import-result hidden" role="status"></div>
+      <div id="import-panel" class="import-panel hidden" role="dialog" aria-labelledby="import-title" tabindex="-1">
+        <div class="import-head">
+          <div>
+            <h3 id="import-title">Import contacts</h3>
+            <div class="hint">Upload a vCard (.vcf) or CSV export from Apple Contacts, Google Contacts, Thunderbird, or Urbit.</div>
+          </div>
+          <button type="button" id="import-close" aria-label="Close import panel">Close</button>
+        </div>
+        <div id="import-drop" class="import-drop">
+          <input type="file" id="import-file" accept=".vcf,.vcard,.csv,.tsv,text/vcard,text/x-vcard,text/csv">
+          <div class="import-drop-text">
+            <strong>Choose a .vcf or .csv file</strong> or drag and drop it here
+          </div>
+          <div class="import-drop-sub">
+            <button type="button" id="import-choose">Choose file</button>
+            <button type="button" id="import-paste-toggle">Paste text instead</button>
+          </div>
+        </div>
+        <div id="import-paste-wrap" class="import-paste-wrap hidden">
+          <textarea id="import-paste" rows="5" placeholder="Paste vCard (.vcf) or CSV text here..." spellcheck="false"></textarea>
+          <div class="import-paste-actions">
+            <button type="button" id="import-parse-btn">Preview pasted contacts</button>
+          </div>
+        </div>
+        <div id="import-msg" class="import-msg hidden"></div>
+        <div id="import-controls" class="import-controls hidden">
+          <label class="import-field">
+            <span>Duplicates</span>
+            <select id="import-mode">
+              <option value="skip">Skip existing contacts</option>
+              <option value="merge">Merge new fields into existing</option>
+              <option value="overwrite">Overwrite matching fields on existing contacts</option>
+            </select>
+          </label>
+          <label class="import-field">
+            <span>Add label</span>
+            <input id="import-tag" placeholder="optional (e.g. imported)" spellcheck="false">
+          </label>
+        </div>
+        <div id="import-preview" class="import-preview hidden">
+          <div class="import-preview-bar">
+            <div id="import-summary" class="import-summary"></div>
+            <div class="import-select-btns">
+              <button type="button" id="import-select-all">Select all</button>
+              <button type="button" id="import-select-none">Select none</button>
+            </div>
+          </div>
+          <div class="import-table-wrap">
+            <table class="import-table">
+              <thead>
+                <tr>
+                  <th class="col-check"></th>
+                  <th>Contact</th>
+                  <th>Details</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="import-tbody"></tbody>
+            </table>
+          </div>
+          <div id="import-more" class="import-more hidden">
+            <span id="import-more-text" class="muted"></span>
+            <button type="button" id="import-more-btn">Show more</button>
+          </div>
+        </div>
+        <div class="import-actions">
+          <button type="button" id="import-submit" class="primary" disabled>Import</button>
+          <button type="button" id="import-cancel">Cancel</button>
+        </div>
       </div>
       <div id="people"></div>
     </section>
   </main>
   <script src="/apps/grubbery/push.js"></script>
+  <script src="/grubbery/contacts/import.js"></script>
   <script src="/grubbery/contacts/app.js"></script>
 </body>
 </html>
