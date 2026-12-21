@@ -596,7 +596,8 @@
       ?~  where  (pure:m ~)
       ?:  (lth (lent stack) 2)  (pure:m ~)
       =/  onto=@ta  (snag ?:(=(0 u.where) 1 (dec u.where)) stack)
-      ;<  dir=view:nexus  bind:m  (peek:io (walk [%| /nautilus/at]) ~)
+      ::  shallow for the same reason: only the room names are read from it
+      ;<  dir=view:nexus  bind:m  (peek-shallow:io (walk [%| /nautilus/at]) ~)
       ;<  held=(list json)  bind:m  (read-rooms (sort (room-names dir) aor))
       =/  moving=(list json)
         (skim held |=(j=json =(name.command `@ta`(text j 'floor'))))
@@ -695,7 +696,13 @@
     |=  eyre-id=@ta
     =/  m  (fiber:fiber:nexus ,~)
     ^-  form:m
-    ;<  dir=view:nexus  bind:m  (peek:io (walk [%| /nautilus/at]) ~)
+    ::  SHALLOW: what is wanted here is the names of the rooms. A deep peek
+    ::  walks every grub in every room to hand +room-names the child names
+    ::  it already had at the top level -- the whole ship read to answer a
+    ::  question about its first level. A room is a directory and may hold
+    ::  as much as you put in it; the cost of reading the ship must not
+    ::  grow with what the rooms contain.
+    ;<  dir=view:nexus  bind:m  (peek-shallow:io (walk [%| /nautilus/at]) ~)
     ;<  dors=(list json)  bind:m  read-doors
     ;<  flrs=(list json)  bind:m  read-floors
     ;<  nots=(list json)  bind:m  read-notes
