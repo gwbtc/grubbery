@@ -102,6 +102,14 @@ async function load() {
   settleFace();
   els.error.hidden = true;
   if (here === null || !roomNamed(here)) here = (rooms[0] || {}).name || null;
+  // A narrow screen lands STANDING IN A ROOM, not on the plan. The plan is a
+  // graph of every room at once and it only reads at width: fitted to a phone
+  // it keeps the whole shape and shrinks the labels past reading, which is the
+  // one thing a map must not do. A room is already the seat -- one address
+  // filling the window, the bar the way out -- so the phone gets the view the
+  // page already has, and reaches the plan by going to it like the desktop
+  // does. Decided on arrival, because that is when +here first names a room.
+  if (showing === 'ship' && here !== null && narrow()) show('room', false);
   // a url naming a room that is not there stands you in the first one, and
   // says so rather than leaving the url claiming otherwise
   if (showing === 'room' && here !== urlRoom()) history.replaceState(null, '', urlFor('room'));
@@ -2236,6 +2244,12 @@ const shipView = document.getElementById('ship');
 // what is on top and never that you are somewhere else.
 let showing = urlRoom() === null ? 'ship' : 'room';
 
+// +narrow: a screen with no room for the plan. Asked rather than stored, so
+// a window dragged wide is wide the next time it matters.
+function narrow() {
+  return window.matchMedia('(max-width: 720px)').matches;
+}
+
 function show(which, push = true) {
   showing = which;
   shipView.hidden = which !== 'ship';
@@ -2492,6 +2506,55 @@ map.addEventListener('wheel', (ev) => {
   applyView();
 }, { passive: false });
 
+// Pinch is the phone's wheel: two fingers set the scale and the point between
+// them stays under them, the same rule the wheel follows. Tracked here rather
+// than with touch events because the rest of the plan is already pointers, and
+// a finger that starts on a room still counts towards the gesture -- a pinch
+// is about the map, not about what happens to be under a fingertip.
+const fingers = new Map();      // pointerId -> last client point
+let pinch = null;               // the gesture in progress
+
+function span() {
+  const [a, b] = [...fingers.values()];
+  return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+map.addEventListener('pointerdown', (ev) => {
+  fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (fingers.size !== 2) return;
+  const now = span();
+  const box = map.getBoundingClientRect();
+  const fx = (now.x - box.left) / box.width;
+  const fy = (now.y - box.top) / box.height;
+  // the world point under the midpoint, held still for the whole gesture
+  pinch = { d: now.d, w: view.w, at: { x: view.x + fx * view.w, y: view.y + fy * view.h } };
+});
+
+map.addEventListener('pointermove', (ev) => {
+  if (!fingers.has(ev.pointerId)) return;
+  fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (fingers.size !== 2 || pinch === null) return;
+  const now = span();
+  if (now.d === 0) return;
+  const box = map.getBoundingClientRect();
+  const fx = (now.x - box.left) / box.width;
+  const fy = (now.y - box.top) / box.height;
+  // same stops as the wheel: in until a few cells fill the screen, out forever
+  const w = clamp(pinch.w * (pinch.d / now.d), MAP.grid * 3, MAP.grid * 400);
+  view.w = w;
+  view.h = w * shape();
+  view.x = pinch.at.x - fx * view.w;
+  view.y = pinch.at.y - fy * view.h;
+  applyView();
+});
+
+function lift(ev) {
+  fingers.delete(ev.pointerId);
+  if (fingers.size < 2) pinch = null;
+}
+map.addEventListener('pointerup', lift);
+map.addEventListener('pointercancel', lift);
+
 // Drag the background to pan. Shift-click makes a room, so a plain drag out
 // here is free to mean moving the view.
 map.addEventListener('pointerdown', (ev) => {
@@ -2502,6 +2565,8 @@ map.addEventListener('pointerdown', (ev) => {
   const box = map.getBoundingClientRect();
 
   const move = (e) => {
+    // a second finger turns the drag into a pinch, and the pinch owns the view
+    if (pinch !== null) return;
     view.x = was.x - (e.clientX - from.x) / box.width * view.w;
     view.y = was.y - (e.clientY - from.y) / box.height * view.h;
     applyView();
