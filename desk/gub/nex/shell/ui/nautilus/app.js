@@ -427,15 +427,19 @@ function draw() {
     // would be the page inventing an answer it does not have
     if (!arrived) {
       els.title.textContent = here === null ? '\u2026' : here;
-      els.holds.textContent = '';
       return;
     }
+    // what the house has to say belongs to the name, not to the door button:
+    // #holds is an icon and its #holdsAt count, so writing a sentence into it
+    // replaced both -- the text landed on top of the title, and the count span
+    // was gone for good, leaving +tally nothing to write to afterwards
     els.title.textContent = 'An empty house';
-    els.holds.textContent = 'There is nowhere to stand yet. Open the plan and add a room.';
+    els.title.title = 'There is nowhere to stand yet. Open the plan and add a room.';
     return;
   }
 
   els.title.textContent = room.title || room.name;
+  els.title.title = '';
   els.room.classList.toggle('lost', lost(room));
   bar.el.classList.toggle('lost', lost(room));
   if (lost(room)) {
