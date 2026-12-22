@@ -1,57 +1,243 @@
 var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell's own root
-  // inbox bell: landscape-style notifications panel over the tiles
+  // inbox bell: prioritized notifications panel and home Inbox card
   var NBALL = 'apps/shell/notifications';
   var PS = window.grubberyPermitSummary;
   var bellNotes = [];
   var bellAdvOpen = {};
   var bellAckNote = '';
+  var bellFetchSeq = 0;
+  var bellRefreshTimer = null;
+  var bellLastFocus = null;
+  var bellPendingAcks = {};
+  var bellPendingClears = {};
+  var BELL_PENDING_TTL_MS = 8000;
+  var INBOX_DISMISSED_KEY = 'grubbery-inbox-dismissed';
 
-  // Pending permission requests belong in the bell too. An app that has asked
-  // for roads and not been answered is exactly the thing this panel exists to
-  // draw the user to. The bell reads the permissions caches directly and
-  // lists each unanswered ask as a manual-grant card that opens the
-  // permissions page on that app, in its own section above regular inbox
-  // notes. They are not dismissed by "Mark all as read"; they resolve only
-  // when you review and approve (or freeze) them.
+  function loadInboxDismissed() {
+    try {
+      if (typeof sessionStorage === 'undefined') return {};
+      var raw = sessionStorage.getItem(INBOX_DISMISSED_KEY);
+      if (!raw) return {};
+      var parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    } catch (e) { return {}; }
+  }
+  function saveInboxDismissed() {
+    try {
+      if (typeof sessionStorage === 'undefined') return;
+      var keys = Object.keys(inboxDismissed);
+      if (!keys.length) sessionStorage.removeItem(INBOX_DISMISSED_KEY);
+      else sessionStorage.setItem(INBOX_DISMISSED_KEY, JSON.stringify(inboxDismissed));
+    } catch (e) {}
+  }
+  var inboxDismissed = loadInboxDismissed();
+
+  var inboxUtil = window.grubberyInboxUtil || {
+    SVGS: { inbox: '', check: '', clear: '', close: '', app: '', dm: '', permission: '', system: '' },
+    safeUrl: function(u) {
+      var s = String(u || '').trim();
+      if (!s || /[\u0000-\u0020\u007f"<>\\]/.test(s) || s.slice(0, 2) === '//') return false;
+      return !/^[a-z][a-z0-9+.\-]*:/i.test(s) || /^(https?|mailto):/i.test(s);
+    },
+    safeLocalUrl: function(u) {
+      return /^\/(?![/\\])/.test(String(u || '').replace(/[\u0000-\u0020]/g, ''));
+    },
+    safeNoteUrl: function(n, kind) {
+      var u = (n && n.metadata && n.metadata.url) || '';
+      if (!u || typeof u !== 'string') return '';
+      if (kind === 'permission') return this.safeLocalUrl(u) ? u : '';
+      return this.safeUrl(u) ? u : '';
+    },
+    ago: function(ms) {
+      if (!ms || typeof ms !== 'number') return '';
+      var s = Math.floor((Date.now() - ms) / 1000);
+      if (s < 60) return 'now';
+      if (s < 3600) return Math.floor(s / 60) + 'm';
+      if (s < 86400) return Math.floor(s / 3600) + 'h';
+      return Math.floor(s / 86400) + 'd';
+    },
+    classify: function(n) { return (n && n.ask) ? 'permission' : 'app'; },
+    priorityRank: function(n) { return (n && n.ask) ? 3 : 1; },
+    compareNotes: function(a, b) {
+      var ra = (a && a.mack != null) ? 1 : 0, rb = (b && b.mack != null) ? 1 : 0;
+      if (ra !== rb) return ra - rb;
+      return ((b && b.created_ms) || 0) - ((a && a.created_ms) || 0);
+    },
+    dedupeDashboardUnread: function(unread) { return unread || []; },
+    resolveApp: function(n) {
+      var nm = String((n && n.app) || 'Notification');
+      return { name: nm, image: '', color: '', kind: (n && n.ask) ? 'permission' : 'app', svgKind: 'app', initial: (nm.charAt(0) || '?').toUpperCase(), tile: null };
+    },
+    formatCopy: function(n, kind, appInfo) {
+      var md = (n && n.metadata) || {};
+      return {
+        title: md.title || (appInfo && appInfo.name) || 'Notification',
+        subtitle: md.body || '',
+        badge: '',
+        time: (n && !n.ask && n.created_ms) ? this.ago(n.created_ms) : ''
+      };
+    },
+    createIconEl: function(doc, appInfo, kind) {
+      var el = doc.createElement('span');
+      el.className = 'inbox-icon kind-' + (kind || 'app');
+      el.setAttribute('aria-hidden', 'true');
+      return el;
+    }
+  };
+  var INBOX_SVGS = inboxUtil.SVGS;
+
+  function getTilesForInbox() {
+    return (typeof allTiles !== 'undefined' && Array.isArray(allTiles)) ? allTiles : [];
+  }
+
+  function isBellOpen() {
+    var bd = document.getElementById('bell-backdrop');
+    return !!(bd && bd.classList && bd.classList.contains('open'));
+  }
+
+  function pruneBellPending() {
+    var now = Date.now();
+    Object.keys(bellPendingAcks).forEach(function(id) {
+      if (now - bellPendingAcks[id] > BELL_PENDING_TTL_MS) delete bellPendingAcks[id];
+    });
+    Object.keys(bellPendingClears).forEach(function(id) {
+      if (now - bellPendingClears[id] > BELL_PENDING_TTL_MS) delete bellPendingClears[id];
+    });
+  }
+
+  function applyBellPending(notes) {
+    pruneBellPending();
+    return notes.filter(function(n) {
+      return n && !bellPendingClears[n.id];
+    }).map(function(n) {
+      if (bellPendingAcks[n.id] && n.mack == null) {
+        return Object.assign({}, n, { mack: bellPendingAcks[n.id] });
+      }
+      return n;
+    });
+  }
+
+  function focusSiblingRow(containerId, selector, fallbackIndex) {
+    var box = document.getElementById(containerId);
+    if (!box || !box.querySelectorAll) return;
+    var rows = box.querySelectorAll(selector);
+    if (rows.length) {
+      var idx = Math.min(Math.max(0, fallbackIndex || 0), rows.length - 1);
+      var btn = rows[idx].querySelector ? rows[idx].querySelector('button, a') : null;
+      if (btn && typeof btn.focus === 'function') btn.focus();
+      return;
+    }
+    var panel = containerId === 'bell-notes' ? document.getElementById('bell-panel') : null;
+    if (panel && typeof panel.focus === 'function') panel.focus();
+  }
+
+  // Pending permission requests belong in the inbox too. The shell reads the
+  // permissions caches directly and lists each unanswered ask as a manual
+  // review item below incoming DMs. They are not dismissed by "Mark all as
+  // read"; they resolve only when reviewed and approved or frozen.
   function sameRoads(a, b) { return PS.sameRoads(a, b); }
   function roadsOf(x) { return (x || []).map(PS.roadOf); }
   // the asks nobody has ruled on: never approved, or approved against a
   // different declaration than the one standing now. The bell counts these
   // and the tiles warn on them, so the test lives in one place.
-  function unansweredAsks() {
+  function unansweredAsksResult() {
     return Promise.all([
-      fetch('/apps/grubbery/asks.json').then(function(r) { return r.json(); }).catch(function() { return []; }),
-      fetch('/apps/grubbery/approved.json').then(function(r) { return r.json(); }).catch(function() { return {}; })
+      fetch('/apps/grubbery/asks.json').then(function(r) {
+        if (!r || r.ok === false) throw new Error('asks');
+        return r.json();
+      }),
+      fetch('/apps/grubbery/approved.json').then(function(r) {
+        if (!r || r.ok === false) throw new Error('approved');
+        return r.json();
+      })
     ]).then(function(res) {
-      var asks = res[0] || [], approved = res[1] || {};
-      return asks.filter(function(a) { return PS.isAskPending(a, approved[a.app]); });
+      var asks = Array.isArray(res[0]) ? res[0] : [];
+      var approved = (res[1] && typeof res[1] === 'object') ? res[1] : {};
+      return {
+        ok: true,
+        items: asks.filter(function(a) { return PS.isAskPending(a, approved[a.app]); })
+      };
+    }).catch(function() {
+      return { ok: false, items: [] };
+    });
+  }
+  function unansweredAsks() {
+    return unansweredAsksResult().then(function(r) { return r.items; });
+  }
+  function pendingAsksResult() {
+    return unansweredAsksResult().then(function(res) {
+      if (!res.ok) return { ok: false, items: [] };
+      return {
+        ok: true,
+        items: res.items.map(function(a) {
+          var sum = PS.summarizeAsk(a);
+          return { id: 'ask:' + a.app, app: PS.displayAppName(a.app), created_ms: 0, mack: null, ask: true,
+                   askData: a, summary: sum,
+                   metadata: { title: 'This app wants to do these things:',
+                               body: '',
+                               url: '/apps/grubbery/permits?app=' + encodeURIComponent(a.app) } };
+        })
+      };
     });
   }
   function pendingAsks() {
-    return unansweredAsks().then(function(asks) {
-      return asks.map(function(a) {
-        var sum = PS.summarizeAsk(a);
-        return { id: 'ask:' + a.app, app: PS.displayAppName(a.app), created_ms: 0, mack: null, ask: true,
-                 askData: a, summary: sum,
-                 metadata: { title: 'This app wants to do these things:',
-                             body: '',
-                             url: '/apps/grubbery/permits?app=' + encodeURIComponent(a.app) } };
-      });
-    });
+    return pendingAsksResult().then(function(r) { return r.items; });
   }
   function bellFetch() {
-    return Promise.all([
-      fetch('/grubbery/ball/' + NBALL + '/inbox.inbox?blot=/json').then(function(r) { return r.json(); }).catch(function() { return []; }),
-      pendingAsks()
-    ]).then(function(res) { bellNotes = (res[1] || []).concat(res[0] || []); bellBadge(); })
-      .catch(function() {});
+    var seq = ++bellFetchSeq;
+    var inboxReq = fetch('/grubbery/ball/' + NBALL + '/inbox.inbox?blot=/json')
+      .then(function(r) {
+        if (!r || r.ok === false) throw new Error('inbox');
+        return r.json();
+      })
+      .then(function(data) {
+        return { ok: Array.isArray(data), items: Array.isArray(data) ? data : [] };
+      })
+      .catch(function() {
+        return { ok: false, items: [] };
+      });
+    return Promise.all([inboxReq, pendingAsksResult()]).then(function(res) {
+      if (seq !== bellFetchSeq) return;
+      var inboxRes = res[0];
+      var asksRes = res[1];
+      if (!inboxRes.ok && !asksRes.ok) return;
+      var nextNotes = inboxRes.ok
+        ? applyBellPending(inboxRes.items)
+        : bellNotes.filter(function(x) { return x && !x.ask; });
+      var nextAsks = asksRes.ok
+        ? asksRes.items
+        : bellNotes.filter(function(x) { return x && !!x.ask; });
+      bellNotes = nextAsks.concat(nextNotes);
+      // Only prune dismissed IDs when both fetches succeeded so transient errors never drop dismissals.
+      if (inboxRes.ok && asksRes.ok) {
+        var liveIds = {};
+        bellNotes.forEach(function(item) { if (item && item.id) liveIds[item.id] = true; });
+        var pruned = false;
+        Object.keys(inboxDismissed).forEach(function(k) {
+          if (!liveIds[k]) { delete inboxDismissed[k]; pruned = true; }
+        });
+        if (pruned) saveInboxDismissed();
+      }
+      bellBadge();
+    }).catch(function() {});
+  }
+  function scheduleBellRefresh() {
+    if (bellRefreshTimer) clearTimeout(bellRefreshTimer);
+    bellRefreshTimer = setTimeout(function() {
+      bellRefreshTimer = null;
+      bellFetch().then(function() { if (isBellOpen()) bellRender(); });
+    }, 350);
   }
   // asks change when a user grants or an app installs; keep the pip honest
-  setInterval(function() { bellFetch().then(function() { if (document.getElementById('bell-backdrop').classList.contains('open')) bellRender(); }); }, 60000);
+  setInterval(function() { bellFetch().then(function() { if (isBellOpen()) bellRender(); }); }, 60000);
 
   function bellBadge() {
-    var n = bellNotes.filter(function(x) { return x.mack == null; }).length;
-    var hasAsks = bellNotes.some(function(x) { return x.ask; });
+    var asks = bellNotes.filter(function(x) { return !!x.ask; });
+    var rawUnread = bellNotes.filter(function(x) { return !x.ask && x.mack == null; });
+    var visibleUnread = inboxUtil.dedupeDashboardUnread(rawUnread, asks, PS);
+    var n = asks.length + visibleUnread.length;
+    var hasAsks = asks.length > 0;
+    var hasDms = visibleUnread.some(function(x) { return inboxUtil.classify(x) === 'dm'; });
     var c = document.getElementById('bell-count');
     if (c) {
       c.textContent = n > 99 ? '99+' : n;
@@ -61,17 +247,13 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     if (bell) {
       bell.classList.toggle('live', n > 0);
       bell.classList.toggle('has-asks', hasAsks);
+      bell.classList.toggle('has-dms', hasDms);
     }
     if (typeof renderBento === 'function') renderBento();
+    if (typeof syncTrinityBar === 'function') syncTrinityBar();
   }
 
-  function bellAgo(ms) {
-    var s = Math.floor((Date.now() - ms) / 1000);
-    if (s < 60) return 'now';
-    if (s < 3600) return Math.floor(s / 60) + 'm';
-    if (s < 86400) return Math.floor(s / 3600) + 'h';
-    return Math.floor(s / 86400) + 'd';
-  }
+  function bellAgo(ms) { return inboxUtil.ago(ms); }
 
   function bellAdvHTML(a) {
     if (!a) return '';
@@ -109,6 +291,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   function renderAskCard(n) {
     var md = n.metadata || {};
     var sum = n.summary || PS.summarizeAsk(n.askData);
+    var appInfo = inboxUtil.resolveApp(n, getTilesForInbox(), PS);
     var advOpen = !!bellAdvOpen[n.id];
     var d = document.createElement('div');
     d.className = 'bn bn-ask';
@@ -125,10 +308,11 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
           var optHTML = it.optional ? '<span class="bn-sum-tag">optional</span>' : '';
           return '<li class="' + cls + '"><span class="bn-sum-dot" aria-hidden="true"></span><span class="bn-sum-text">' + esc(it.label) + sevHTML + optHTML + whyHTML + '</span></li>';
         }).join('') + '</ul>'
-      : '<div class="bn-body">This app does not request any extra permissions.</div>';
+      : '<div class="bn-body">No extra permissions requested.</div>';
     d.innerHTML =
       '<div class="bn-ask-body">' +
         '<div class="bn-ask-top">' +
+          '<span class="bn-ask-icon-slot"></span>' +
           '<span class="bn-app">' + esc(n.app) + '</span>' +
           '<span class="bn-req-badge">Manual approval</span>' +
         '</div>' +
@@ -140,6 +324,10 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
           '<button type="button" class="hdr-btn primary bn-review-btn">Review</button>' +
         '</div>' +
       '</div>';
+    var iconSlot = d.querySelector('.bn-ask-icon-slot');
+    if (iconSlot) {
+      iconSlot.appendChild(inboxUtil.createIconEl(document, appInfo, 'permission', typeof isLightColor === 'function' ? isLightColor : null));
+    }
     var advBtn = d.querySelector('.bn-adv-btn');
     var advPanel = d.querySelector('.bn-adv-panel');
     advBtn.onclick = function(e) {
@@ -159,21 +347,135 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     return d;
   }
 
+  function renderBellNoteRow(n, tiles, rowIdx) {
+    var md = n.metadata || {};
+    var acked = n.mack != null;
+    var kind = inboxUtil.classify(n);
+    var appInfo = inboxUtil.resolveApp(n, tiles, PS);
+    var copy = inboxUtil.formatCopy(n, kind, appInfo, PS);
+
+    var d = document.createElement('div');
+    d.className = 'bn' + (acked ? ' acked' : '') + ' kind-' + kind;
+    d.dataset.noteId = String(n.id || '');
+    d.dataset.kind = kind;
+
+    var mainBtn = document.createElement('button');
+    mainBtn.type = 'button';
+    mainBtn.className = 'bn-main';
+    mainBtn.onclick = function() {
+      if (!acked) bellAck(n.id);
+      var targetUrl = inboxUtil.safeNoteUrl ? inboxUtil.safeNoteUrl(n, kind) : (md.url && safeUrl(md.url) ? md.url : '');
+      if (targetUrl) window.open(targetUrl, '_blank', 'noopener');
+    };
+    mainBtn.appendChild(inboxUtil.createIconEl(document, appInfo, kind, typeof isLightColor === 'function' ? isLightColor : null));
+
+    var body = document.createElement('span');
+    body.className = 'bn-content';
+
+    var top = document.createElement('span');
+    top.className = 'bn-top';
+    var appEl = document.createElement('span');
+    appEl.className = 'bn-app' + (kind === 'dm' ? ' is-dm' : '');
+    appEl.textContent = appInfo.name;
+    top.appendChild(appEl);
+    if (copy.badge) {
+      var bdg = document.createElement('span');
+      bdg.className = 'inbox-badge is-' + kind;
+      bdg.textContent = copy.badge;
+      top.appendChild(bdg);
+    }
+    if (copy.time) {
+      var tm = document.createElement('span');
+      tm.className = 'bn-time';
+      tm.textContent = copy.time;
+      top.appendChild(tm);
+    }
+    body.appendChild(top);
+
+    var titleEl = document.createElement('span');
+    titleEl.className = 'bn-title';
+    titleEl.textContent = copy.title;
+    body.appendChild(titleEl);
+
+    if (copy.subtitle) {
+      var subEl = document.createElement('span');
+      subEl.className = 'bn-body';
+      subEl.textContent = copy.subtitle;
+      body.appendChild(subEl);
+    }
+    mainBtn.appendChild(body);
+    d.appendChild(mainBtn);
+
+    var acts = document.createElement('div');
+    acts.className = 'bn-acts';
+    if (!acked) {
+      var readBtn = document.createElement('button');
+      readBtn.type = 'button';
+      readBtn.className = 'inbox-act inbox-act-read';
+      readBtn.dataset.action = 'read';
+      readBtn.title = 'Mark as read';
+      readBtn.setAttribute('aria-label', 'Mark as read: ' + copy.title);
+      readBtn.textContent = 'Mark as read';
+      readBtn.onclick = function(e) {
+        e.stopPropagation();
+        bellAck(n.id);
+        focusSiblingRow('bell-notes', '.bn', rowIdx);
+      };
+      acts.appendChild(readBtn);
+    }
+    var clrBtn = document.createElement('button');
+    clrBtn.type = 'button';
+    clrBtn.className = 'inbox-act inbox-act-clear';
+    clrBtn.dataset.action = 'clear';
+    clrBtn.title = 'Clear';
+    clrBtn.setAttribute('aria-label', 'Clear: ' + copy.title);
+    clrBtn.textContent = 'Clear';
+    clrBtn.onclick = function(e) {
+      e.stopPropagation();
+      bellClear(n.id);
+      focusSiblingRow('bell-notes', '.bn', rowIdx);
+    };
+    acts.appendChild(clrBtn);
+
+    d.appendChild(acts);
+    return d;
+  }
+
   function bellRender() {
     var el = document.getElementById('bell-notes');
+    if (!el) return;
     el.innerHTML = '';
+    var tiles = getTilesForInbox();
     var asks = bellNotes.filter(function(n) { return !!n.ask; })
       .sort(function(a, b) { return String(a.app || '').localeCompare(String(b.app || '')); });
     var notes = bellNotes.filter(function(n) { return !n.ask; })
-      .sort(function(a, b) { return (b.created_ms || 0) - (a.created_ms || 0); });
-    var anyUnacked = notes.some(function(n) { return n.mack == null; });
+      .sort(inboxUtil.compareNotes);
+
+    var dedupedUnread = inboxUtil.dedupeDashboardUnread(
+      notes.filter(function(n) { return n.mack == null; }),
+      asks,
+      PS
+    );
+    var unreadDms = dedupedUnread.filter(function(n) { return inboxUtil.classify(n) === 'dm'; });
+    var unreadOther = dedupedUnread.filter(function(n) { return inboxUtil.classify(n) !== 'dm'; });
+    var readNotes = notes.filter(function(n) { return n.mack != null; });
+
+    var anyUnacked = unreadDms.length > 0 || unreadOther.length > 0;
+    var anyAcked = readNotes.length > 0;
     var ackBtn = document.getElementById('bell-ack-all');
-    ackBtn.style.display = anyUnacked ? '' : 'none';
-    ackBtn.title = asks.length
-      ? 'Marks notifications as read. Permission requests require manual review and are not dismissed.'
-      : 'Mark all notifications as read';
+    if (ackBtn) {
+      ackBtn.style.display = anyUnacked ? '' : 'none';
+      ackBtn.title = asks.length
+        ? 'Marks notifications as read. Permission requests require manual review.'
+        : 'Mark all notifications as read';
+    }
+    var clrBtn = document.getElementById('bell-clear-read');
+    if (clrBtn) clrBtn.style.display = anyAcked ? '' : 'none';
+    var clrAllBtn = document.getElementById('bell-clear-all');
+    if (clrAllBtn) clrAllBtn.style.display = notes.length ? '' : 'none';
+
     if (!asks.length && !notes.length) {
-      el.innerHTML = '<div class="bn-empty">nothing here — a quiet ship</div>';
+      el.innerHTML = '<div class="bn-empty">No notifications</div>';
       return;
     }
     if (bellAckNote && asks.length) {
@@ -182,66 +484,52 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       banner.textContent = bellAckNote;
       el.appendChild(banner);
     }
-    if (asks.length) {
-      var secHead = document.createElement('div');
-      secHead.className = 'bn-sec-head';
-      secHead.innerHTML =
-        '<div class="bn-sec-title">Permission requests <span class="bn-sec-count">' + asks.length + '</span></div>' +
-        '<div class="bn-sec-sub">Manual approval required — these are not dismissed by \u201cMark all as read\u201d and stay until you review and grant (or freeze) them.</div>';
-      el.appendChild(secHead);
-      asks.forEach(function(n) { el.appendChild(renderAskCard(n)); });
+
+    function addSectionHead(title, count, sub, extraCls) {
+      var head = document.createElement('div');
+      head.className = 'bn-sec-head' + (extraCls ? (' ' + extraCls) : '');
+      head.innerHTML =
+        '<div class="bn-sec-title">' + esc(title) +
+          (count != null ? ' <span class="bn-sec-count">' + count + '</span>' : '') +
+        '</div>' +
+        (sub ? '<div class="bn-sec-sub">' + esc(sub) + '</div>' : '');
+      el.appendChild(head);
     }
-    if (notes.length) {
-      if (asks.length) {
-        var noteHead = document.createElement('div');
-        noteHead.className = 'bn-sec-head bn-sec-notes';
-        noteHead.innerHTML = '<div class="bn-sec-title">Notifications</div>';
-        el.appendChild(noteHead);
+
+    var renderedAny = false;
+    var rowIdx = 0;
+    // 1. Incoming DMs / chat messages ALWAYS at the very top
+    if (unreadDms.length) {
+      addSectionHead('Direct messages', unreadDms.length, '', 'bn-sec-dm');
+      unreadDms.forEach(function(n) { el.appendChild(renderBellNoteRow(n, tiles, rowIdx++)); });
+      renderedAny = true;
+    }
+    // 2. Unread app & system notifications
+    if (unreadOther.length) {
+      if (renderedAny || asks.length || readNotes.length) {
+        addSectionHead('Notifications', unreadOther.length, '', renderedAny ? 'bn-sec-notes' : '');
       }
-      notes.forEach(function(n) {
-        var md = n.metadata || {};
-        var acked = n.mack != null;
-        var d = document.createElement('div');
-        d.className = 'bn' + (acked ? ' acked' : '');
-        d.innerHTML =
-          '<div style="min-width:0;flex:1">' +
-            '<span class="bn-app">' + esc(n.app) + '</span> ' +
-            '<span class="bn-time">' + bellAgo(n.created_ms) + '</span>' +
-            '<div class="bn-title">' + esc(md.title || '(untitled)') + '</div>' +
-            (md.body ? '<div class="bn-body">' + esc(md.body) + '</div>' : '') +
-          '</div>';
-        var acts = document.createElement('div');
-        acts.className = 'bn-acts';
-        if (!acked) {
-          var b = document.createElement('button');
-          b.className = 'hdr-btn';
-          b.textContent = 'Mark as read';
-          b.onclick = function(e) { e.stopPropagation(); bellAck(n.id); };
-          acts.appendChild(b);
-        }
-        var t = document.createElement('button');
-        t.className = 'bn-del';
-        t.textContent = '✕';
-        t.title = 'Delete';
-        t.onclick = function(e) { e.stopPropagation(); bellClear(n.id); };
-        acts.appendChild(t);
-        d.appendChild(acts);
-        if (md.url || !acked) {
-          d.style.cursor = 'pointer';
-          d.onclick = function() {
-            if (!acked) bellAck(n.id);
-            // a notification names a place to look, so go there from
-            // where you are. A new tab tears the page out of whatever
-            // is showing it -- this home page is itself a moment, and a
-            // pane holding it must stay the thing that navigates. Same
-            // road the review button beside it takes.
-            if (md.url && safeUrl(md.url)) location.href = md.url;
-          };
-        }
-        el.appendChild(d);
-      });
+      unreadOther.forEach(function(n) { el.appendChild(renderBellNoteRow(n, tiles, rowIdx++)); });
+      renderedAny = true;
+    }
+    // 3. Pending permission requests (below DMs & active messages)
+    if (asks.length) {
+      addSectionHead(
+        'Permission requests',
+        asks.length,
+        'Manual approval required. Ignored by \u201cMark all as read\u201d.',
+        renderedAny ? 'bn-sec-notes' : ''
+      );
+      asks.forEach(function(n) { el.appendChild(renderAskCard(n)); rowIdx++; });
+      renderedAny = true;
+    }
+    // 4. Read history at the bottom
+    if (readNotes.length) {
+      if (renderedAny) addSectionHead('Read', readNotes.length, '', 'bn-sec-notes');
+      readNotes.forEach(function(n) { el.appendChild(renderBellNoteRow(n, tiles, rowIdx++)); });
     }
   }
+
 
   //  the one gesture a browser will honour for push: a click. push.js keeps
   //  the subscription current on every load after this, silently, so this is
@@ -263,15 +551,20 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   })();
 
   function bellPoke(body, cb) {
-    fetch(API + '/poke/' + NBALL + '/main.sig?blot=/json', {
+    return fetch(API + '/poke/' + NBALL + '/main.sig?blot=/json', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
-    }).then(function() { if (cb) cb(); });
+    })
+      .then(function(r) { return !!(r && r.ok !== false); }, function() { return false; })
+      .then(function(ok) {
+        if (!cb) return ok;
+        try { cb(ok); } catch (e) {}
+        return ok;
+      });
   }
 
-  // profile: who this ship is. The @p for now; the panel is where a filled-in
-  // profile, and the choice of who it is published to, will live.
+
   var profShip = '';
   // the gear: Settings, a menu of the ship's own controls, and the ship
   function openSettings() {
@@ -482,44 +775,302 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     else say('could not copy');
   }
 
+  function activeFocusEl() {
+    if (typeof document === 'undefined') return null;
+    var el = document.activeElement || null;
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) {
+      el = el.shadowRoot.activeElement;
+    }
+    return el;
+  }
+
   function openBell(e) {
     if (e && e.preventDefault) e.preventDefault();
-    document.getElementById('bell-backdrop').classList.add('open');
+    if (isBellOpen()) {
+      bellFetch().then(function() { if (isBellOpen()) bellRender(); });
+      return;
+    }
+    bellLastFocus = activeFocusEl();
+    var bd = document.getElementById('bell-backdrop');
+    if (bd) bd.classList.add('open');
     bellRender();
-    bellFetch().then(bellRender);
+    var panel = document.getElementById('bell-panel');
+    if (panel && typeof panel.focus === 'function') panel.focus();
+    bellFetch().then(function() { if (isBellOpen()) bellRender(); });
   }
   function closeBell(e) {
     if (e.target === document.getElementById('bell-backdrop')) closeBellNow();
   }
   function closeBellNow() {
     bellAckNote = '';
-    document.getElementById('bell-backdrop').classList.remove('open');
+    var bd = document.getElementById('bell-backdrop');
+    if (bd) bd.classList.remove('open');
+    var prev = bellLastFocus;
+    bellLastFocus = null;
+    var stillAttached = prev && (
+      typeof prev.isConnected === 'boolean'
+        ? prev.isConnected
+        : (document.body && typeof document.body.contains === 'function' ? document.body.contains(prev) : true)
+    );
+    if (stillAttached && typeof prev.focus === 'function') {
+      prev.focus();
+    } else {
+      var fallback = document.getElementById('bell') || document.getElementById('trinity-bar');
+      if (fallback && typeof fallback.focus === 'function') fallback.focus();
+    }
+  }
+  function hasTopOverlayOpen() {
+    var ids = ['edit-backdrop', 'get-backdrop', 'me-backdrop', 'profile-backdrop', 'notice-backdrop', 'view-backdrop', 'link-backdrop'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el && el.classList && el.classList.contains('open')) return true;
+    }
+    return false;
+  }
+  function trapDialogFocus(e, panelId) {
+    var panel = document.getElementById(panelId);
+    if (!panel || !panel.querySelectorAll) return;
+    var all = Array.prototype.slice.call(panel.querySelectorAll('button, a, input, textarea, select, [tabindex]'));
+    var focusables = all.filter(function(el) {
+      if (!el || el.disabled || el.hidden) return false;
+      if (el.getAttribute && el.getAttribute('tabindex') === '-1') return false;
+      if (el.style && el.style.display === 'none') return false;
+      var cur = el.parentNode;
+      while (cur && cur !== panel) {
+        if (cur.hidden || (cur.style && cur.style.display === 'none')) return false;
+        cur = cur.parentNode;
+      }
+      return true;
+    });
+    if (!focusables.length) {
+      if (e.preventDefault) e.preventDefault();
+      if (typeof panel.focus === 'function') panel.focus();
+      return;
+    }
+    var first = focusables[0];
+    var last = focusables[focusables.length - 1];
+    var curEl = activeFocusEl();
+    if (e.shiftKey) {
+      if (curEl === first || curEl === panel || focusables.indexOf(curEl) < 0) {
+        if (e.preventDefault) e.preventDefault();
+        if (typeof last.focus === 'function') last.focus();
+      }
+    } else if (curEl === last || focusables.indexOf(curEl) < 0) {
+      if (e.preventDefault) e.preventDefault();
+      if (typeof first.focus === 'function') first.focus();
+    }
+  }
+  function trapBellFocus(e) {
+    if (!e || e.key !== 'Tab' || !isBellOpen() || hasTopOverlayOpen()) return;
+    trapDialogFocus(e, 'bell-panel');
+  }
+  function trapDialerFocus(e) {
+    var back = document.getElementById('dialer-backdrop');
+    if (!e || e.key !== 'Tab' || !back || !back.classList.contains('open')) return;
+    trapDialogFocus(e, 'dialer-panel');
   }
   function bellClear(id) {
-    bellPoke({ action: 'clear', id: id }, function() {
-      setTimeout(function() { bellFetch().then(bellRender); }, 350);
+    ++bellFetchSeq;
+    var idx = -1;
+    var removed = null;
+    for (var i = 0; i < bellNotes.length; i++) {
+      if (bellNotes[i] && bellNotes[i].id === id && !bellNotes[i].ask) {
+        idx = i;
+        removed = bellNotes[i];
+        break;
+      }
+    }
+    bellPendingClears[id] = Date.now();
+    if (idx >= 0) {
+      bellNotes.splice(idx, 1);
+      if (inboxDismissed[id]) { delete inboxDismissed[id]; saveInboxDismissed(); }
+      bellBadge();
+      if (isBellOpen()) bellRender();
+    }
+    bellPoke({ action: 'clear', id: id }, function(ok) {
+      if (!ok) {
+        delete bellPendingClears[id];
+        if (removed && !bellNotes.some(function(x) { return x && x.id === id; })) {
+          bellNotes.splice(Math.min(idx, bellNotes.length), 0, removed);
+          bellBadge();
+          if (isBellOpen()) bellRender();
+        }
+      } else {
+        scheduleBellRefresh();
+      }
     });
   }
 
   function bellAck(id) {
-    bellPoke({ action: 'ack', id: id }, function() {
-      setTimeout(function() { bellFetch().then(bellRender); }, 350);
+    ++bellFetchSeq;
+    var item = null;
+    for (var i = 0; i < bellNotes.length; i++) {
+      if (bellNotes[i] && bellNotes[i].id === id && !bellNotes[i].ask) {
+        item = bellNotes[i];
+        break;
+      }
+    }
+    var prevMack = item ? item.mack : null;
+    var now = Date.now();
+    bellPendingAcks[id] = now;
+    if (item && item.mack == null) {
+      item.mack = now;
+      if (inboxDismissed[id]) { delete inboxDismissed[id]; saveInboxDismissed(); }
+      bellBadge();
+      if (isBellOpen()) bellRender();
+    }
+    bellPoke({ action: 'ack', id: id }, function(ok) {
+      if (!ok) {
+        delete bellPendingAcks[id];
+        for (var j = 0; j < bellNotes.length; j++) {
+          if (bellNotes[j] && bellNotes[j].id === id && !bellNotes[j].ask) {
+            bellNotes[j].mack = prevMack;
+            break;
+          }
+        }
+        bellBadge();
+        if (isBellOpen()) bellRender();
+        bellFetch().then(function() { if (isBellOpen()) bellRender(); });
+      } else {
+        scheduleBellRefresh();
+      }
     });
   }
-  function bellAckAll() {
-    var un = bellNotes.filter(function(n) { return n.mack == null && !n.ask; });
+  function idFilterMap(ids) {
+    if (!Array.isArray(ids)) return null;
+    var map = {};
+    ids.forEach(function(id) { if (id) map[id] = true; });
+    return map;
+  }
+  function bellAckAll(onlyIds) {
+    var allow = idFilterMap(onlyIds);
+    var un = bellNotes.filter(function(n) {
+      return n.mack == null && !n.ask && (!allow || allow[n.id]);
+    });
     var hasAsks = bellNotes.some(function(n) { return !!n.ask; });
     var left = un.length;
     if (!left) return;
-    if (hasAsks) {
-      bellAckNote = 'Notifications marked as read. Permission requests require manual review and stay until approved or frozen.';
-      bellRender();
-    }
+    ++bellFetchSeq;
+    var now = Date.now();
+    var dismissedChanged = false;
     un.forEach(function(n) {
-      bellPoke({ action: 'ack', id: n.id }, function() {
-        if (--left <= 0) setTimeout(function() { bellFetch().then(bellRender); }, 350);
+      n.mack = now;
+      bellPendingAcks[n.id] = now;
+      if (inboxDismissed[n.id]) { delete inboxDismissed[n.id]; dismissedChanged = true; }
+    });
+    if (dismissedChanged) saveInboxDismissed();
+    if (hasAsks) {
+      bellAckNote = 'Marked as read. Permission requests require manual review.';
+    }
+    bellBadge();
+    if (isBellOpen()) bellRender();
+    var anyFailed = false;
+    un.forEach(function(n) {
+      bellPoke({ action: 'ack', id: n.id }, function(ok) {
+        if (!ok) {
+          anyFailed = true;
+          delete bellPendingAcks[n.id];
+        }
+        if (--left <= 0) {
+          if (anyFailed) bellFetch().then(function() { if (isBellOpen()) bellRender(); });
+          else scheduleBellRefresh();
+        }
       });
     });
+  }
+  function bellClearRead() {
+    var read = bellNotes.filter(function(n) { return n.mack != null && !n.ask; });
+    if (!read.length) return;
+    ++bellFetchSeq;
+    var removeIds = {};
+    var now = Date.now();
+    var dismissedChanged = false;
+    read.forEach(function(n) {
+      removeIds[n.id] = true;
+      bellPendingClears[n.id] = now;
+      if (inboxDismissed[n.id]) { delete inboxDismissed[n.id]; dismissedChanged = true; }
+    });
+    if (dismissedChanged) saveInboxDismissed();
+    bellNotes = bellNotes.filter(function(n) { return !removeIds[n.id]; });
+    bellBadge();
+    if (isBellOpen()) bellRender();
+    var i = 0;
+    var anyFailed = false;
+    function next(ok) {
+      if (ok === false) {
+        anyFailed = true;
+        if (i > 0) delete bellPendingClears[read[i - 1].id];
+      }
+      if (i >= read.length) {
+        if (anyFailed) bellFetch().then(function() { if (isBellOpen()) bellRender(); });
+        else scheduleBellRefresh();
+        return;
+      }
+      bellPoke({ action: 'clear', id: read[i++].id }, next);
+    }
+    next();
+  }
+  function confirmBellClear(msg) {
+    if (typeof dialog === 'function') return dialog(msg, { ok: 'Clear', danger: true });
+    if (typeof confirm === 'function') return Promise.resolve(!!confirm(msg));
+    return Promise.resolve(true);
+  }
+  function bellClearAll(onlyUnread, onlyIds) {
+    var allow = idFilterMap(onlyIds);
+    var targets = bellNotes.filter(function(n) {
+      return !n.ask && (!onlyUnread || n.mack == null) && (!allow || allow[n.id]);
+    });
+    if (!targets.length) return;
+    var unreadCount = targets.filter(function(n) { return n.mack == null; }).length;
+    var execute = function() {
+      ++bellFetchSeq;
+      var removeIds = {};
+      var now = Date.now();
+      var dismissedChanged = false;
+      targets.forEach(function(n) {
+        removeIds[n.id] = true;
+        bellPendingClears[n.id] = now;
+        if (inboxDismissed[n.id]) { delete inboxDismissed[n.id]; dismissedChanged = true; }
+      });
+      if (dismissedChanged) saveInboxDismissed();
+      bellNotes = bellNotes.filter(function(n) { return !removeIds[n.id]; });
+      bellBadge();
+      if (isBellOpen()) bellRender();
+      var i = 0;
+      var anyFailed = false;
+      function next(ok) {
+        if (ok === false) {
+          anyFailed = true;
+          if (i > 0) delete bellPendingClears[targets[i - 1].id];
+        }
+        if (i >= targets.length) {
+          if (anyFailed) bellFetch().then(function() { if (isBellOpen()) bellRender(); });
+          else scheduleBellRefresh();
+          return;
+        }
+        bellPoke({ action: 'clear', id: targets[i++].id }, next);
+      }
+      next();
+    };
+    if (unreadCount > 0) {
+      var label = onlyUnread
+        ? ('Clear ' + unreadCount + ' unread notification' + (unreadCount === 1 ? '' : 's') + '? This cannot be undone.')
+        : ('Clear all ' + targets.length + ' notifications (' + unreadCount + ' unread)? This cannot be undone.');
+      confirmBellClear(label).then(function(yes) { if (yes) execute(); });
+      return;
+    }
+    execute();
+  }
+  function inboxCloseItem(id) {
+    if (!id) return;
+    inboxDismissed[id] = true;
+    saveInboxDismissed();
+    if (typeof renderBento === 'function') renderBento();
+  }
+  function inboxCloseCard(ids) {
+    (ids || []).forEach(function(id) { if (id) inboxDismissed[id] = true; });
+    saveInboxDismissed();
+    if (typeof renderBento === 'function') renderBento();
   }
   function esc(s) {
     var d = document.createElement('div');
@@ -1280,6 +1831,223 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     }
     return card;
   }
+  function buildDashboardInboxRow(item, tiles, rowIdx) {
+    var md = (item && item.metadata) || {};
+    var kind = inboxUtil.classify(item);
+    var appInfo = inboxUtil.resolveApp(item, tiles, PS);
+    var copy = inboxUtil.formatCopy(item, kind, appInfo, PS);
+
+    var wrap = document.createElement('div');
+    wrap.className = 'inbox-row kind-' + kind;
+    wrap.dataset.noteId = String(item.id || '');
+    wrap.dataset.kind = kind;
+
+    var main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'bento-row inbox-row-main';
+    main.onclick = function(e) {
+      if (item.ask) {
+        var askUrl = inboxUtil.safeNoteUrl ? inboxUtil.safeNoteUrl(item, 'permission') : (md.url && safeUrl(md.url) ? md.url : '');
+        if (askUrl) location.href = askUrl;
+        else openBell(e);
+        return;
+      }
+      var targetUrl = inboxUtil.safeNoteUrl ? inboxUtil.safeNoteUrl(item, kind) : (md.url && safeUrl(md.url) ? md.url : '');
+      if (targetUrl) {
+        bellAck(item.id);
+        window.open(targetUrl, '_blank', 'noopener');
+      } else {
+        openBell(e);
+      }
+    };
+    main.appendChild(inboxUtil.createIconEl(document, appInfo, kind, typeof isLightColor === 'function' ? isLightColor : null));
+
+    var rb = document.createElement('span');
+    rb.className = 'bento-row-body';
+
+    var top = document.createElement('span');
+    top.className = 'inbox-row-top';
+    var rt = document.createElement('span');
+    rt.className = 'bento-row-title';
+    rt.textContent = copy.title;
+    top.appendChild(rt);
+    if (copy.badge) {
+      var bdg = document.createElement('span');
+      bdg.className = 'inbox-badge is-' + kind;
+      bdg.textContent = copy.badge;
+      top.appendChild(bdg);
+    }
+    if (copy.time) {
+      var tm = document.createElement('span');
+      tm.className = 'bento-row-meta';
+      tm.textContent = copy.time;
+      top.appendChild(tm);
+    }
+    rb.appendChild(top);
+
+    if (copy.subtitle) {
+      var rs = document.createElement('span');
+      rs.className = 'bento-row-sub';
+      rs.textContent = copy.subtitle;
+      rb.appendChild(rs);
+    }
+    main.appendChild(rb);
+    wrap.appendChild(main);
+
+    var acts = document.createElement('div');
+    acts.className = 'inbox-row-acts';
+
+    if (item.ask) {
+      var rev = document.createElement('a');
+      rev.className = 'inbox-act inbox-act-review';
+      rev.dataset.action = 'review';
+      rev.href = (md.url && safeUrl(md.url)) ? md.url : '/apps/grubbery/permits';
+      rev.textContent = 'Review';
+      rev.setAttribute('aria-label', 'Review: ' + copy.title);
+      acts.appendChild(rev);
+    } else {
+      var readBtn = document.createElement('button');
+      readBtn.type = 'button';
+      readBtn.className = 'inbox-act inbox-act-read';
+      readBtn.dataset.action = 'read';
+      readBtn.title = 'Mark as read';
+      readBtn.setAttribute('aria-label', 'Mark as read: ' + copy.title);
+      readBtn.innerHTML = INBOX_SVGS.check + '<span class="inbox-act-lbl">Mark as read</span>';
+      readBtn.onclick = function(e) {
+        e.stopPropagation();
+        bellAck(item.id);
+        focusSiblingRow('bento-grid', '.inbox-row', rowIdx);
+      };
+      acts.appendChild(readBtn);
+
+      var clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'inbox-act inbox-act-clear';
+      clearBtn.dataset.action = 'clear';
+      clearBtn.title = 'Clear';
+      clearBtn.setAttribute('aria-label', 'Clear: ' + copy.title);
+      clearBtn.innerHTML = INBOX_SVGS.clear + '<span class="inbox-act-lbl">Clear</span>';
+      clearBtn.onclick = function(e) {
+        e.stopPropagation();
+        bellClear(item.id);
+        focusSiblingRow('bento-grid', '.inbox-row', rowIdx);
+      };
+      acts.appendChild(clearBtn);
+    }
+
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'inbox-act inbox-act-close';
+    closeBtn.dataset.action = 'close';
+    closeBtn.title = 'Close';
+    closeBtn.setAttribute('aria-label', 'Close: ' + copy.title);
+    closeBtn.innerHTML = INBOX_SVGS.close;
+    closeBtn.onclick = function(e) {
+      e.stopPropagation();
+      inboxCloseItem(item.id);
+      focusSiblingRow('bento-grid', '.inbox-row', rowIdx);
+    };
+    acts.appendChild(closeBtn);
+
+    wrap.appendChild(acts);
+    return wrap;
+  }
+
+  function renderDashboardInboxCard(spec, col, tiles) {
+    var dmCount = spec.items.filter(function(x) { return inboxUtil.classify(x) === 'dm'; }).length;
+    var stat = '';
+    if (dmCount && spec.items.length > dmCount) {
+      stat = dmCount + ' DM' + (dmCount === 1 ? '' : 's') + ' \u00b7 ' + spec.items.length + ' total';
+    } else if (dmCount) {
+      stat = dmCount + ' DM' + (dmCount === 1 ? '' : 's');
+    } else if (spec.unread.length) {
+      stat = spec.unread.length + ' unread';
+    } else {
+      stat = spec.asks.length + ' pending';
+    }
+
+    var ic = makeBentoCard({
+      col: col,
+      extraClass: 'bento-inbox' + (dmCount ? ' has-dms' : ''),
+      title: 'Inbox',
+      stat: stat
+    });
+
+    var head = ic.querySelector('.bento-head');
+    var trow = ic.querySelector('.bento-title-row');
+    if (trow) {
+      var ico = document.createElement('span');
+      ico.className = 'bento-icon bento-inbox-ico';
+      ico.innerHTML = INBOX_SVGS.inbox;
+      trow.insertBefore(ico, trow.firstChild);
+    }
+
+    if (head) {
+      var headActs = document.createElement('div');
+      headActs.className = 'inbox-head-acts';
+      if (spec.unread.length) {
+        var visibleUnreadIds = spec.unread.map(function(x) { return x.id; });
+        var ackAll = document.createElement('button');
+        ackAll.type = 'button';
+        ackAll.className = 'bento-link inbox-head-btn';
+        ackAll.dataset.action = 'read-all';
+        ackAll.textContent = spec.unread.length === 1 ? 'Mark as read' : 'Mark all read';
+        ackAll.onclick = function(e) { e.stopPropagation(); bellAckAll(visibleUnreadIds); };
+        headActs.appendChild(ackAll);
+
+        var clrAll = document.createElement('button');
+        clrAll.type = 'button';
+        clrAll.className = 'bento-link inbox-head-btn';
+        clrAll.dataset.action = 'clear-all';
+        clrAll.textContent = 'Clear unread';
+        clrAll.onclick = function(e) { e.stopPropagation(); bellClearAll(true, visibleUnreadIds); };
+        headActs.appendChild(clrAll);
+      }
+      var openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'bento-link inbox-head-btn';
+      openBtn.dataset.action = 'open';
+      openBtn.textContent = 'Open';
+      openBtn.onclick = function(e) { openBell(e); };
+      headActs.appendChild(openBtn);
+
+      var closeCardBtn = document.createElement('button');
+      closeCardBtn.type = 'button';
+      closeCardBtn.className = 'bento-link inbox-head-close';
+      closeCardBtn.dataset.action = 'close-inbox';
+      closeCardBtn.title = 'Close Inbox';
+      closeCardBtn.setAttribute('aria-label', 'Close Inbox');
+      closeCardBtn.innerHTML = INBOX_SVGS.close;
+      closeCardBtn.onclick = function(e) {
+        e.stopPropagation();
+        inboxCloseCard(spec.items.map(function(x) { return x.id; }));
+      };
+      headActs.appendChild(closeCardBtn);
+      head.appendChild(headActs);
+    }
+
+    var maxRows = 5;
+    var shown = spec.items.slice(0, maxRows);
+    var bl = document.createElement('div');
+    bl.className = 'bento-list inbox-list';
+    shown.forEach(function(item, idx) {
+      bl.appendChild(buildDashboardInboxRow(item, tiles, idx));
+    });
+    ic.appendChild(bl);
+
+    if (spec.items.length > maxRows) {
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'inbox-more';
+      more.textContent = 'Show ' + (spec.items.length - maxRows) + ' more';
+      more.onclick = function(e) { openBell(e); };
+      ic.appendChild(more);
+    }
+
+    return ic;
+  }
+
+
   function renderBento() {
     var sec = document.getElementById('bento-section');
     var grid = document.getElementById('bento-grid');
@@ -1290,6 +2058,8 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     }
     sec.classList.remove('is-hidden');
     grid.innerHTML = '';
+    var sec = document.getElementById('bento-section');
+    if (sec) sec.classList.remove('is-hidden');
 
     var asks = bellNotes.filter(function(x) { return x.ask; });
     var notes = bellNotes.filter(function(x) { return !x.ask; });
@@ -1305,10 +2075,16 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       cards.push({ kind: 'widget', tile: t, data: widgetData[t.name] });
     });
 
-    if (asks.length) {
-      cards.push({ kind: 'asks', asks: asks });
+    var activeUnread = inboxUtil.dedupeDashboardUnread(
+      unread.filter(function(x) { return !inboxDismissed[x.id]; }),
+      asks,
+      PS
+    );
+    var activeAsks = asks.filter(function(x) { return !inboxDismissed[x.id]; });
+    var inboxItems = activeUnread.concat(activeAsks).sort(inboxUtil.compareNotes);
+    if (inboxItems.length) {
+      cards.push({ kind: 'inbox', items: inboxItems, unread: activeUnread, asks: activeAsks });
     }
-    cards.push({ kind: 'inbox', notes: notes, unread: unread });
     cards.push({ kind: 'pulse', asksCount: asks.length });
 
     var n = cards.length;
@@ -1351,52 +2127,7 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
           c.appendChild(cta);
           grid.appendChild(c);
         } else if (spec.kind === 'inbox') {
-          var ic = makeBentoCard({
-            col: col,
-            title: 'Inbox',
-            stat: spec.unread.length ? (spec.unread.length + ' unread') : 'All caught up',
-            iconBg: '#5b46c4',
-            iconText: 'N',
-            actionLabel: 'Open \u2192',
-            // the inbox is this page's own modal, not a place to go
-            onAction: openBell
-          });
-          var recent = spec.unread.length ? spec.unread.slice(0, 3) : spec.notes.slice(0, 2);
-          if (!recent.length) {
-            var em = document.createElement('div');
-            em.className = 'bento-empty';
-            em.textContent = 'No unread notifications. App alerts and reminders appear here.';
-            ic.appendChild(em);
-          } else {
-            var bl = document.createElement('div');
-            bl.className = 'bento-list';
-            recent.forEach(function(item) {
-              var md = item.metadata || {};
-              var r = document.createElement('button');
-              r.type = 'button';
-              r.className = 'bento-row';
-              r.onclick = function(e) { openBell(e); };
-              var dt = document.createElement('span');
-              dt.className = 'bento-dot ' + (item.mack == null ? 'accent' : 'muted');
-              r.appendChild(dt);
-              var rb = document.createElement('div'); rb.className = 'bento-row-body';
-              var rt = document.createElement('div'); rt.className = 'bento-row-title'; rt.textContent = md.title || '(untitled)';
-              rb.appendChild(rt);
-              if (md.body || item.app) {
-                var rs = document.createElement('div'); rs.className = 'bento-row-sub';
-                rs.textContent = (item.app ? item.app + ' \u00b7 ' : '') + (md.body || '');
-                rb.appendChild(rs);
-              }
-              r.appendChild(rb);
-              if (item.created_ms) {
-                var tm = document.createElement('span'); tm.className = 'bento-row-meta'; tm.textContent = bellAgo(item.created_ms);
-                r.appendChild(tm);
-              }
-              bl.appendChild(r);
-            });
-            ic.appendChild(bl);
-          }
-          grid.appendChild(ic);
+          grid.appendChild(renderDashboardInboxCard(spec, col, allTiles));
         } else if (spec.kind === 'pulse') {
           var visibleApps = allTiles.filter(function(t) { return !t.hidden && tabOf(t) === 'app'; }).length;
           var visibleUtils = allTiles.filter(function(t) { return !t.hidden && tabOf(t) === 'utility'; }).length;
@@ -2828,6 +3559,17 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       editStatus.style.color = '#f87171';
     }
   };
+
+  document.addEventListener('keydown', function(e) {
+    if (!isBellOpen()) return;
+    var higher = ['edit-backdrop', 'get-backdrop', 'me-backdrop', 'profile-backdrop'];
+    for (var i = 0; i < higher.length; i++) {
+      var h = document.getElementById(higher[i]);
+      if (h && h.classList && h.classList.contains('open')) return;
+    }
+    if (e.key === 'Escape') { if (e.preventDefault) e.preventDefault(); closeBellNow(); return; }
+    trapBellFocus(e);
+  });
 
   loadTiles();
   loadHeaderMeta();
