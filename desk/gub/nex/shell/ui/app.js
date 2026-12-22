@@ -277,6 +277,8 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
   function openSettings() {
     setMenu();
     document.getElementById('pref-solo').checked = !prefs['hide-solo-suites'];
+    var nameInp = document.getElementById('pref-assistant-name');
+    if (nameInp) nameInp.value = getAssistantName();
     var resetBtn = document.getElementById('reset-layout-btn');
     if (resetBtn) {
       resetBtn.style.display = (getPinned().length || getOrder().length) ? '' : 'none';
@@ -1475,6 +1477,11 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
         }
         if (prefs.theme === 'dark' || prefs.theme === 'light') {
           applyTheme(prefs.theme);
+        }
+        if (typeof prefs['assistant-name'] === 'string' && prefs['assistant-name'].trim()) {
+          prefs['assistant-name'] = helperUtil.cleanAssistantName(prefs['assistant-name']);
+          helperStatus.assistant_name = prefs['assistant-name'];
+          syncAssistantNameUI();
         }
       })
       .catch(function() { prefs = prefs || {}; });
@@ -2829,8 +2836,1736 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
     }
   };
 
+
+  function activeFocusEl() {
+    if (typeof document === 'undefined') return null;
+    var el = document.activeElement || null;
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) {
+      el = el.shadowRoot.activeElement;
+    }
+    return el;
+  }
+  function hasTopOverlayOpen() {
+    var ids = ['profile-backdrop', 'me-backdrop', 'bell-backdrop', 'get-backdrop', 'notice-backdrop', 'view-backdrop', 'link-backdrop'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el && el.classList && el.classList.contains('open')) return true;
+    }
+    return false;
+  }
+
+  // -- Shell AI Assistant (full-page streaming AI chat powered by Armillary) --
+  var helperUtil = (function() {
+    var trinity = (typeof window !== 'undefined' && window.grubberyTrinity) || null;
+    var LOW_BALANCE_MICRO = (trinity && typeof trinity.LOW_BALANCE_MICRO === 'number')
+      ? trinity.LOW_BALANCE_MICRO
+      : 1000000;
+    var SAFE_TOPUP_ENDPOINT_RE = /^\/apps\/[a-z0-9-]+\/api\/checkout$/;
+    function stripQuestionPrefix(raw) {
+      var s = String(raw || '').trim();
+      if (s.charAt(0) === '?') s = s.slice(1).trim();
+      return s;
+    }
+    function isExplicitQuestion(raw) {
+      var s = String(raw || '').trim();
+      return s.charAt(0) === '?' && stripQuestionPrefix(s).length > 0;
+    }
+    function cleanAssistantName(raw) {
+      if (trinity && typeof trinity.cleanAssistantName === 'function') {
+        return trinity.cleanAssistantName(raw);
+      }
+      var s = String(raw == null ? '' : raw)
+        .replace(/[\u0000-\u001f[\]()``{}]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!s) return 'Assistant';
+      var chars = Array.from(s);
+      return chars.length > 32 ? chars.slice(0, 32).join('').trim() || 'Assistant' : s;
+    }
+    function assistantTitle(name) {
+      if (trinity && typeof trinity.assistantTitle === 'function') {
+        return trinity.assistantTitle(name);
+      }
+      var n = cleanAssistantName(name);
+      return n.toLowerCase() === 'assistant' ? 'Ask AI' : ('Ask ' + n);
+    }
+    function formatMicroUsd(micro, free) {
+      if (trinity && typeof trinity.formatMicroUsd === 'function') {
+        return trinity.formatMicroUsd(micro, free);
+      }
+      if (free) return 'Free (self-hosted)';
+      var n = Number(micro);
+      if (!isFinite(n) || n === 0) return '$0.00';
+      var neg = n < 0;
+      var mag = Math.abs(n);
+      if (mag < 10000) return neg ? '-<$0.01' : '<$0.01';
+      var cents = Math.floor((mag + 5000) / 10000);
+      var dollars = Math.floor(cents / 100);
+      var rem = cents % 100;
+      var body = '$' + dollars + '.' + (rem < 10 ? '0' : '') + rem;
+      return neg ? ('-' + body) : body;
+    }
+    function balanceTone(st) {
+      if (!st) return 'empty';
+      if (st.free) return 'free';
+      var n = Number(st.balance_micro);
+      if (!isFinite(n) || n <= 0) return 'empty';
+      if (st.low_balance || n < LOW_BALANCE_MICRO) return 'low';
+      return 'ok';
+    }
+    function formatTokenCount(total, estimated) {
+      var n = Math.max(0, Math.round(Number(total) || 0));
+      var pre = (estimated && n > 0) ? '~' : '';
+      if (n >= 1000000) return pre + (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M tok';
+      if (n >= 1000) return pre + (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k tok';
+      return pre + n + ' tok';
+    }
+    function estimateTokens(text) {
+      var s = String(text || '');
+      if (!s) return 0;
+      return Math.max(1, Math.ceil(s.length / 4));
+    }
+    function parseSseFrames(buffer, chunk) {
+      if (trinity && typeof trinity.parseSseFrames === 'function') {
+        return trinity.parseSseFrames(buffer, chunk);
+      }
+      var combined = String(buffer || '') + String(chunk || '');
+      var normalized = combined.replace(/\r\n/g, '\n');
+      var parts = normalized.split('\n\n');
+      var rest = parts.pop();
+      var events = [];
+      for (var i = 0; i < parts.length; i++) {
+        var block = parts[i];
+        if (!block || !block.trim()) continue;
+        var lines = block.split('\n');
+        var evName = 'message';
+        var dataLines = [];
+        for (var j = 0; j < lines.length; j++) {
+          var ln = lines[j];
+          if (!ln || ln.charAt(0) === ':') continue;
+          if (ln.slice(0, 6) === 'event:') {
+            evName = ln.slice(6).trim() || 'message';
+          } else if (ln.slice(0, 5) === 'data:') {
+            var val = ln.slice(5);
+            if (val.charAt(0) === ' ') val = val.slice(1);
+            dataLines.push(val);
+          }
+        }
+        if (!dataLines.length) continue;
+        var rawData = dataLines.join('\n');
+        var parsed = rawData;
+        try { parsed = JSON.parse(rawData); } catch (e) {}
+        events.push({ event: evName, data: parsed, raw: rawData });
+      }
+      return { rest: rest, events: events };
+    }
+    function safeTopupEndpoint(ep) {
+      if (trinity && typeof trinity.safeTopupEndpoint === 'function') {
+        return trinity.safeTopupEndpoint(ep);
+      }
+      return (typeof ep === 'string' && SAFE_TOPUP_ENDPOINT_RE.test(ep))
+        ? ep
+        : '/apps/armillary/api/checkout';
+    }
+    function safeCheckoutUrl(u) {
+      if (trinity && typeof trinity.safeCheckoutUrl === 'function') {
+        return trinity.safeCheckoutUrl(u);
+      }
+      var s = String(u || '').trim();
+      if (!s || /[\u0000-\u0020]/.test(s)) return '';
+      if (/^https:\/\//i.test(s)) return s;
+      if (/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(s)) return s;
+      return '';
+    }
+    function escHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    function safeLinkUrl(u) {
+      var s = String(u || '').replace(/[\u0000-\u0020]/g, '');
+      if (!s || s.slice(0, 2) === '//') return false;
+      return safeUrl(s);
+    }
+    function renderInline(raw) {
+      var codeSlots = [];
+      var withCodes = String(raw || '').replace(/`([^`\n]+)`/g, function(_, code) {
+        var idx = codeSlots.length;
+        codeSlots.push('<code>' + escHtml(code) + '</code>');
+        return '\u0000C' + idx + '\u0000';
+      });
+      var linkSlots = [];
+      var withLinks = withCodes.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function(_, label, href) {
+        var idx = linkSlots.length;
+        if (safeLinkUrl(href)) {
+          var isExt = /^https?:/i.test(href);
+          var attrs = isExt ? ' target="_blank" rel="noopener"' : '';
+          linkSlots.push('<a href="' + escHtml(href) + '"' + attrs + '>' + escHtml(label) + '</a>');
+        } else {
+          linkSlots.push(escHtml(label));
+        }
+        return '\u0000L' + idx + '\u0000';
+      });
+      var out = escHtml(withLinks);
+      out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      out = out.replace(/(^|[^\*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+      out = out.replace(/\u0000L(\d+)\u0000/g, function(_, i) { return linkSlots[+i] || ''; });
+      out = out.replace(/\u0000C(\d+)\u0000/g, function(_, i) { return codeSlots[+i] || ''; });
+      return out;
+    }
+    function renderBlocks(chunk) {
+      var lines = String(chunk || '').replace(/\r\n/g, '\n').split('\n');
+      var html = [];
+      var i = 0;
+      while (i < lines.length) {
+        var line = lines[i];
+        if (!line.trim()) { i++; continue; }
+        var hm = /^(#{1,4})\s+(.+)$/.exec(line);
+        if (hm) {
+          var tag = hm[1].length <= 2 ? 'h3' : 'h4';
+          html.push('<' + tag + '>' + renderInline(hm[2].trim()) + '</' + tag + '>');
+          i++;
+          continue;
+        }
+        if (/^\s*[-*]\s+/.test(line)) {
+          var ul = [];
+          while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+            ul.push('<li>' + renderInline(lines[i].replace(/^\s*[-*]\s+/, '')) + '</li>');
+            i++;
+          }
+          html.push('<ul>' + ul.join('') + '</ul>');
+          continue;
+        }
+        if (/^\s*\d+\.\s+/.test(line)) {
+          var ol = [];
+          while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+            ol.push('<li>' + renderInline(lines[i].replace(/^\s*\d+\.\s+/, '')) + '</li>');
+            i++;
+          }
+          html.push('<ol>' + ol.join('') + '</ol>');
+          continue;
+        }
+        var para = [];
+        while (i < lines.length && lines[i].trim() &&
+               !/^#{1,4}\s+/.test(lines[i]) &&
+               !/^\s*[-*]\s+/.test(lines[i]) &&
+               !/^\s*\d+\.\s+/.test(lines[i])) {
+          para.push(renderInline(lines[i].trim()));
+          i++;
+        }
+        html.push('<p>' + para.join('<br>') + '</p>');
+      }
+      return html.join('');
+    }
+    function renderMarkdown(md) {
+      var text = String(md || '').replace(/\r\n/g, '\n');
+      var parts = text.split(/```/);
+      var out = [];
+      for (var i = 0; i < parts.length; i++) {
+        if (i % 2 === 1) {
+          var code = parts[i].replace(/^[a-z0-9_+-]*\n/i, '');
+          out.push('<pre><code>' + escHtml(code.replace(/\n$/, '')) + '</code></pre>');
+        } else if (parts[i].trim()) {
+          out.push(renderBlocks(parts[i]));
+        }
+      }
+      return out.join('');
+    }
+    function parseDollarsToMicro(text) {
+      var n = parseFloat(String(text == null ? '' : text).replace(/[$,\s]/g, ''));
+      if (!isFinite(n) || n <= 0) return null;
+      var m = Math.round(n * 1000000);
+      return m > 0 ? m : null;
+    }
+    function webUrl(u) {
+      return /^https?:\/\//i.test(String(u || '')) ? String(u) : '';
+    }
+    function extractTopupPlans(plans) {
+      if (!Array.isArray(plans)) return [];
+      return plans.filter(function(p) {
+        return p && typeof p === 'object' && p.id && p.kind !== 'subscription' && Number(p.price) > 0;
+      });
+    }
+    function buildPriorHistory(turns) {
+      var out = [];
+      var list = Array.isArray(turns) ? turns : [];
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i];
+        if (!t || t.error || t.failed || t.streaming) continue;
+        if (t.role !== 'user' && t.role !== 'assistant') continue;
+        if (!t.content) continue;
+        if (out.length && out[out.length - 1].role === t.role) continue;
+        if (!out.length && t.role !== 'user') continue;
+        out.push({ role: t.role, content: t.content });
+      }
+      if (out.length && out[out.length - 1].role === 'user') out.pop();
+      return out.slice(-8);
+    }
+    return {
+      LOW_BALANCE_MICRO: LOW_BALANCE_MICRO,
+      stripQuestionPrefix: stripQuestionPrefix,
+      isExplicitQuestion: isExplicitQuestion,
+      cleanAssistantName: cleanAssistantName,
+      assistantTitle: assistantTitle,
+      formatMicroUsd: formatMicroUsd,
+      balanceTone: balanceTone,
+      formatTokenCount: formatTokenCount,
+      estimateTokens: estimateTokens,
+      parseSseFrames: parseSseFrames,
+      safeTopupEndpoint: safeTopupEndpoint,
+      safeCheckoutUrl: safeCheckoutUrl,
+      safeLinkUrl: safeLinkUrl,
+      renderMarkdown: renderMarkdown,
+      parseDollarsToMicro: parseDollarsToMicro,
+      webUrl: webUrl,
+      extractTopupPlans: extractTopupPlans,
+      buildPriorHistory: buildPriorHistory
+    };
+  })();
+
+  var helperStatus = {
+    ready: false, configured: false, funded: false, free: false, low_balance: false,
+    balance_micro: 0, balance_text: '', mode: 'none', vendor: '', model: '',
+    assistant_name: 'Assistant', topup_endpoint: '/apps/armillary/api/checkout'
+  };
+  var helperServerDefaultName = 'Assistant';
+  var helperStatusLoaded = false;
+  var helperTurns = [];
+  var helperBusy = false;
+  var helperReqSeq = 0;
+  var helperAbort = null;
+  var helperStreamReader = null;
+  var helperPaintRaf = null;
+  var helperLastModel = '';
+  var helperSessionUsage = { prompt: 0, completion: 0, total: 0, estimated: false, turns: 0 };
+  var helperStreamingEl = null;
+  var helperOpenerEl = null;
+  var helperTopupOpen = false;
+  var helperTopupRail = 'stripe';
+  var helperTopupBusy = false;
+  var helperTopupPlans = null;
+  var helperTopupSeq = 0;
+  var helperTopupTick = null;
+  var helperTopupPoll = null;
+  var helperPayWatchTimer = null;
+  var HELPER_TOPUP_PRESETS = [5000000, 10000000, 25000000];
+  var ASK_SPARKLE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>';
+  var ASK_STARTERS = [
+    {
+      title: 'How do I find and add friends?',
+      sub: 'Share your @p, add Contacts, and organize Usergroups',
+      prompt: 'How do I find friends, add them to Contacts, and connect on my Groundwire ship?'
+    },
+    {
+      title: 'Troubleshoot my apps and permissions',
+      sub: 'Inspect pending permission requests and suspended apps',
+      prompt: 'Are any of my apps waiting for permissions, suspended, or needing attention right now?'
+    },
+    {
+      title: 'How do I install or publish apps?',
+      sub: 'Install from peers, your Forge, or recommended desks',
+      prompt: 'How do I install new apps on my ship and publish my own desks to friends?'
+    },
+    {
+      title: 'How does my ship work?',
+      sub: 'Explore the shell, Armillary credits, and system utilities',
+      prompt: 'Give me a quick tour of my ship, installed utilities, and how Armillary AI credits work.'
+    }
+  ];
+
+  function getAssistantName() {
+    var fromPrefs = prefs && typeof prefs['assistant-name'] === 'string' && prefs['assistant-name'].trim();
+    var fromStatus = helperStatus && typeof helperStatus.assistant_name === 'string' && helperStatus.assistant_name.trim();
+    return helperUtil.cleanAssistantName(fromPrefs || fromStatus || 'Assistant');
+  }
+
+  function getAssistantTitle() {
+    return helperUtil.assistantTitle(getAssistantName());
+  }
+
+  function syncAssistantNameUI() {
+    var name = getAssistantName();
+    var title = getAssistantTitle();
+    var msgTarget = name.toLowerCase() === 'assistant' ? 'AI' : name;
+    var ttlEl = document.getElementById('helper-title');
+    if (ttlEl) ttlEl.textContent = title;
+    var view = document.getElementById('ask-view');
+    if (view) view.setAttribute('aria-label', title);
+    var fInp = document.getElementById('helper-followup');
+    if (fInp) {
+      fInp.placeholder = 'Message ' + msgTarget + ' about your ship, friends, or apps\u2026';
+      fInp.setAttribute('aria-label', 'Message ' + msgTarget);
+    }
+    var nameInp = document.getElementById('pref-assistant-name');
+    if (nameInp && document.activeElement !== nameInp) nameInp.value = name;
+    syncCmdBarHelperUI();
+    if (cmdQuery) renderCmdResults();
+    if (helperModalOpen() && !helperTurns.length) renderHelperBody();
+    if (typeof syncTrinityBar === 'function') syncTrinityBar();
+  }
+
+  function saveAssistantName(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    var inp = document.getElementById('pref-assistant-name');
+    if (!inp) return;
+    if (!prefs || typeof prefs !== 'object') prefs = {};
+    var raw = String(inp.value || '').trim();
+    if (!raw) {
+      prefs['assistant-name'] = '';
+      helperStatus.assistant_name = helperServerDefaultName || 'Assistant';
+      inp.value = getAssistantName();
+      savePrefs({ 'assistant-name': '' });
+      syncAssistantNameUI();
+      return;
+    }
+    var clean = helperUtil.cleanAssistantName(raw);
+    inp.value = clean;
+    prefs['assistant-name'] = clean;
+    helperStatus.assistant_name = clean;
+    savePrefs({ 'assistant-name': clean });
+    syncAssistantNameUI();
+  }
+
+  function helperTabStyle() {
+    var dark = typeof document !== 'undefined' && document.documentElement &&
+      document.documentElement.getAttribute('data-theme') === 'dark';
+    var fg = dark ? '#f0f2f7' : '#14161c';
+    var bg = dark ? '#0f1116' : '#f5f4f0';
+    var bad = dark ? '#f87171' : '#c23b2b';
+    return '<style>body{margin:0;font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:' +
+      fg + ';background:' + bg + '}div{max-width:32rem;margin:18vh auto;padding:0 1rem;text-align:center}.bad{color:' +
+      bad + '}</style>';
+  }
+
+  function stopHelperTopupTimers() {
+    helperTopupSeq++;
+    helperTopupBusy = false;
+    if (helperTopupTick) { clearInterval(helperTopupTick); helperTopupTick = null; }
+    if (helperTopupPoll) { clearTimeout(helperTopupPoll); helperTopupPoll = null; }
+    if (helperPayWatchTimer) { clearTimeout(helperPayWatchTimer); helperPayWatchTimer = null; }
+  }
+
+  function setHelperTopupStatus(text, tone, html) {
+    var el = document.getElementById('helper-topup-status');
+    if (!el) return;
+    if (!text && !html) {
+      el.style.display = 'none';
+      el.textContent = '';
+      el.className = 'helper-topup-status';
+      return;
+    }
+    el.style.display = '';
+    el.className = 'helper-topup-status' + (tone ? (' ' + tone) : '');
+    if (html) el.innerHTML = html;
+    else el.textContent = text;
+  }
+
+  function syncHelperTopupControls() {
+    var box = document.getElementById('helper-topup');
+    var btn = document.getElementById('helper-topup-btn');
+    var canTopup = !!(helperStatus && helperStatus.configured && !helperStatus.free);
+    var tone = helperUtil.balanceTone(helperStatus);
+    if (!canTopup) helperTopupOpen = false;
+    if (btn) {
+      btn.style.display = canTopup ? '' : 'none';
+      btn.classList.toggle('active', helperTopupOpen);
+      btn.setAttribute('aria-expanded', helperTopupOpen ? 'true' : 'false');
+      if (tone === 'empty') btn.textContent = 'Top up now';
+      else if (tone === 'low') btn.textContent = 'Low \u00b7 Top up';
+      else btn.textContent = 'Top up';
+    }
+    if (box) box.style.display = (canTopup && helperTopupOpen) ? '' : 'none';
+    var go = document.getElementById('helper-topup-go');
+    var inp = document.getElementById('helper-topup-input');
+    if (go) go.disabled = helperTopupBusy;
+    if (inp) inp.disabled = helperTopupBusy;
+    var presets = document.querySelectorAll('#helper-topup-presets .helper-preset');
+    for (var i = 0; i < presets.length; i++) presets[i].disabled = helperTopupBusy;
+  }
+
+  function setHelperTopupRail(rail) {
+    helperTopupRail = (rail === 'btcpay') ? 'btcpay' : 'stripe';
+    var tabs = document.querySelectorAll('.helper-rail-tabs .helper-rail');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].classList.toggle('active', tabs[i].getAttribute('data-rail') === helperTopupRail);
+    }
+  }
+
+  function renderHelperTopupPresets() {
+    var box = document.getElementById('helper-topup-presets');
+    if (!box) return;
+    box.innerHTML = '';
+    var plans = helperUtil.extractTopupPlans(helperTopupPlans);
+    plans.forEach(function(p) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'helper-preset';
+      b.disabled = helperTopupBusy;
+      var priceTxt = helperUtil.formatMicroUsd(p.price, false);
+      var credTxt = (p.credit && Number(p.credit) !== Number(p.price))
+        ? ('<span class="helper-preset-sub">' + esc(helperUtil.formatMicroUsd(p.credit, false)) + ' credit</span>')
+        : '';
+      b.innerHTML = esc(p.name || priceTxt) + ' \u00b7 ' + esc(priceTxt) + credTxt;
+      b.onclick = function() {
+        startHelperTopup({ rail: helperTopupRail, plan: p.id }, priceTxt);
+      };
+      box.appendChild(b);
+    });
+    HELPER_TOPUP_PRESETS.forEach(function(micro) {
+      var lbl = helperUtil.formatMicroUsd(micro, false);
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'helper-preset';
+      b.disabled = helperTopupBusy;
+      b.textContent = lbl;
+      b.onclick = function() {
+        startHelperTopup({ rail: helperTopupRail, amount: micro }, lbl);
+      };
+      box.appendChild(b);
+    });
+  }
+
+  function toggleHelperTopup(forceOpen) {
+    if (!helperStatus || !helperStatus.configured || helperStatus.free) return;
+    var wasOpen = helperTopupOpen;
+    if (forceOpen === true) helperTopupOpen = true;
+    else if (forceOpen === false) helperTopupOpen = false;
+    else helperTopupOpen = !helperTopupOpen;
+    syncHelperTopupControls();
+    if (!helperTopupOpen) {
+      if (wasOpen) {
+        var tuBtn = document.getElementById('helper-topup-btn');
+        if (tuBtn && tuBtn.focus) tuBtn.focus();
+      }
+      return;
+    }
+    renderHelperTopupPresets();
+    if (helperTopupPlans === null) {
+      helperTopupPlans = [];
+      fetch('/apps/armillary/api/plans')
+        .then(function(r) { return r.ok ? r.json() : []; })
+        .then(function(list) {
+          helperTopupPlans = Array.isArray(list) ? list : [];
+          if (helperTopupOpen) renderHelperTopupPresets();
+        })
+        .catch(function() {});
+    }
+  }
+
+  function submitHelperTopupCustom(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (helperTopupBusy) return;
+    var inp = document.getElementById('helper-topup-input');
+    if (!inp) return;
+    var micro = helperUtil.parseDollarsToMicro(inp.value);
+    if (!micro) {
+      setHelperTopupStatus('Enter a dollar amount above zero.', 'bad');
+      inp.focus();
+      return;
+    }
+    var lbl = helperUtil.formatMicroUsd(micro, false);
+    inp.value = '';
+    startHelperTopup({ rail: helperTopupRail, amount: micro }, lbl);
+  }
+
+  function getTopupEndpoint() {
+    return helperUtil.safeTopupEndpoint(helperStatus && helperStatus.topup_endpoint);
+  }
+
+  function watchHelperPayment(nonce, amountLabel, seq) {
+    var started = Date.now();
+    var who = (helperStatus && helperStatus.vendor) || 'your vendor';
+    function round() {
+      if (seq !== helperTopupSeq) return;
+      fetch('/apps/armillary/api/account?fresh=1')
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(acct) {
+          if (seq !== helperTopupSeq) return;
+          if (acct && typeof acct === 'object' && typeof acct.balance === 'number') {
+            helperStatus.balance_micro = acct.balance;
+            helperStatus.balance_text = helperUtil.formatMicroUsd(acct.balance, !!acct.free);
+            helperStatus.free = !!acct.free;
+            helperStatus.funded = !acct.closed && (helperStatus.free || acct.balance > 0);
+            helperStatus.low_balance = !helperStatus.free && helperStatus.configured && acct.balance < helperUtil.LOW_BALANCE_MICRO;
+            helperStatus.ready = helperStatus.configured && helperStatus.funded;
+            syncCmdBarHelperUI();
+            updateHelperBalanceUI();
+            if (cmdQuery) renderCmdResults();
+            if (helperModalOpen()) renderHelperBody();
+            if (typeof syncTrinityBar === 'function') syncTrinityBar();
+          }
+          var row = (acct && acct.checkouts && acct.checkouts[nonce]) || {};
+          var age = Date.now() - started;
+          var amt = row.amount ? helperUtil.formatMicroUsd(row.amount, false) : amountLabel;
+          if (row.status === 'paid') {
+            setHelperTopupStatus('Payment received: ' + amt + ' added to your Armillary balance.', 'ok');
+            return;
+          }
+          if (row.status === 'failed') {
+            setHelperTopupStatus('The ' + amt + ' payment did not go through.', 'bad');
+            return;
+          }
+          if (row.status === 'expired') {
+            setHelperTopupStatus('The ' + amt + ' checkout expired before payment.', 'bad');
+            return;
+          }
+          if (row.status === 'cancelled' || row.status === 'refused') {
+            setHelperTopupStatus('Checkout was ' + row.status + '.', 'bad');
+            return;
+          }
+          if (row.status === 'processing') {
+            if (age > 2 * 3600000) return;
+            setHelperTopupStatus('Bitcoin payment of ' + amt + ' seen; waiting for confirmations.');
+          } else if (age > 15 * 60000) {
+            setHelperTopupStatus('Stopped checking after 15 minutes. Open Armillary to see checkout status.');
+            return;
+          } else {
+            setHelperTopupStatus('Waiting for your ' + amt + ' payment from ' + who + '. Balance updates automatically.');
+          }
+          helperPayWatchTimer = setTimeout(round, 10000);
+        })
+        .catch(function() {
+          if (seq !== helperTopupSeq) return;
+          if (Date.now() - started < 15 * 60000) {
+            helperPayWatchTimer = setTimeout(round, 10000);
+          }
+        });
+    }
+    helperPayWatchTimer = setTimeout(round, 4000);
+  }
+
+  function startHelperTopup(body, amountLabel) {
+    if (helperTopupBusy) return;
+    stopHelperTopupTimers();
+    var seq = helperTopupSeq;
+    helperTopupBusy = true;
+    syncHelperTopupControls();
+    // Open the checkout tab inside the user's click so popup blockers allow it.
+    var tab = null;
+    try {
+      tab = window.open('', '_blank');
+      if (tab) { tab.opener = null; tab.document.title = 'Armillary Checkout'; }
+    } catch (e) { tab = null; }
+    var who = (helperStatus && helperStatus.vendor) || 'your vendor';
+    var t0 = Date.now();
+    var polls = 0;
+    var curMsg = '';
+    function paintTab(msg, bad, extraHtml) {
+      if (!tab) return;
+      try {
+        tab.document.body.innerHTML = helperTabStyle() +
+          '<div class="' + (bad ? 'bad' : '') + '">' + esc(msg) + (extraHtml || '') + '</div>';
+      } catch (e) {}
+    }
+    function tell(msg, bad) {
+      curMsg = bad ? '' : msg;
+      var line = msg + (bad ? '' : (' (' + Math.round((Date.now() - t0) / 1000) + ' s)'));
+      setHelperTopupStatus(line, bad ? 'bad' : '');
+      paintTab(line, bad, bad ? '<p>You can close this tab.</p>' : '');
+    }
+    function finish() {
+      if (helperTopupTick) { clearInterval(helperTopupTick); helperTopupTick = null; }
+      helperTopupBusy = false;
+      syncHelperTopupControls();
+    }
+    function fail(msg) {
+      if (seq !== helperTopupSeq) return;
+      tell(msg || 'Could not start checkout.', true);
+      finish();
+    }
+    helperTopupTick = setInterval(function() {
+      if (seq !== helperTopupSeq) { clearInterval(helperTopupTick); helperTopupTick = null; return; }
+      if (curMsg) tell(curMsg, false);
+    }, 1000);
+    tell('Placing top-up order on your ship', false);
+    var reqBody = Object.assign({}, body, { wait: false });
+    var endpoint = getTopupEndpoint();
+    fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reqBody)
+    })
+      .then(function(r) {
+        return r.json().catch(function() { return {}; }).then(function(d) {
+          if (!r.ok) throw new Error((d && d.error && d.error.message) || ('Checkout failed (' + r.status + ')'));
+          return d;
+        });
+      })
+      .then(function(started) {
+        if (seq !== helperTopupSeq) return;
+        var nonce = started && started.nonce;
+        if (!nonce) throw new Error('Armillary did not return a checkout order.');
+        function poll() {
+          if (seq !== helperTopupSeq) return;
+          polls++;
+          var url = endpoint + '/' + encodeURIComponent(nonce) + (polls % 2 ? '' : '?nudge=1');
+          fetch(url)
+            .then(function(r) {
+              return r.json().catch(function() { return {}; }).then(function(d) {
+                if (!r.ok) throw new Error((d && d.error && d.error.message) || ('Checkout check failed (' + r.status + ')'));
+                return d;
+              });
+            })
+            .then(function(p) {
+              if (seq !== helperTopupSeq) return;
+              if (p.phase === 'answered') {
+                var payUrl = helperUtil.safeCheckoutUrl(p.url);
+                if (!payUrl || p.status === 'refused' || p.status === 'unavailable') {
+                  fail(who + ' refused the checkout: ' + (p.note || p.status || 'unavailable'));
+                  return;
+                }
+                if (tab) {
+                  paintTab('Checkout ready, opening it\u2026', false, '');
+                  tab.location.replace(payUrl);
+                  setHelperTopupStatus('Checkout opened in a new tab. Waiting for payment confirmation.');
+                } else {
+                  setHelperTopupStatus('', '', 'Checkout ready: <a href="' + esc(payUrl) + '" target="_blank" rel="noopener">open checkout</a>');
+                }
+                finish();
+                watchHelperPayment(nonce, amountLabel, seq);
+                return;
+              }
+              if (Date.now() - t0 > 90000) {
+                fail('No answer from ' + who + ' in 90 s. Check Armillary under Checkouts for the link.');
+                return;
+              }
+              tell(p.phase === 'sent'
+                ? ('Sent to ' + who + '; waiting for the checkout')
+                : (p.phase === 'queued' ? ('Sending the order to ' + who) : 'Placing top-up order on your ship'), false);
+              helperTopupPoll = setTimeout(poll, 1500);
+            })
+            .catch(function(err) { fail(err && err.message); });
+        }
+        poll();
+      })
+      .catch(function(err) { fail(err && err.message); });
+  }
+
+  function helperNeedsTopup() {
+    return !!(helperStatus && helperStatus.configured && !helperStatus.funded && !helperStatus.free);
+  }
+
+  function helperModalOpen() {
+    var view = document.getElementById('ask-view');
+    return !!(view && view.classList.contains('open'));
+  }
+
+  function syncCmdBarHelperUI() {
+    var inp = document.getElementById('cmd-input');
+    var bar = document.getElementById('cmd-bar');
+    var askBtn = document.getElementById('cmd-ask');
+    var ready = !!(helperStatus && helperStatus.ready);
+    var needsTopup = helperNeedsTopup();
+    var aName = getAssistantName();
+    var aTitle = getAssistantTitle();
+    var askPhrase = aName.toLowerCase() === 'assistant' ? 'ask AI' : ('ask ' + aName);
+    if (bar) bar.classList.toggle('helper-ready', ready);
+    if (inp) {
+      inp.placeholder = ready
+        ? ('Search apps, people, notes, or ' + askPhrase + '\u2026')
+        : 'Search apps, people, commands, or math\u2026';
+      inp.setAttribute('aria-label', ready
+        ? ('Search apps, people, notes, commands, or ' + aTitle)
+        : 'Search apps, people, commands, or math');
+    }
+    if (askBtn) {
+      var q = helperUtil.stripQuestionPrefix(cmdQuery);
+      if (ready && q) {
+        askBtn.textContent = 'Ask';
+        askBtn.title = aTitle + ' (Shift+Enter)';
+        askBtn.style.display = '';
+      } else if (needsTopup && q) {
+        askBtn.textContent = 'Top up';
+        askBtn.title = 'Armillary balance is empty. Click to top up.';
+        askBtn.style.display = '';
+      } else {
+        askBtn.style.display = 'none';
+      }
+    }
+  }
+
+  function updateTokenMeterUI() {
+    var meter = document.getElementById('ask-token-meter');
+    if (!meter) return;
+    meter.textContent = helperUtil.formatTokenCount(helperSessionUsage.total, helperSessionUsage.estimated);
+    if (helperSessionUsage.turns > 0) {
+      var approx = helperSessionUsage.estimated ? ' (estimated)' : '';
+      meter.title = 'Session tokens' + approx + ': ' +
+        helperSessionUsage.prompt + ' prompt + ' +
+        helperSessionUsage.completion + ' completion = ' +
+        helperSessionUsage.total + ' total across ' +
+        helperSessionUsage.turns + (helperSessionUsage.turns === 1 ? ' turn' : ' turns');
+    } else {
+      meter.title = 'Session token usage';
+    }
+  }
+
+  function recordTurnUsage(usage, promptText, answerText) {
+    if (usage && typeof usage === 'object' && (Number(usage.total_tokens) > 0 || Number(usage.prompt_tokens) > 0 || Number(usage.completion_tokens) > 0)) {
+      var p = Number(usage.prompt_tokens) || 0;
+      var c = Number(usage.completion_tokens) || 0;
+      var tot = Number(usage.total_tokens) || (p + c);
+      helperSessionUsage.prompt += p;
+      helperSessionUsage.completion += c;
+      helperSessionUsage.total += tot;
+      helperSessionUsage.turns += 1;
+    } else {
+      var ep = helperUtil.estimateTokens(promptText);
+      var ec = helperUtil.estimateTokens(answerText);
+      helperSessionUsage.prompt += ep;
+      helperSessionUsage.completion += ec;
+      helperSessionUsage.total += (ep + ec);
+      helperSessionUsage.estimated = true;
+      helperSessionUsage.turns += 1;
+    }
+    updateTokenMeterUI();
+  }
+
+  function updateHelperBalanceUI() {
+    var pill = document.getElementById('helper-balance');
+    var dockPill = document.getElementById('ask-usage-pill');
+    var chip = document.getElementById('ask-model-chip');
+    var meta = document.getElementById('helper-meta');
+    var tone = helperUtil.balanceTone(helperStatus);
+    if (dockPill) {
+      dockPill.className = 'ask-usage-pill' +
+        (tone === 'free' ? ' is-free' : (tone === 'low' ? ' is-low' : (tone === 'empty' ? ' is-empty' : ' is-ok')));
+    }
+    if (pill) {
+      var hasInfo = !!(helperStatus && (helperStatus.configured || helperStatus.balance_text || helperStatus.free));
+      if (hasInfo) {
+        var label = helperStatus.free
+          ? 'Free'
+          : (helperStatus.balance_text || helperUtil.formatMicroUsd(helperStatus.balance_micro, false));
+        pill.textContent = label;
+        pill.className = 'helper-balance ask-usage-bal' +
+          (tone === 'free' ? ' is-free' : (tone === 'low' ? ' is-low' : (tone === 'empty' ? ' is-empty' : '')));
+        var detail = helperStatus.free
+          ? 'Self-hosted Armillary inference (no charge)'
+          : ('Armillary balance' + (helperStatus.vendor ? (' via ' + helperStatus.vendor) : '') + (helperStatus.mode && helperStatus.mode !== 'none' ? (' (' + helperStatus.mode + ')') : ''));
+        pill.title = detail + ' (open Armillary)';
+        pill.style.display = '';
+      } else if (helperStatusLoaded) {
+        pill.textContent = 'No AI configured';
+        pill.className = 'helper-balance ask-usage-bal is-empty';
+        pill.title = 'Open Armillary to configure AI inference';
+        pill.style.display = '';
+      } else {
+        pill.style.display = 'none';
+      }
+    }
+    var mod = helperLastModel || (helperStatus && helperStatus.model) || '';
+    if (chip) {
+      if (mod) {
+        chip.textContent = mod;
+        chip.style.display = '';
+      } else {
+        chip.style.display = 'none';
+      }
+    }
+    if (meta) {
+      var left = 'Read-only ship guide' + (mod ? (' \u00b7 ' + esc(mod)) : '');
+      meta.innerHTML = '<span>' + left + '</span><span>Enter to send \u00b7 Shift+Enter for new line</span>';
+    }
+    updateTokenMeterUI();
+    syncHelperTopupControls();
+  }
+
+  function applyHelperStatus(st) {
+    if (!st || typeof st !== 'object') return;
+    helperStatusLoaded = true;
+    var balMicro = typeof st.balance_micro === 'number' ? st.balance_micro : 0;
+    var free = !!st.free;
+    var configured = !!st.configured;
+    if (typeof st.assistant_name === 'string' && st.assistant_name.trim()) {
+      helperServerDefaultName = helperUtil.cleanAssistantName(st.assistant_name);
+    }
+    helperStatus = {
+      ready: !!st.ready,
+      configured: configured,
+      funded: !!st.funded,
+      free: free,
+      low_balance: typeof st.low_balance === 'boolean' ? st.low_balance : (!free && configured && balMicro < helperUtil.LOW_BALANCE_MICRO),
+      balance_micro: balMicro,
+      balance_text: typeof st.balance_text === 'string' ? st.balance_text : '',
+      mode: typeof st.mode === 'string' ? st.mode : 'none',
+      vendor: typeof st.vendor === 'string' ? st.vendor : '',
+      model: typeof st.model === 'string' ? st.model : '',
+      assistant_name: helperServerDefaultName || 'Assistant',
+      topup_endpoint: helperUtil.safeTopupEndpoint(st.topup_endpoint)
+    };
+    syncAssistantNameUI();
+    updateHelperBalanceUI();
+    if (helperModalOpen() && !helperTurns.length && !helperBusy) renderHelperBody();
+  }
+
+  function loadHelperStatus() {
+    return fetch('/apps/grubbery/helper/status')
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(st) {
+        if (st) applyHelperStatus(st);
+        else { helperStatusLoaded = true; if (helperModalOpen() && !helperTurns.length && !helperBusy) renderHelperBody(); }
+      })
+      .catch(function() { helperStatusLoaded = true; if (helperModalOpen() && !helperTurns.length && !helperBusy) renderHelperBody(); });
+  }
+
+  function refreshArmillaryBalanceLive() {
+    if (!helperStatus || helperStatus.free || !helperStatus.configured) return;
+    fetch('/apps/armillary/api/account?fresh=1')
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(acct) {
+        if (!acct || typeof acct !== 'object') return;
+        if (typeof acct.balance === 'number') {
+          helperStatus.balance_micro = acct.balance;
+          helperStatus.balance_text = helperUtil.formatMicroUsd(acct.balance, !!acct.free);
+          helperStatus.free = !!acct.free;
+          helperStatus.funded = !acct.closed && (helperStatus.free || acct.balance > 0);
+          helperStatus.low_balance = !helperStatus.free && helperStatus.configured && acct.balance < helperUtil.LOW_BALANCE_MICRO;
+          helperStatus.ready = helperStatus.configured && helperStatus.funded;
+          syncCmdBarHelperUI();
+          updateHelperBalanceUI();
+          if (cmdQuery) renderCmdResults();
+          if (helperModalOpen() && !helperTurns.length && !helperBusy) renderHelperBody();
+          if (typeof syncTrinityBar === 'function') syncTrinityBar();
+        }
+      })
+      .catch(function() {});
+  }
+
+  function announceAskStatus(msg) {
+    var el = document.getElementById('ask-live-status');
+    if (el) el.textContent = msg || '';
+  }
+
+  function isAskNearBottom() {
+    var sc = document.getElementById('ask-scroll');
+    if (!sc) return true;
+    return (sc.scrollHeight - sc.scrollTop - sc.clientHeight) < 120;
+  }
+
+  function scrollAskToBottom(force) {
+    var sc = document.getElementById('ask-scroll');
+    if (!sc) return;
+    if (force || isAskNearBottom()) {
+      sc.scrollTop = sc.scrollHeight;
+    }
+  }
+
+  function resizeAskInput() {
+    var inp = document.getElementById('helper-followup');
+    if (!inp || !inp.style) return;
+    inp.style.height = 'auto';
+    if (typeof inp.scrollHeight === 'number' && inp.scrollHeight > 0) {
+      inp.style.height = Math.min(160, Math.max(24, inp.scrollHeight)) + 'px';
+    }
+  }
+
+  function syncComposerControls() {
+    var fInp = document.getElementById('helper-followup');
+    var fBtn = document.getElementById('helper-send');
+    var stopBtn = document.getElementById('ask-stop');
+    var body = document.getElementById('helper-body');
+    if (fInp) fInp.disabled = !helperStatus.ready;
+    if (fBtn) {
+      fBtn.disabled = helperBusy || !helperStatus.ready;
+      fBtn.style.display = helperBusy ? 'none' : '';
+    }
+    if (stopBtn) stopBtn.style.display = helperBusy ? '' : 'none';
+    if (body) body.setAttribute('aria-busy', helperBusy ? 'true' : 'false');
+  }
+
+  function cancelPendingPaint() {
+    if (helperPaintRaf !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(helperPaintRaf);
+    }
+    helperPaintRaf = null;
+  }
+
+  function paintStreamingTurnNow(turn) {
+    if (!helperStreamingEl) {
+      renderHelperBody();
+      return;
+    }
+    var wasNearBottom = isAskNearBottom();
+    if (turn.content) {
+      helperStreamingEl.innerHTML = helperUtil.renderMarkdown(turn.content) +
+        '<span class="ask-cursor" aria-hidden="true"></span>';
+    } else {
+      var mod = turn.model || (helperStatus && helperStatus.model) || '';
+      var label = mod ? ('Streaming from ' + mod + '\u2026') : 'Thinking\u2026';
+      helperStreamingEl.innerHTML = '<div class="helper-loading"><div class="spinner"></div><span>' + esc(label) + '</span></div>';
+    }
+    if (wasNearBottom) scrollAskToBottom(true);
+  }
+
+  function paintStreamingTurn(turn) {
+    if (typeof requestAnimationFrame !== 'function') {
+      paintStreamingTurnNow(turn);
+      return;
+    }
+    if (helperPaintRaf !== null) return;
+    helperPaintRaf = requestAnimationFrame(function() {
+      helperPaintRaf = null;
+      if (turn && turn.streaming) paintStreamingTurnNow(turn);
+    });
+  }
+
+  function renderHelperBody(scrollForce) {
+    cancelPendingPaint();
+    var body = document.getElementById('helper-body');
+    if (!body) return;
+    body.innerHTML = '';
+    helperStreamingEl = null;
+    var aName = getAssistantName();
+    var aTitle = getAssistantTitle();
+
+    helperTurns.forEach(function(t, idx) {
+      if (t.role === 'user') {
+        var uWrap = document.createElement('div');
+        uWrap.className = 'ask-turn ask-turn-user';
+        var q = document.createElement('div');
+        q.className = 'helper-turn-q';
+        q.textContent = t.content;
+        uWrap.appendChild(q);
+        body.appendChild(uWrap);
+      } else if (t.error && !t.content) {
+        var err = document.createElement('div');
+        err.className = 'helper-error';
+        var errMsg = document.createElement('div');
+        errMsg.textContent = t.errorText || t.content;
+        err.appendChild(errMsg);
+        if (t.emptyBalance || t.retryPrompt) {
+          var acts = document.createElement('div');
+          acts.className = 'helper-error-actions';
+          if (t.emptyBalance) {
+            var tu = document.createElement('button');
+            tu.type = 'button';
+            tu.className = 'hdr-btn primary';
+            tu.textContent = 'Top up now';
+            tu.onclick = function() { toggleHelperTopup(true); };
+            acts.appendChild(tu);
+            var armLink = document.createElement('a');
+            armLink.className = 'hdr-btn';
+            armLink.href = '/apps/armillary';
+            armLink.target = '_blank';
+            armLink.rel = 'noopener';
+            armLink.textContent = 'Open Armillary';
+            acts.appendChild(armLink);
+          }
+          if (t.retryPrompt && !helperBusy) {
+            var retryBtn = document.createElement('button');
+            retryBtn.type = 'button';
+            retryBtn.className = 'hdr-btn';
+            retryBtn.textContent = 'Retry';
+            retryBtn.onclick = function() {
+              if (helperBusy || !helperStatus.ready) return;
+              var retryText = t.retryPrompt;
+              if (helperTurns[idx] === t) {
+                helperTurns.splice(idx, 1);
+                if (idx > 0 && helperTurns[idx - 1] && helperTurns[idx - 1].role === 'user' && helperTurns[idx - 1].failed) {
+                  helperTurns.splice(idx - 1, 1);
+                }
+              }
+              askHelper(retryText);
+            };
+            acts.appendChild(retryBtn);
+          }
+          err.appendChild(acts);
+        }
+        body.appendChild(err);
+      } else {
+        var aRow = document.createElement('div');
+        aRow.className = 'ask-turn ask-turn-assistant';
+
+        var av = document.createElement('span');
+        av.className = 'ask-avatar';
+        av.setAttribute('aria-hidden', 'true');
+        av.innerHTML = ASK_SPARKLE_SVG;
+        aRow.appendChild(av);
+
+        var col = document.createElement('div');
+        col.className = 'ask-turn-body';
+
+        var roleHdr = document.createElement('div');
+        roleHdr.className = 'ask-turn-role';
+        roleHdr.textContent = aName;
+        col.appendChild(roleHdr);
+
+        var ans = document.createElement('div');
+        ans.className = 'helper-turn-a';
+        if (t.streaming) {
+          helperStreamingEl = ans;
+          if (t.content) {
+            ans.innerHTML = helperUtil.renderMarkdown(t.content) +
+              '<span class="ask-cursor" aria-hidden="true"></span>';
+          } else {
+            var modLbl = t.model || (helperStatus && helperStatus.model) || '';
+            ans.innerHTML = '<div class="helper-loading"><div class="spinner"></div><span>' +
+              esc(modLbl ? ('Streaming from ' + modLbl + '\u2026') : 'Thinking\u2026') + '</span></div>';
+          }
+        } else {
+          ans.innerHTML = helperUtil.renderMarkdown(t.content) +
+            (t.truncated ? '<div class="helper-trunc-note">Response reached the length limit. Ask a follow-up to continue.</div>' : '') +
+            (t.stopped ? '<div class="helper-trunc-note">Stopped generating.</div>' : '') +
+            (t.errorText ? '<div class="helper-error" style="margin-top:8px"><div>' + esc(t.errorText) + '</div></div>' : '');
+        }
+        col.appendChild(ans);
+
+        if (!t.streaming && t.content) {
+          var foot = document.createElement('div');
+          foot.className = 'ask-turn-foot';
+          var copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'ask-copy-btn';
+          copyBtn.textContent = 'Copy';
+          copyBtn.onclick = function() {
+            if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(t.content).then(function() {
+                copyBtn.textContent = 'Copied';
+                setTimeout(function() { copyBtn.textContent = 'Copy'; }, 1400);
+              }).catch(function() {});
+            }
+          };
+          foot.appendChild(copyBtn);
+          if (t.model) {
+            var mSpan = document.createElement('span');
+            mSpan.textContent = t.model;
+            foot.appendChild(mSpan);
+          }
+          if (t.usage && t.usage.total_tokens) {
+            var uSpan = document.createElement('span');
+            uSpan.textContent = helperUtil.formatTokenCount(t.usage.total_tokens, false);
+            foot.appendChild(uSpan);
+          }
+          col.appendChild(foot);
+        }
+
+        aRow.appendChild(col);
+        body.appendChild(aRow);
+      }
+    });
+
+    if (!helperTurns.length && !helperBusy) {
+      var wel = document.createElement('div');
+      wel.className = 'ask-welcome';
+
+      var mark = document.createElement('div');
+      mark.className = 'ask-welcome-mark';
+      mark.setAttribute('aria-hidden', 'true');
+      mark.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>';
+      wel.appendChild(mark);
+
+      var h2 = document.createElement('h2');
+      h2.textContent = aTitle;
+      wel.appendChild(h2);
+
+      var wp = document.createElement('p');
+      wp.textContent = aTitle + ' how to use your Groundwire ship, find friends, manage permissions, or troubleshoot apps.';
+      wel.appendChild(wp);
+
+      if (!helperStatusLoaded) {
+        var chk = document.createElement('div');
+        chk.className = 'helper-loading';
+        var sp = document.createElement('div');
+        sp.className = 'spinner';
+        var stxt = document.createElement('span');
+        stxt.textContent = 'Checking Armillary status\u2026';
+        chk.appendChild(sp);
+        chk.appendChild(stxt);
+        wel.appendChild(chk);
+      } else if (helperNeedsTopup()) {
+        var note = document.createElement('div');
+        note.className = 'helper-empty-note';
+        note.innerHTML = '<div>Your Armillary balance is <strong>' + esc(helperStatus.balance_text || '$0.00') +
+          '</strong>. Add credit to start chatting with ' + esc(aName) + '.</div>' +
+          '<div class="helper-error-actions"><button type="button" class="hdr-btn primary" onclick="toggleHelperTopup(true)">Top up now</button>' +
+          '<a class="hdr-btn" href="/apps/armillary" target="_blank" rel="noopener">Open Armillary</a></div>';
+        wel.appendChild(note);
+      } else if (!helperStatus.configured) {
+        var uncfg = document.createElement('div');
+        uncfg.className = 'helper-empty-note';
+        uncfg.innerHTML = '<div>Armillary is not configured on this ship yet. Open Armillary to connect an AI vendor or your own model provider.</div>' +
+          '<div class="helper-error-actions"><a class="hdr-btn primary" href="/apps/armillary" target="_blank" rel="noopener">Configure Armillary</a></div>';
+        wel.appendChild(uncfg);
+      } else {
+        var grid = document.createElement('div');
+        grid.className = 'ask-starters';
+        ASK_STARTERS.forEach(function(item) {
+          var card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'ask-starter-card';
+          var st = document.createElement('span');
+          st.className = 'ask-starter-title';
+          st.textContent = item.title;
+          var ss = document.createElement('span');
+          ss.className = 'ask-starter-sub';
+          ss.textContent = item.sub;
+          card.appendChild(st);
+          card.appendChild(ss);
+          card.onclick = function() { askHelper(item.prompt); };
+          grid.appendChild(card);
+        });
+        wel.appendChild(grid);
+      }
+      body.appendChild(wel);
+    }
+
+    syncComposerControls();
+    if (scrollForce !== false) scrollAskToBottom(true);
+  }
+
+  function showAskView(syncUrl) {
+    var appEl = document.getElementById('app');
+    var view = document.getElementById('ask-view');
+    var wasOpen = helperModalOpen();
+    if (!wasOpen) {
+      var act = activeFocusEl();
+      if (act && act !== document.body) helperOpenerEl = act;
+    }
+    if (appEl) appEl.classList.add('is-ask-open');
+    if (view) {
+      view.classList.add('open');
+      view.setAttribute('aria-hidden', 'false');
+    }
+    if (syncUrl !== false && typeof history !== 'undefined' && history && typeof location !== 'undefined' && location) {
+      var p = String(location.pathname || '');
+      if (p === '/apps/grubbery' || p === '/apps/grubbery/') {
+        try {
+          if (history.pushState) history.pushState({ ask: true }, '', '/apps/grubbery/ask');
+          else if (history.replaceState) history.replaceState({ ask: true }, '', '/apps/grubbery/ask');
+        } catch (e) {}
+      }
+    }
+    updateHelperBalanceUI();
+    syncAssistantNameUI();
+  }
+
+  function focusHelperModal(preferTopup) {
+    var cmdInp = document.getElementById('cmd-input');
+    if (cmdInp && document.activeElement === cmdInp) cmdInp.blur();
+    if (preferTopup) {
+      var tInp = document.getElementById('helper-topup-input');
+      if (tInp && !tInp.disabled) { tInp.focus(); return; }
+    }
+    var fInp = document.getElementById('helper-followup');
+    if (fInp && !fInp.disabled && fInp.focus) { fInp.focus(); return; }
+    var view = document.getElementById('ask-view');
+    if (view && view.focus) view.focus();
+  }
+
+  function openHelper(question) {
+    if (helperBusy) return;
+    var q = helperUtil.stripQuestionPrefix(question);
+    if (!q) return;
+    if (helperNeedsTopup()) { openHelperTopup(q); return; }
+    showAskView(true);
+    focusHelperModal(false);
+    askHelper(q);
+  }
+
+  function openAskJake(question, opts) {
+    var q = helperUtil.stripQuestionPrefix(question || '');
+    var prefillOnly = !!(opts && opts.prefillOnly);
+    var syncUrl = !(opts && opts.syncUrl === false);
+    if (helperBusy) {
+      showAskView(syncUrl);
+      return;
+    }
+    if (helperNeedsTopup()) { openHelperTopup(q); return; }
+    if (q && !prefillOnly && helperStatus.ready) { openHelper(q); return; }
+    showAskView(syncUrl);
+    renderHelperBody();
+    var fInp = document.getElementById('helper-followup');
+    if (fInp) {
+      if (q) { fInp.value = q; resizeAskInput(); }
+      if (!fInp.disabled && fInp.focus) fInp.focus();
+      else focusHelperModal(false);
+    } else {
+      focusHelperModal(false);
+    }
+  }
+
+  function openHelperTopup(pendingQuestion) {
+    showAskView(true);
+    toggleHelperTopup(true);
+    var fInp = document.getElementById('helper-followup');
+    if (fInp && pendingQuestion) {
+      fInp.value = pendingQuestion;
+      resizeAskInput();
+    }
+    renderHelperBody();
+    focusHelperModal(true);
+  }
+
+  function newAskChat() {
+    if (helperBusy) stopHelperStream();
+    helperTurns = [];
+    helperLastModel = '';
+    helperSessionUsage = { prompt: 0, completion: 0, total: 0, estimated: false, turns: 0 };
+    updateHelperBalanceUI();
+    renderHelperBody();
+    focusHelperModal(false);
+  }
+
+  function askFromCmdBar() {
+    if (helperBusy) return;
+    var q = helperUtil.stripQuestionPrefix(cmdQuery);
+    if (!q) return;
+    var ready = !!(helperStatus && helperStatus.ready);
+    var needsTopup = helperNeedsTopup();
+    if (!ready && !needsTopup) return;
+    resetCmdSearch(false);
+    if (ready) openHelper(q);
+    else openHelperTopup(q);
+  }
+
+  function submitHelperFollowup(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    var fInp = document.getElementById('helper-followup');
+    if (!fInp || helperBusy || !helperStatus.ready) return;
+    var q = helperUtil.stripQuestionPrefix(fInp.value);
+    if (!q) return;
+    fInp.value = '';
+    resizeAskInput();
+    askHelper(q);
+  }
+
+  function stopHelperStream() {
+    if (!helperBusy) return;
+    helperReqSeq++;
+    helperBusy = false;
+    cancelPendingPaint();
+    if (helperAbort) {
+      try { helperAbort.abort(); } catch (e) {}
+      helperAbort = null;
+    }
+    if (helperStreamReader) {
+      try { helperStreamReader.cancel(); } catch (e) {}
+      helperStreamReader = null;
+    }
+    var last = helperTurns.length ? helperTurns[helperTurns.length - 1] : null;
+    var prev = helperTurns.length >= 2 ? helperTurns[helperTurns.length - 2] : null;
+    if (last && last.role === 'assistant' && last.streaming) {
+      last.streaming = false;
+      if (last.content) {
+        last.stopped = true;
+        recordTurnUsage(null, (prev && prev.role === 'user') ? prev.content : '', last.content);
+        refreshArmillaryBalanceLive();
+      } else {
+        helperTurns.pop();
+        if (prev && prev.role === 'user') {
+          var removed = helperTurns.pop();
+          var fInp = document.getElementById('helper-followup');
+          if (fInp && !fInp.value.trim() && removed && removed.content) {
+            fInp.value = removed.content;
+            resizeAskInput();
+          }
+        }
+      }
+    }
+    announceAskStatus('Stopped generating.');
+    renderHelperBody();
+    focusHelperModal(false);
+  }
+
+  function decodeBytesChunk(val, decoder) {
+    if (typeof val === 'string') return val;
+    if (decoder) return decoder.decode(val, { stream: true });
+    if (val && typeof val.length === 'number') {
+      var s = '';
+      for (var i = 0; i < val.length; i++) s += String.fromCharCode(val[i]);
+      return s;
+    }
+    return '';
+  }
+
+  function askHelper(question) {
+    if (helperBusy) return;
+    var prior = helperUtil.buildPriorHistory(helperTurns);
+    var userTurn = { role: 'user', content: question };
+    var assistantTurn = {
+      role: 'assistant',
+      content: '',
+      streaming: true,
+      model: (helperStatus && helperStatus.model) || '',
+      usage: null
+    };
+    helperTurns.push(userTurn);
+    helperTurns.push(assistantTurn);
+    helperBusy = true;
+    var seq = ++helperReqSeq;
+    var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    helperAbort = ctrl;
+    helperStreamReader = null;
+    announceAskStatus(getAssistantName() + ' is responding.');
+    renderHelperBody();
+
+    var payload = JSON.stringify({ prompt: question, history: prior });
+
+    function finishError(msg, emptyBalance) {
+      if (seq !== helperReqSeq) return;
+      var wasNear = isAskNearBottom();
+      helperBusy = false;
+      helperAbort = null;
+      helperStreamReader = null;
+      cancelPendingPaint();
+      assistantTurn.streaming = false;
+      if (assistantTurn.content) {
+        assistantTurn.errorText = msg;
+        recordTurnUsage(null, question, assistantTurn.content);
+        refreshArmillaryBalanceLive();
+      } else {
+        userTurn.failed = true;
+        assistantTurn.error = true;
+        assistantTurn.errorText = msg;
+        assistantTurn.emptyBalance = !!emptyBalance;
+        assistantTurn.retryPrompt = question;
+      }
+      announceAskStatus(msg || 'Request failed.');
+      renderHelperBody(wasNear);
+      var fInp = document.getElementById('helper-followup');
+      if (fInp && !fInp.disabled && fInp.focus) fInp.focus();
+    }
+
+    function finishSuccess(answerText, modelName, truncated, usageObj) {
+      if (seq !== helperReqSeq) return;
+      var wasNear = isAskNearBottom();
+      helperBusy = false;
+      helperAbort = null;
+      helperStreamReader = null;
+      cancelPendingPaint();
+      assistantTurn.streaming = false;
+      if (typeof answerText === 'string' && answerText) assistantTurn.content = answerText;
+      if (modelName) {
+        assistantTurn.model = modelName;
+        helperLastModel = modelName;
+      }
+      assistantTurn.truncated = !!truncated;
+      assistantTurn.usage = usageObj || null;
+      recordTurnUsage(usageObj, question, assistantTurn.content);
+      updateHelperBalanceUI();
+      refreshArmillaryBalanceLive();
+      announceAskStatus('Response complete.');
+      renderHelperBody(wasNear);
+      var fInp = document.getElementById('helper-followup');
+      if (fInp && !fInp.disabled && fInp.focus) fInp.focus();
+    }
+
+    function handleJsonFallback(r) {
+      return r.json().catch(function() { return {}; }).then(function(data) {
+        if (seq !== helperReqSeq) return;
+        data = data || {};
+        if (data.status) applyHelperStatus(data.status);
+        if (r.ok && data.answer) {
+          finishSuccess(data.answer, data.model || '', !!data.truncated, data.usage || null);
+        } else {
+          finishError(data.error || ('Request failed (' + r.status + ').'), r.status === 402);
+        }
+      });
+    }
+
+    function handleSseStream(r) {
+      var reader = r.body.getReader();
+      helperStreamReader = reader;
+      var decoder = (typeof TextDecoder === 'function') ? new TextDecoder('utf-8') : null;
+      var sseBuf = '';
+      var finished = false;
+      var lastModel = assistantTurn.model;
+      var lastTrunc = false;
+      var lastUsage = null;
+
+      function closeReader() {
+        if (helperStreamReader === reader) helperStreamReader = null;
+        try { reader.cancel(); } catch (e) {}
+      }
+
+      function handleEvent(ev) {
+        if (finished || seq !== helperReqSeq) return;
+        var d = (ev && ev.data && typeof ev.data === 'object') ? ev.data : {};
+        if (ev.event === 'meta') {
+          if (d.model) {
+            lastModel = d.model;
+            assistantTurn.model = d.model;
+            helperLastModel = d.model;
+          }
+          if (d.assistant_name) {
+            helperServerDefaultName = helperUtil.cleanAssistantName(d.assistant_name);
+            helperStatus.assistant_name = helperServerDefaultName;
+          }
+          updateHelperBalanceUI();
+          paintStreamingTurn(assistantTurn);
+        } else if (ev.event === 'delta') {
+          var piece = typeof d.text === 'string'
+            ? d.text
+            : (typeof ev.data === 'string' && ev.data.trim().charAt(0) !== '{' ? ev.data : '');
+          if (piece) {
+            assistantTurn.content += piece;
+            paintStreamingTurn(assistantTurn);
+          }
+        } else if (ev.event === 'done') {
+          finished = true;
+          closeReader();
+          if (d.status) applyHelperStatus(d.status);
+          if (d.model) lastModel = d.model;
+          if (d.truncated) lastTrunc = true;
+          if (d.usage) lastUsage = d.usage;
+          if (assistantTurn.content) {
+            finishSuccess(assistantTurn.content, lastModel, lastTrunc, lastUsage);
+          } else {
+            finishError('The assistant stream ended before returning an answer.', false);
+          }
+        } else if (ev.event === 'error') {
+          finished = true;
+          closeReader();
+          if (d.status) applyHelperStatus(d.status);
+          finishError(d.error || 'Streaming failed.', Number(d.code) === 402);
+        }
+      }
+
+      function pump() {
+        return reader.read().then(function(step) {
+          if (finished || seq !== helperReqSeq) {
+            closeReader();
+            return;
+          }
+          if (step && step.value) {
+            var txt = decodeBytesChunk(step.value, decoder);
+            var parsed = helperUtil.parseSseFrames(sseBuf, txt);
+            sseBuf = parsed.rest;
+            for (var i = 0; i < parsed.events.length; i++) {
+              if (finished || seq !== helperReqSeq) break;
+              handleEvent(parsed.events[i]);
+            }
+          }
+          if (finished || seq !== helperReqSeq) return;
+          if (!step || step.done) {
+            if (decoder) {
+              var tail = decoder.decode();
+              if (tail) sseBuf += tail;
+            }
+            if (sseBuf && sseBuf.trim()) {
+              var finalParsed = helperUtil.parseSseFrames(sseBuf + '\n\n', '');
+              for (var j = 0; j < finalParsed.events.length; j++) {
+                if (finished || seq !== helperReqSeq) break;
+                handleEvent(finalParsed.events[j]);
+              }
+            }
+            if (!finished && seq === helperReqSeq) {
+              if (assistantTurn.content) {
+                finishSuccess(assistantTurn.content, lastModel, lastTrunc, lastUsage);
+              } else {
+                finishError('The assistant stream ended before returning an answer.', false);
+              }
+            }
+            return;
+          }
+          return pump();
+        }, function(err) {
+          if (err && err.name === 'AbortError') return;
+          var netErr = new Error('Connection interrupted while streaming the answer.');
+          netErr._isNet = true;
+          throw netErr;
+        });
+      }
+      return pump();
+    }
+
+    var reqOpts = {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream, application/json'
+      },
+      body: payload
+    };
+    if (ctrl) reqOpts.signal = ctrl.signal;
+
+    fetch('/apps/grubbery/helper/stream', reqOpts)
+      .catch(function(err) {
+        if (err && err.name === 'AbortError') throw err;
+        var netErr = new Error('Could not reach your ship to answer that question.');
+        netErr._isNet = true;
+        throw netErr;
+      })
+      .then(function(r) {
+        if (seq !== helperReqSeq) return;
+        if (r && r.status === 404) {
+          var fallbackOpts = {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload
+          };
+          if (ctrl) fallbackOpts.signal = ctrl.signal;
+          return fetch('/apps/grubbery/helper/ask', fallbackOpts)
+            .catch(function(err) {
+              if (err && err.name === 'AbortError') throw err;
+              var netErr = new Error('Could not reach your ship to answer that question.');
+              netErr._isNet = true;
+              throw netErr;
+            })
+            .then(handleJsonFallback);
+        }
+        var ct = (r && r.headers && typeof r.headers.get === 'function')
+          ? String(r.headers.get('content-type') || '').toLowerCase()
+          : '';
+        if (r && r.ok && ct.indexOf('text/event-stream') >= 0 && r.body && typeof r.body.getReader === 'function') {
+          return handleSseStream(r);
+        }
+        return handleJsonFallback(r);
+      })
+      .catch(function(err) {
+        if (seq !== helperReqSeq) return;
+        if (err && err.name === 'AbortError') return;
+        finishError((err && err._isNet) ? err.message : 'Something went wrong while displaying the response.', false);
+      });
+  }
+
+  function closeHelperNow(fromPopstate) {
+    if (helperBusy) stopHelperStream();
+    // Keep any active checkout poll or payment watch alive so leaving chat
+    // while paying in another tab still opens checkout and updates balance.
+    helperTopupOpen = false;
+    syncHelperTopupControls();
+    var appEl = document.getElementById('app');
+    var view = document.getElementById('ask-view');
+    if (appEl) appEl.classList.remove('is-ask-open');
+    if (view) {
+      view.classList.remove('open');
+      view.setAttribute('aria-hidden', 'true');
+    }
+    if (!fromPopstate && typeof history !== 'undefined' && history && typeof location !== 'undefined' && location) {
+      var p = String(location.pathname || '');
+      if (p === '/apps/grubbery/ask' || p === '/apps/grubbery/chat') {
+        try {
+          if (history.state && history.state.ask && typeof history.back === 'function') {
+            history.back();
+          } else if (history.replaceState) {
+            history.replaceState(null, '', '/apps/grubbery');
+          }
+        } catch (e) {}
+      }
+    }
+    var opener = helperOpenerEl;
+    helperOpenerEl = null;
+    if (opener && opener.focus) {
+      try { opener.focus(); } catch (e) {}
+    }
+  }
+
+  function wireAskComposer() {
+    var inp = document.getElementById('helper-followup');
+    if (!inp || !inp.addEventListener) return;
+    inp.addEventListener('input', resizeAskInput);
+    inp.addEventListener('keydown', function(e) {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitHelperFollowup(e);
+      }
+    });
+  }
+
+  function queryParam(name) {
+    if (typeof location === 'undefined' || !location || !location.search) return '';
+    if (typeof URLSearchParams === 'function') {
+      try {
+        var v = new URLSearchParams(location.search).get(name);
+        return v == null ? '' : v;
+      } catch (e) {}
+    }
+    var raw = String(location.search).replace(/^\?/, '').split('&');
+    for (var i = 0; i < raw.length; i++) {
+      var part = raw[i];
+      if (!part) continue;
+      var eq = part.indexOf('=');
+      var rawK = eq >= 0 ? part.slice(0, eq) : part;
+      var rawV = eq >= 0 ? part.slice(eq + 1) : '';
+      try {
+        if (decodeURIComponent(rawK.replace(/\+/g, ' ')) === name) {
+          return decodeURIComponent(rawV.replace(/\+/g, ' '));
+        }
+      } catch (e) {}
+    }
+    return '';
+  }
+
+  function stripQueryParamFromUrl(targetPath) {
+    if (typeof history === 'undefined' || !history || !history.replaceState || typeof location === 'undefined' || !location) return;
+    var pathOut = targetPath || String(location.pathname || '/apps/grubbery');
+    var nextSearch = '';
+    if (location.search) {
+      if (typeof URLSearchParams === 'function') {
+        try {
+          var sp = new URLSearchParams(location.search);
+          sp.delete('q');
+          var s = sp.toString();
+          nextSearch = s ? ('?' + s) : '';
+        } catch (e) { nextSearch = ''; }
+      }
+    }
+    try { history.replaceState(null, '', pathOut + nextSearch); } catch (e) {}
+  }
+
+  function handleAskRoute() {
+    if (typeof location === 'undefined' || !location) return;
+    var p = String(location.pathname || '').replace(/\/+$/, '').toLowerCase();
+    var h = String(location.hash || '').toLowerCase();
+    var qParam = queryParam('q');
+    if (p === '/apps/grubbery/ask' || p === '/apps/grubbery/chat') {
+      openAskJake(qParam, { prefillOnly: true, syncUrl: false });
+      if (qParam) stripQueryParamFromUrl(location.pathname);
+      return;
+    }
+    if (h === '#ask' || h === '#chat') {
+      openAskJake(qParam, { prefillOnly: true, syncUrl: false });
+      stripQueryParamFromUrl('/apps/grubbery/ask');
+    }
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('hashchange', handleAskRoute);
+    window.addEventListener('popstate', function() {
+      if (typeof location === 'undefined' || !location) return;
+      var p = String(location.pathname || '').replace(/\/+$/, '').toLowerCase();
+      if (p === '/apps/grubbery/ask' || p === '/apps/grubbery/chat') {
+        if (!helperModalOpen()) openAskJake('', { prefillOnly: true, syncUrl: false });
+      } else if (helperModalOpen()) {
+        closeHelperNow(true);
+      }
+    });
+  }
+  document.addEventListener('keydown', function(e) {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key !== 'Escape') return;
+    if (hasTopOverlayOpen()) {
+      var prof = document.getElementById('profile-backdrop');
+      if (prof && prof.classList.contains('open')) { closeProfileNow(); return; }
+      var me = document.getElementById('me-backdrop');
+      if (me && me.classList.contains('open')) { closeMeNow(); return; }
+      var bell = document.getElementById('bell-backdrop');
+      if (bell && bell.classList.contains('open')) { closeBellNow(); return; }
+      var get = document.getElementById('get-backdrop');
+      if (get && get.classList.contains('open')) { closeAddNow(); return; }
+      return;
+    }
+    if (helperModalOpen()) {
+      e.preventDefault();
+      if (helperTopupOpen) toggleHelperTopup(false);
+      else if (helperBusy) stopHelperStream();
+      else closeHelperNow();
+    }
+  });
+  wireAskComposer();
+  handleAskRoute();
+
   loadTiles();
   loadHeaderMeta();
+  loadHelperStatus();
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) loadHelperStatus();
+  });
 
   // Quick-jump command bar: Cmd/Ctrl+K or '/' focuses, live filters tiles
   // and utilities, Enter launches the first visible match.
@@ -2847,15 +4582,29 @@ var API='/grubbery/api';var BALL='apps/shell'; // local tiles live in the shell'
       if (e.key === 'Escape') {
         if (cmdQuery) { clearCmdSearch(); } else { inp.blur(); }
       } else if (e.key === 'Enter' && cmdQuery) {
+        var canPrompt = (helperStatus && helperStatus.ready) || helperNeedsTopup();
+        var forceAsk = (e.shiftKey || e.metaKey || e.ctrlKey) || helperUtil.isExplicitQuestion(cmdQuery);
+        var qText = helperUtil.stripQuestionPrefix(cmdQuery);
+        if (forceAsk && canPrompt && qText) {
+          e.preventDefault();
+          clearCmdSearch();
+          openAskJake(qText);
+          return;
+        }
         var first = tilesDiv.querySelector('.tile .tile-link');
         if (first && first.href && safeUrl(first.href)) {
           window.open(first.href, '_blank', 'noopener');
+        } else if (canPrompt && qText) {
+          e.preventDefault();
+          clearCmdSearch();
+          openAskJake(qText);
         }
       }
     });
     document.addEventListener('keydown', function(e) {
       var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
       var inField = tag === 'input' || tag === 'textarea' || tag === 'select';
+      if (helperModalOpen()) return;
       if (((e.metaKey || e.ctrlKey) && e.key && e.key.toLowerCase() === 'k') || (e.key === '/' && !inField)) {
         e.preventDefault();
         inp.focus();
