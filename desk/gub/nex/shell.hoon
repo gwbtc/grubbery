@@ -35,10 +35,11 @@
 /&  notif-bundle   /lib/notifications-bundle/
 ::  contacts: the page of the people record (lib/shell/contacts), at
 ::  /grubbery/contacts
-/&  contacts-icon  shell/ui/contacts/icon.svg
-/&  contacts-html  shell/ui/contacts/index.html
-/&  contacts-js    shell/ui/contacts/app.js
-/&  contacts-css   shell/ui/contacts/style.css
+/&  contacts-icon       shell/ui/contacts/icon.svg
+/&  contacts-html       shell/ui/contacts/index.html
+/&  contacts-import-js  shell/ui/contacts/import.js
+/&  contacts-js         shell/ui/contacts/app.js
+/&  contacts-css        shell/ui/contacts/style.css
 ::  tools: the MCP endpoint (lib/shell/mcp), its page at /grubbery/tools
 ::  on the kit (tab-group, modal-dialog), and its tools nexus seeded
 ::  from the tool bundle
@@ -97,6 +98,7 @@
           [%over %& [/ui/peers %'panes.js'] [[/ %mime] peers-panes-js]]
           [%fall %| /ui/contacts empty-dir:loader]
           [%over %& [/ui/contacts %'index.html'] [[/ %mime] contacts-html]]
+          [%over %& [/ui/contacts %'import.js'] [[/ %mime] contacts-import-js]]
           [%over %& [/ui/contacts %'app.js'] [[/ %mime] contacts-js]]
           [%over %& [/ui/contacts %'style.css'] [[/ %mime] contacts-css]]
           [%over %& [/ui/contacts %'icon.svg'] [[/ %mime] contacts-icon]]
@@ -253,6 +255,7 @@
           [%fall %& [/contacts %'main.sig'] [[/ %sig] ~]]
           [%fall %| /contacts/profiles empty-dir:loader]
           [%fall %| /contacts/overlays empty-dir:loader]
+          [%fall %| /contacts/book empty-dir:loader]
           ::  /contacts/share/<group>/profile.json: the profile we publish
           ::  to that usergroup. The group derivation grants a peek per
           ::  facet, so the weir is what publishes it.
