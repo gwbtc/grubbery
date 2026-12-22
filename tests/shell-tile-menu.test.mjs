@@ -451,7 +451,7 @@ function createHarness({ tiles = [], desks = [], fetchOverride = null } = {}) {
       if (custom !== undefined) return custom;
     }
     if (url === '/grubbery/inbox/notifications.json') return jsonRes([]);
-    if (url === '/apps/grubbery/launcher.json') return jsonRes({ 'hide-solo-suites': true });
+    if (url === '/apps/grubbery/launcher.json') return jsonRes({ pinned: currentTiles.map((t) => t.name) });
     if (url === '/grubbery/tiles/tiles.json') return jsonRes(currentTiles.map((t) => ({ ...t })));
     if (url === '/apps/grubbery/asks.json') return jsonRes({});
     if (url === '/apps/grubbery/approved.json') return jsonRes({});
@@ -676,18 +676,34 @@ test('installed desk app tile menu includes Hide app and Uninstall app', async (
     items.map((el) => ({ action: el.dataset.action, label: el.textContent })),
     [
       { action: 'details', label: 'View details' },
+      { action: 'pin', label: 'Unpin from Home' },
       { action: 'move', label: 'Move to Utilities' },
       { action: 'hide', label: 'Hide app' },
       { action: 'uninstall', label: 'Uninstall app' },
     ]
   );
-  assert.equal(items[3].classList.contains('danger'), true);
+  assert.equal(items[4].classList.contains('danger'), true);
 
   // Clicking the trigger button a second time toggles the menu closed
   btn.click();
   assert.equal(h.doc.getElementById('tile-menu'), null);
   assert.equal(tile.classList.contains('menu-open'), false);
   assert.equal(btn.getAttribute('aria-expanded'), 'false');
+
+  // Clicking "Unpin from Home" invokes togglePinTile and persists updated pinned list
+  btn.click();
+  const unpinItem = h.doc.getElementById('tile-menu').querySelector('[data-action="pin"]');
+  assert.ok(unpinItem);
+  unpinItem.click();
+  await h.flush();
+  assert.equal(h.doc.querySelector('[data-tile="calendar"]'), null, 'unpinning removes tile from Home pinned grid');
+  const launcherPost = h.requests.find((r) => r.url === '/grubbery/tiles/launcher' && r.method === 'POST');
+  assert.ok(launcherPost, 'clicking Unpin from Home persists via /grubbery/tiles/launcher');
+  assert.ok(!launcherPost.body.pinned.includes('calendar'));
+
+  // Hidden tiles omit the Pin/Unpin action in tileMenuItems
+  const hiddenActions = h.sandbox.tileMenuItems({ name: 'secret', title: 'Secret', kind: 'app', hidden: true, href: '/apps/secret' }).map((it) => it.action);
+  assert.ok(!hiddenActions.includes('pin'), 'hidden tiles must not offer Pin/Unpin action');
 });
 
 test('right-clicking an app tile opens its context menu at pointer coordinates', async () => {
@@ -704,7 +720,7 @@ test('right-clicking an app tile opens its context menu at pointer coordinates',
   assert.equal(menu.style.top, '240px');
   assert.deepEqual(
     menu.querySelectorAll('.tile-menu-item').map((el) => el.textContent),
-    ['View details', 'Move to Utilities', 'Hide app', 'Uninstall app']
+    ['View details', 'Unpin from Home', 'Move to Utilities', 'Hide app', 'Uninstall app']
   );
 
   // Escape closes menu and restores focus to the trigger button
@@ -739,28 +755,28 @@ test('built-in, docket, pinned-link, and /apps/shell tiles expose only valid act
   const h = createHarness({ tiles: SAMPLE_TILES });
   await h.flush();
 
-  // Built-in grubbery tile (Forge): Hide app, no Uninstall
+  // Built-in grubbery tile (Forge): Unpin + Hide app, no Uninstall
   const forgeTile = h.doc.querySelector('[data-tile="forge"]');
   forgeTile.querySelector('.tile-menu-btn').click();
   assert.deepEqual(
     h.doc.getElementById('tile-menu').querySelectorAll('.tile-menu-item').map((el) => el.textContent),
-    ['View details', 'Move to Utilities', 'Hide app']
+    ['View details', 'Unpin from Home', 'Move to Utilities', 'Hide app']
   );
 
-  // Classic docket tile (Groups): Hide app, no Uninstall
+  // Classic docket tile (Groups): Unpin + Hide app, no Uninstall
   const docketTile = h.doc.querySelector('[data-tile="groups"]');
   docketTile.querySelector('.tile-menu-btn').click();
   assert.deepEqual(
     h.doc.getElementById('tile-menu').querySelectorAll('.tile-menu-item').map((el) => el.textContent),
-    ['View details', 'Move to Utilities', 'Hide app']
+    ['View details', 'Unpin from Home', 'Move to Utilities', 'Hide app']
   );
 
-  // Pinned link tile: View details, Edit, Hide tile, Delete tile
+  // Pinned link tile: View details, Unpin from Home, Edit, Move, Hide tile, Delete tile
   const linkTile = h.doc.querySelector('[data-tile="tile-docs"]');
   linkTile.querySelector('.tile-menu-btn').click();
   assert.deepEqual(
     h.doc.getElementById('tile-menu').querySelectorAll('.tile-menu-item').map((el) => el.textContent),
-    ['View details', 'Edit', 'Move to Utilities', 'Hide tile', 'Delete tile']
+    ['View details', 'Unpin from Home', 'Edit', 'Move to Utilities', 'Hide tile', 'Delete tile']
   );
 
   // Guardrail: /apps/shell root is never uninstallable
@@ -790,23 +806,16 @@ test('Hide app and Unhide app actions post to /grubbery/tiles/visibility and ref
   assert.ok(visPost, 'posted to /grubbery/tiles/visibility');
   assert.deepEqual(visPost.body, { name: 'lattice/lattice.json', hidden: true });
 
-  // Lattice is gone from normal grid and Hidden button reflects 2 hidden tiles (Chat + Lattice)
+  // Lattice is gone from pinned Home row once hidden
   assert.equal(h.doc.querySelector('[data-tile="lattice/lattice.json"]'), null);
-  assert.equal(h.doc.getElementById('hidden-btn').textContent, 'Hidden · 2');
 
-  // Switch to Hidden view -> menu offers Unhide app
-  h.sandbox.toggleHiddenView();
-  const hiddenTile = h.doc.querySelector('[data-tile="lattice/lattice.json"]');
-  assert.ok(hiddenTile, 'hidden tile visible in Hidden view');
-  hiddenTile.querySelector('.tile-menu-btn').click();
-  const unhideBtn = h.doc.getElementById('tile-menu').querySelector('[data-action="hide"]');
-  assert.equal(unhideBtn.textContent, 'Unhide app');
-  unhideBtn.click();
+  // Unhiding via toggleHideTile (wired to 3x3 App Drawer's trinity-unhide event) restores it to pinned Home
+  h.sandbox.toggleHideTile(h.sandbox.tileData['lattice/lattice.json']);
   await h.flush();
 
   const unhidePost = h.requests.filter((r) => r.url === '/grubbery/tiles/visibility')[1];
   assert.deepEqual(unhidePost.body, { name: 'lattice/lattice.json', hidden: false });
-  assert.equal(h.doc.getElementById('hidden-btn').textContent, '← Home');
+  assert.ok(h.doc.querySelector('[data-tile="lattice/lattice.json"]'), 'unhidden pinned tile reappears on Home');
 });
 
 test('Uninstall app confirms with desk name, handles cancel/mismatch, and posts /grubbery/tiles/uninstall', async () => {

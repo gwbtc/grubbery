@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Permissions</title>
   <link rel="icon" type="image/svg+xml" href="/apps/grubbery/icon.svg">
+  <link rel="stylesheet" href="/apps/grubbery/trinity-bar.css">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { height: 100%; overflow: hidden; }
@@ -216,6 +217,7 @@
       </div>
       <span class="flex"></span>
       <span id="pending-badge"></span>
+      <grubbery-trinity active-href="/apps/grubbery/permits" theme="light" no-document-theme></grubbery-trinity>
     </div>
     <div id="loading"></div>
     <div id="legendbar"></div>
@@ -224,7 +226,9 @@
       <div id="main"><div id="cards"></div></div>
     </div>
   </div>
+  <script src="/apps/grubbery/permit-summary.js"></script>
   <script src="/apps/grubbery/push.js"></script>
+  <script src="/apps/grubbery/trinity-bar.js" defer></script>
   <script src="/apps/grubbery/permit-summary.js"></script>
   <script>
     var PS=window.grubberyPermitSummary;
@@ -317,7 +321,7 @@
       return base?base+suf:'';
     }
     // roads presently in force on the weir (active or unmanaged in the overlay)
-    function liveRoads(app){ var w=weirsState[app]||{}, s={}; ['poke','peek','make'].forEach(function(c){ (w[c]||[]).forEach(function(r){ if(r.status==='active'||r.status==='unmanaged')s[r.road]=true; }); }); return s; }
+    function liveRoads(app){ var w=weirsState[app]||{}, s={}; ['poke','peek','make'].forEach(function(c){ (w[c]||[]).forEach(function(r){ if(r.status==='active'||r.status==='unmanaged')s[roadOf(r.road)]=true; }); }); return s; }
     // ---- consent checklist ----
     function checklistHTML(a){
       var prior=approvedState[a.app], gset=null, pdset=null;

@@ -96,4 +96,89 @@
     (expect-eq:test !>('app') !>((normalize-kind:tiles %terminal '')))
     (expect-eq:test !>('experiment') !>((normalize-kind:tiles %lab 'experiment')))
   ==
+::  +test-tile-vis-and-suspended-defaults: suspended apps default hidden and respect overrides
+::
+++  test-tile-vis-and-suspended-defaults
+  |.  ^-  tang
+  =/  legacy=tile-vis:tiles
+    (parse-tile-vis:tiles `[%a ~[s+'old-hidden']])
+  =/  unhid=tile-vis:tiles
+    (set-tile-vis:tiles legacy 'groups' %.n)
+  =/  rehid=tile-vis:tiles
+    (set-tile-vis:tiles unhid 'groups' %.y)
+  =/  roundtrip=tile-vis:tiles
+    (parse-tile-vis:tiles `(encode-tile-vis:tiles unhid))
+  ;:  weld
+    ::  suspended app with no override defaults to hidden
+    (expect-eq:test !>(%.y) !>((is-tile-hidden:tiles legacy 'groups' %.y)))
+    ::  live app with no override defaults to visible
+    (expect-eq:test !>(%.n) !>((is-tile-hidden:tiles legacy 'groups' %.n)))
+    ::  legacy hidden tile stays hidden
+    (expect-eq:test !>(%.y) !>((is-tile-hidden:tiles legacy 'old-hidden' %.n)))
+    ::  explicit unhide overrides suspended default and round-trips through JSON
+    (expect-eq:test !>(%.n) !>((is-tile-hidden:tiles unhid 'groups' %.y)))
+    (expect-eq:test !>(%.n) !>((is-tile-hidden:tiles roundtrip 'groups' %.y)))
+    (expect-eq:test !>(%.y) !>((is-tile-hidden:tiles roundtrip 'old-hidden' %.n)))
+    ::  re-hiding puts it back in hide
+    (expect-eq:test !>(%.y) !>((is-tile-hidden:tiles rehid 'groups' %.y)))
+  ==
+::  +test-suspended-from-pikes: %dead and %held desks are suspended, %live are not
+::
+++  test-suspended-from-pikes
+  |.  ^-  tang
+  =/  pikes=(map desk [(unit [ship desk]) @uv zest:clay (set weft)])
+    %-  my
+    :~  [%groups [~ 0v1 %dead ~]]
+        [%talk [~ 0v2 %held ~]]
+        [%landscape [~ 0v3 %live ~]]
+    ==
+  =/  susp=(set desk)  (suspended-from-pikes:tiles pikes)
+  ;:  weld
+    (expect-eq:test !>(%.y) !>((~(has in susp) %groups)))
+    (expect-eq:test !>(%.y) !>((~(has in susp) %talk)))
+    (expect-eq:test !>(%.n) !>((~(has in susp) %landscape)))
+    (expect-eq:test !>(~) !>((suspended-from-pikes:tiles 'malformed')))
+  ==
+::  +test-docket-cache-codec: round-trip, TTL expiry, clock skew, bad @ta, malformed JSON
+::
+++  test-docket-cache-codec
+  |.  ^-  tang
+  =/  t0=@da  ~2026.12.19..12.00.00
+  =/  t-fresh=@da  (add t0 ~m1)
+  =/  t-expired=@da  (add t0 ~m2)
+  =/  t-past=@da  (sub t0 ~s1)
+  =/  e1=docket-entry:tiles
+    [%groups 'Groups' 'Chat and spaces' '#111111' '/img.png' '/apps/groups/' 'app' %.n]
+  =/  e2=docket-entry:tiles
+    [%talk 'Talk' 'Old chat' '#222222' '' '/apps/talk/' 'utility' %.y]
+  =/  encoded=json  (encode-docket-cache:tiles t0 ~[e1 e2])
+  =/  encoded-empty=json  (encode-docket-cache:tiles t0 ~)
+  =/  bad-entry=json
+    %-  pairs:enjs:format
+    :~  ['ts' s+(scot %da t0)]
+        :-  'tiles'
+        :-  %a
+        :~  (docket-entry-to-json:tiles e1)
+            (pairs:enjs:format ~[['name' s+'Bad Name!'] ['title' s+'Bad']])
+            (pairs:enjs:format ~[['name' s+''] ['title' s+'Empty']])
+            s+'not-an-object'
+        ==
+    ==
+  =/  bad-tiles-field=json
+    (pairs:enjs:format ~[['ts' s+(scot %da t0)] ['tiles' s+'not-an-array']])
+  ;:  weld
+    ::  valid hit within TTL preserves all fields including suspended flag
+    (expect-eq:test !>(`(unit (list docket-entry:tiles))``~[e1 e2]) !>((parse-docket-cache:tiles encoded t-fresh ~m2)))
+    ::  empty tile list is a valid cache hit
+    (expect-eq:test !>(`(unit (list docket-entry:tiles))``~) !>((parse-docket-cache:tiles encoded-empty t-fresh ~m2)))
+    ::  exact TTL boundary or older is a miss
+    (expect-eq:test !>(`(unit (list docket-entry:tiles))`~) !>((parse-docket-cache:tiles encoded t-expired ~m2)))
+    ::  future timestamp (clock skew) is a miss, no underflow
+    (expect-eq:test !>(`(unit (list docket-entry:tiles))`~) !>((parse-docket-cache:tiles encoded t-past ~m2)))
+    ::  invalid @ta names and non-object items are dropped while valid entries survive
+    (expect-eq:test !>(`(unit (list docket-entry:tiles))``~[e1]) !>((parse-docket-cache:tiles bad-entry t-fresh ~m2)))
+    ::  non-array tiles field or empty object is a miss
+    (expect-eq:test !>(`(unit (list docket-entry:tiles))`~) !>((parse-docket-cache:tiles bad-tiles-field t-fresh ~m2)))
+    (expect-eq:test !>(`(unit (list docket-entry:tiles))`~) !>((parse-docket-cache:tiles [%o ~] t-fresh ~m2)))
+  ==
 --
