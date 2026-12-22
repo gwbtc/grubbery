@@ -7951,15 +7951,15 @@
       ?~  jump  [& this]
       =/  dest=(unit lane:tarball)  (ball-op-dest endpoint t.site-rest)
       ?~  dest  [& this]
-      =^  caller=rail:tarball  this  (asker-rail src.bowl)
+      =^  caller=rail:tarball  this  (asker-rail who)
       ::  a foreign asker is judged by its computed weir -- its usergroups
       ::  unioned with /public's -- whether or not it has a directory under
       ::  /sys/ames/ships. Having no representative here is not the same as
       ::  having no weir, and the walk alone reads an absent directory as an
       ::  absent filter, which lets a guest through unfiltered.
       =/  pub-ok=?
-        ?:  =(src.bowl our.bowl)  &
-        =/  pw=weir:nexus  (compute-peer-weir src.bowl)
+        ?:  =(who our.bowl)  &
+        =/  pw=weir:nexus  (compute-peer-weir who)
         !?=([~ %|] (filter:nexus u.jump path.caller u.dest `pw))
       [?&(pub-ok (asker-allowed caller u.jump u.dest)) this]
     ?.  gated
