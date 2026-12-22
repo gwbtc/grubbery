@@ -2055,12 +2055,21 @@
     ?~  jot  this
     ?.  ?=(%leaf -.ject.u.jot)  this
     ?:  =(gain.leaf.ject.u.jot flag)  this
-    ::  Rewrite leaf ject with new gain flag
+    ::  Rewrite leaf ject with new gain flag.
+    ::
+    ::  The new leaf goes IN before the old ref is dropped. Both name the
+    ::  same content noun, and the gain flag changes the leaf's hash, so
+    ::  they are two jects over one noun. Dropping first takes the old
+    ::  leaf's refs to zero, which deletes it and drops the noun with it;
+    ::  +put-ject then bumps a ref on a lobe that is gone, and +bump-ref
+    ::  on an absent noun returns the silo unchanged. The file's content
+    ::  was collected and the new leaf named nothing -- quietly, with no
+    ::  bang and no crash. Putting first holds the noun throughout.
     =/  new-leaf=leaf:nexus  leaf.ject.u.jot(gain flag)
-    =.  silo  (~(drop-ject si:nexus silo) lobe.pace.val.u.got)
     =/  [new-jobe=jobe:nexus new-silo=silo:nexus]
       (~(put-ject si:nexus silo) [%leaf new-leaf])
     =.  silo  new-silo
+    =.  silo  (~(drop-ject si:nexus silo) lobe.pace.val.u.got)
     ::  Update hist to point to new ject lobe
     =/  =pace:hist:nexus  ?:(flag [%firm new-jobe] [%temp new-jobe])
     =/  new-hist=hist:nexus
