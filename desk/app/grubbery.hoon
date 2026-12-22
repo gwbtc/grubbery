@@ -9584,7 +9584,7 @@
   ::  own directory too: its per-request grubs live there and send.
   =/  owns
     |=  handler=rail:tarball
-    (is-prefix path.handler path.sender)
+    =(path.handler (prefix:tarball path.handler path.sender))
   ::  a binding held by a handler that no longer exists may be taken
   ::  over, so an app that moved or was deleted cannot pin its route
   =/  may-bind
