@@ -1065,6 +1065,12 @@ function deskMenu(ev) {
   const items = on
     ? menus.item(on.__item, dirUrl, route)
     : menus.dir(dirUrl, route);
+  // the camera, where the other ways of putting something on the desktop
+  // are. Only where there IS one: `capture` does nothing to a fine pointer
+  // and Upload… already covers picking a file.
+  if (!on && shotPick && window.PsMobile) {
+    items.unshift({ label: 'Take photo…', run: () => shotPick.click() });
+  }
   if (!items || items.length === 0) return;
   ev.preventDefault();
   ev.stopPropagation();
@@ -1149,8 +1155,6 @@ async function shoot(file) {
 }
 
 const shotPick = document.getElementById('shotPick');
-const barShot = document.getElementById('barShot');
-if (barShot && shotPick) barShot.addEventListener('click', () => shotPick.click());
 if (shotPick) shotPick.addEventListener('change', async () => {
   const shots = [...shotPick.files];
   shotPick.value = '';
@@ -1200,6 +1204,33 @@ function paintSurface() {
 
 desk.open.addEventListener('click', () => surface('desk'));
 desk.layer.addEventListener('contextmenu', deskMenu);
+// A long press is a right click on a touchscreen: `contextmenu` does not
+// fire there, so the desktop's own menu was unreachable and everything in
+// it with the menu. The same +deskMenu, handed the press as if it were the
+// click -- it only reads clientX/clientY and the path, and preventDefault
+// on a pointer event is harmless.
+//
+// A press that MOVES is a drag of an icon or a pan, not a menu, so the
+// timer is cancelled on any travel worth noticing.
+(() => {
+  const HOLD = 450, SLIP = 10;
+  let timer = null, from = null;
+  const drop = () => { clearTimeout(timer); timer = null; from = null; };
+  desk.layer.addEventListener('pointerdown', (ev) => {
+    if (!window.PsMobile) return;                    // the desktop has a right button
+    from = { x: ev.clientX, y: ev.clientY };
+    timer = setTimeout(() => {
+      timer = null;
+      deskMenu(ev);
+    }, HOLD);
+  });
+  desk.layer.addEventListener('pointermove', (ev) => {
+    if (timer === null || from === null) return;
+    if (Math.hypot(ev.clientX - from.x, ev.clientY - from.y) > SLIP) drop();
+  });
+  desk.layer.addEventListener('pointerup', drop);
+  desk.layer.addEventListener('pointercancel', drop);
+})();
 
 // ---- the room's own commands, on gmux's prefix ------------------------------
 //
@@ -2285,10 +2316,12 @@ const shipView = document.getElementById('ship');
 // what is on top and never that you are somewhere else.
 let showing = urlRoom() === null ? 'ship' : 'room';
 
-// +narrow: a screen with no room for the plan. Asked rather than stored, so
-// a window dragged wide is wide the next time it matters.
+// +narrow: whether this is the mobile interface. ONE flag decides, the
+// explorer's, published as window.PsMobile -- mobile and desktop are
+// separate interfaces and must not each invent a test. A width here and a
+// pointer there is how the two drift apart.
 function narrow() {
-  return window.matchMedia('(max-width: 720px)').matches;
+  return !!window.PsMobile;
 }
 
 function show(which, push = true) {

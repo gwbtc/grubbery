@@ -42,6 +42,15 @@
 /&  nk-js       /lib/ui/nav-keys.js
 /&  panes-html  /nex/shell/ui/explorer/panes.html
 /&  browse-html  /nex/shell/ui/explorer/browse.html
+::  browse.js is the one client: it chooses tiled or phone from PS_MOBILE
+::  and publishes that choice, with the host helpers, as window.Ps*. The
+::  flag is decided at MODULE scope, above +setup, because a host reads it
+::  before it mounts anything -- inside +setup it is set only once the
+::  explorer is already up, which is too late to have chosen.
+::
+::  The page is the import below, so a change to it only reaches the
+::  namespace when THIS file rebuilds: the %over writes what was imported,
+::  not what clay holds now.
 /&  browse-js    /nex/shell/ui/explorer/browse.js
 /&  view-html    /nex/shell/ui/explorer/view.html
 /&  marked-js  /lib/ui/marked.min.js

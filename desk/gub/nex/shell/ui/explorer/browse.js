@@ -38,6 +38,27 @@ const OWN_ROUTE = /^\/(grubbery|apps\/grubbery)\/[^\s]*$/;
 let ROOTED = null;
 window.PsRoot = (at) => { ROOTED = at || null; };
 
+// ---- ONE flag decides which interface you get -------------------------
+// Mobile and desktop are separate interfaces, not one that stretches, so
+// exactly one test chooses between them and everything downstream reads
+// the answer rather than asking its own question. `finger` is coarse AND
+// no fine pointer anywhere, so a touchscreen laptop keeps its mouse and
+// its desktop. ?m=1 / ?m=0 force either; ?diag=1 says why.
+//
+// Published, because nautilus is the same interface at another zoom and
+// must not invent a second test -- a width here and a pointer there is
+// how the two drift apart.
+const PS_MOBILE = (() => {
+  const mq = (q) => { try { return window.matchMedia(q).matches; } catch (_) { return false; } };
+  if (/[?&]m=1/.test(location.search)) return true;
+  if (/[?&]m=0/.test(location.search)) return false;
+  const finger = mq('(pointer: coarse)') && !mq('(any-pointer: fine)');
+  const touch = (navigator.maxTouchPoints || 0) > 0;
+  const smallScreen = ((window.screen && window.screen.width) || 9999) <= 900;
+  return finger || mq('(max-width: 720px)') || (touch && smallScreen);
+})();
+try { window.PsMobile = PS_MOBILE; } catch (_) {}
+
 function setup(root, opts) {
   const $ = (id) => root.querySelector('#' + id);
   const K = opts.storageKey || 'explorer';
@@ -2130,7 +2151,7 @@ function setup(root, opts) {
   // targets, less granular control — and an app is entitled to answer a
   // request differently because of it, the way it already answers differently
   // for kind, blot, neck and view. Set once, where the client is chosen.
-  let PS_MODE = 'desktop';
+  let PS_MODE = PS_MOBILE ? 'mobile' : 'desktop';
   function go(el, href, kind) { const r = el._ctx && el._ctx.route; if (r) r(href, kind, null); }
   // the menu for a listing-like rendering (table, grid, tree): the row's item
   // under the cursor, or the rendering's own dir on whitespace
@@ -5777,7 +5798,7 @@ function setup(root, opts) {
     const finger = mq('(pointer: coarse)') && !mq('(any-pointer: fine)');
     const touch = (navigator.maxTouchPoints || 0) > 0;
     const smallScreen = ((window.screen && window.screen.width) || 9999) <= 900;
-    const MOBILE = /[?&]m=1/.test(location.search) || (!/[?&]m=0/.test(location.search) && (finger || mq('(max-width: 720px)') || (touch && smallScreen)));
+    const MOBILE = PS_MOBILE;
     PS_MODE = MOBILE ? 'mobile' : 'desktop';                            // what every viewer request below now carries
     // ?diag=1: what THIS device actually reports, so a phone that picks the
     // wrong client can say why without anyone guessing at its media queries.
@@ -5796,6 +5817,48 @@ function setup(root, opts) {
       root.appendChild(pre);
       return;
     }
+    // Published BEFORE the client is chosen. These are what a host
+    // reaches for -- the waiting block and the listing menus -- and the
+    // phone client returns below, so setting them further down handed
+    // them to the tiled client alone. A host on a phone then had no
+    // menus at all, silently: +deskMenu reads window.PsMenu and bails.
+    // What a host can reach that has no panes of its own: the waiting block
+    // (a ring over a line, so it says "still reading" in the same hand the
+    // panes do) and the listing menus. dirMenu/itemMenu route every action
+    // through el._ctx.route, so a shim whose route() is the host's opener
+    // gets the same menu doing the same things somewhere there are none.
+    window.PsWait = psWait;
+    // What a host can reach to make a walk instant: the same up-front fetch
+    // a restore does, run early on a spec the host already holds. The primes
+    // it leaves are the ones +restore would otherwise go and get, so warming
+    // costs nothing twice and a spec warmed too long ago simply isn't.
+    window.PsPrefetch = prefetchSpec;
+    // A host that knows which directory it is about to show can warm that
+    // listing directly: a desktop is a directory, and its contents are what
+    // the walk renders. Same store and same ten seconds as a spec's.
+    window.PsPrefetchDir = (dirUrl) => {
+      const key = String(dirUrl).replace(/\?.*$/, '') + '?list=1';
+      if (dirFor(key)) return Promise.resolve();
+      return fetch(key, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (d && Array.isArray(d.children)) DIRS.set(key, { data: d, at: Date.now() }); })
+        .catch(() => {});
+    };
+    window.PsMenu = {
+      dir: (dirUrl, route) => dirMenu({ _ctx: { route } }, dirUrl),
+      item: (it, dirUrl, route) => itemMenu({ _ctx: { route } }, { ...it, __dir: dirUrl }),
+      // The menu is one element, made once and parked in the mount root --
+      // which for a host is the workspace, and a host may hide that. It is
+      // position:fixed, so where it hangs costs it nothing and the caller
+      // says where: somewhere not hidden, carrying the colours it should
+      // be wearing.
+      show: (items, x, y, into) => {
+        const m = psChrome();
+        const home = into || document.body;
+        if (m.parentNode !== home) home.appendChild(m);
+        showMenu(items, x, y);
+      },
+    };
     if (sessionName && MOBILE) { mobileWorkspace(root, sessionName, opts); return; }
     const ps = document.createElement('gmux-host');
     // the pane gmux seeds before the workspace has restored is not empty, it
@@ -5880,43 +5943,6 @@ function setup(root, opts) {
       e.preventDefault();
       showMenu(items, e.clientX, e.clientY);
     }, true);
-    // What a host can reach that has no panes of its own: the waiting block
-    // (a ring over a line, so it says "still reading" in the same hand the
-    // panes do) and the listing menus. dirMenu/itemMenu route every action
-    // through el._ctx.route, so a shim whose route() is the host's opener
-    // gets the same menu doing the same things somewhere there are none.
-    window.PsWait = psWait;
-    // What a host can reach to make a walk instant: the same up-front fetch
-    // a restore does, run early on a spec the host already holds. The primes
-    // it leaves are the ones +restore would otherwise go and get, so warming
-    // costs nothing twice and a spec warmed too long ago simply isn't.
-    window.PsPrefetch = prefetchSpec;
-    // A host that knows which directory it is about to show can warm that
-    // listing directly: a desktop is a directory, and its contents are what
-    // the walk renders. Same store and same ten seconds as a spec's.
-    window.PsPrefetchDir = (dirUrl) => {
-      const key = String(dirUrl).replace(/\?.*$/, '') + '?list=1';
-      if (dirFor(key)) return Promise.resolve();
-      return fetch(key, { cache: 'no-store' })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => { if (d && Array.isArray(d.children)) DIRS.set(key, { data: d, at: Date.now() }); })
-        .catch(() => {});
-    };
-    window.PsMenu = {
-      dir: (dirUrl, route) => dirMenu({ _ctx: { route } }, dirUrl),
-      item: (it, dirUrl, route) => itemMenu({ _ctx: { route } }, { ...it, __dir: dirUrl }),
-      // The menu is one element, made once and parked in the mount root --
-      // which for a host is the workspace, and a host may hide that. It is
-      // position:fixed, so where it hangs costs it nothing and the caller
-      // says where: somewhere not hidden, carrying the colours it should
-      // be wearing.
-      show: (items, x, y, into) => {
-        const m = psChrome();
-        const home = into || document.body;
-        if (m.parentNode !== home) home.appendChild(m);
-        showMenu(items, x, y);
-      },
-    };
     const settled = () => { booted(); ps.layoutSources().forEach(({ id, src }) => psFollowLayout(ps, id, src)); };
     if (hosted) {
       // ---- hosted: the host holds the arrangement, so there is no client ----
