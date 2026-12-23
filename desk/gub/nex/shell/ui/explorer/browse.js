@@ -4589,7 +4589,11 @@ function setup(root, opts) {
   // or the news that someone else attached, and then this client goes passive
   // and mirrors what the driver writes until it takes over again.
   // `settled` is the renderer's cue that the model changed under it.
-  function sessionClient(ps, root, sessionName, settled) {
+  // A session belongs to a room when nautilus is the host: the record lives
+  // in the room, not under /explorer/sessions, and the room is what names
+  // it. Everything else about the protocol is the same, so only where the
+  // record sits and how the api addresses it differ.
+  function sessionClient(ps, root, sessionName, settled, room) {
     settled = settled || function () {};
     // The session grub is the record. We attach (taking over any other tab),
     // restore its spec, apply the ops waiting in it, and from then on: every
@@ -4598,8 +4602,11 @@ function setup(root, opts) {
     // ops to apply (an agent's, another sender's) or the news that another
     // client attached — then this tab goes passive until it takes over again.
     const clientId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-    const sessionRoad = SESSIONS_DIR + sessionName + '.json';
-    const api = (body) => fetch(SESSION_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ name: sessionName }, body)) })
+    const sessionRoad = room
+      ? '/apps/shell/nautilus/at/' + room + '/session.json'
+      : SESSIONS_DIR + sessionName + '.json';
+    const whose = room ? { room } : { name: sessionName };
+    const api = (body) => fetch(SESSION_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({}, whose, body)) })
       .then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
     let attached = false, passive = false, ver = 0, mirrored = null;
     const appliedIds = new Set(); let toReport = [];
@@ -4831,7 +4838,7 @@ function setup(root, opts) {
       '.mb-newtab{display:flex;align-items:center;justify-content:center;min-height:130px;border:1px dashed #b9c2cc;border-radius:10px;background:#fff;color:#57606a;font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}';
     document.head.appendChild(s);
   }
-  function mobileWorkspace(root, sessionName) {
+  function mobileWorkspace(root, sessionName, opts = {}) {
     pageNav = false;               // this client owns the page and its history
     mobileChrome();
     while (root.firstChild) root.removeChild(root.firstChild);
@@ -5697,6 +5704,30 @@ function setup(root, opts) {
       lastW = w;
       redraw();
     });
+    // ---- hosted: the host holds the arrangement, so there is no client ----
+    // The same case the tiled client has below, which this one never got: it
+    // was written when a workspace was only ever a session, so it took the
+    // name it was handed and attached. Nautilus hands it a ROOM name, and a
+    // room is not a session -- so every room whose name did not happen to
+    // match one answered 404, and only on a phone, because only a phone
+    // comes through here.
+    if (typeof opts.onLayout === 'function' || (opts.spec && typeof opts.spec === 'object')) {
+      psSnaps(model, () => null);
+      (async () => {
+        if (opts.spec && typeof opts.spec === 'object') {
+          await prefetchSpec(opts.spec);
+          model.restore(opts.spec);
+        } else {
+          model.open('/', 'here');
+        }
+        redraw();
+      })();
+      if (typeof opts.onLayout === 'function') {
+        model.addEventListener('gmux-change', () => opts.onLayout(model.serialize()));
+        opts.onLayout(model.serialize());
+      }
+      return;
+    }
     sessionClient(model, root, sessionName, redraw).attach();
   }
   if (opts.panes) {
@@ -5765,7 +5796,7 @@ function setup(root, opts) {
       root.appendChild(pre);
       return;
     }
-    if (sessionName && MOBILE) { mobileWorkspace(root, sessionName); return; }
+    if (sessionName && MOBILE) { mobileWorkspace(root, sessionName, opts); return; }
     const ps = document.createElement('gmux-host');
     // the pane gmux seeds before the workspace has restored is not empty, it
     // is waiting: until the session is in,

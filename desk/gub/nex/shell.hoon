@@ -300,6 +300,14 @@
           ::
           [[%explorer %sessions ~] @]
         session-loop:explorer
+          ::  nautilus/at/<room>/session.json: the same workspace record,
+          ::  kept in the room instead of under a name. Nautilus is the
+          ::  session manager, so a room IS a session and its record lives
+          ::  where the room does -- same loop, same protocol, somewhere a
+          ::  room can be copied with.
+          ::
+          [[%nautilus %at @ ~] %'session.json']
+        session-loop:explorer
           ::  notifications/main.sig: the bus's poke loop (register, notify,
           ::  ack, clear); lib/shell/notifications does the work
           ::

@@ -2134,3 +2134,9 @@ dialog h2 { padding-right: 30px; }
   background: color-mix(in srgb, var(--ws-bad) 16%, var(--ws-raise));
   border-color: color-mix(in srgb, var(--ws-bad) 40%, var(--ws-line));
 }
+/* the camera is for a device that has one. The POINTER decides, not the
+   width: a desktop window dragged narrow still has a mouse and no camera,
+   and a touchscreen laptop keeps its mouse. Where `capture` does nothing
+   the button only duplicates a drop onto the desktop. */
+#bar button.count.shoot { display: none; }
+@media (pointer: coarse) { #bar button.count.shoot { display: inline-flex; } }

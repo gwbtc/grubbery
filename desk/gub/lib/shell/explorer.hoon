@@ -704,11 +704,24 @@
     ?~  body.request.req  ~
     (de:json:html q.u.body.request.req)
   ?.  ?=([~ %o *] jon)  (bad 400 'json object body required')
-  =/  name=(unit @t)  (jstr u.jon 'name')
-  ?~  name  (bad 400 'name required')
-  ?.  (valid-session-name u.name)  (bad 400 'a session name is lowercase letters, digits and dashes')
-  =/  fname=@ta  (cat 3 u.name '.json')
-  ;<  road=road:tarball  bind:m  (ancestor-road:io [/ %shell] [%& /explorer/sessions fname])
+  ::  A session belongs to a ROOM when one is named: nautilus is the session
+  ::  manager, and a room is where its session lives. The record is the same
+  ::  record and every branch below works on `road` alone -- only where it
+  ::  sits differs. A bare `name` is still the standalone explorer's own
+  ::  session, under /explorer/sessions.
+  =/  room=(unit @t)  (jstr u.jon 'room')
+  ::  one unit, so the test that it is there narrows the thing that is used.
+  ::  Asking whether BOTH were empty told the compiler nothing about either
+  ::  in the branches after it.
+  =/  which=(unit @t)  ?^(room room (jstr u.jon 'name'))
+  ?~  which  (bad 400 'name or room required')
+  ?.  (valid-session-name u.which)
+    (bad 400 'a session name is lowercase letters, digits and dashes')
+  ::  a path element is a knot, and jstr hands back a cord
+  =/  slot=lane:tarball
+    ?^  room  [%& /nautilus/at/[`@ta`u.which] %'session.json']
+    [%& /explorer/sessions `@ta`(cat 3 u.which '.json')]
+  ;<  road=road:tarball  bind:m  (ancestor-road:io [/ %shell] slot)
   ;<  now=@da  bind:m  get-time:io
   =/  now-ms=json  (time:enjs:format now)
   ?^  (jget u.jon 'create')
@@ -729,6 +742,27 @@
   ?^  (jget u.jon 'delete')
     ;<  ~  bind:m  (cull:io road)
     (send-json eyre-id 200 (pairs:enjs:format ~[['ok' b+&]]))
+  ::  A ROOM always has a session: having the room is what makes one. The
+  ::  record is written on first attach rather than by a separate create,
+  ::  so no room can be stood in and found sessionless -- which is what a
+  ::  name lookup got wrong, answering 404 for every room whose name did
+  ::  not happen to match a session under /explorer/sessions.
+  ;<  v0=view:nexus  bind:m  (peek:io road ~)
+  ;<  ~  bind:m
+    =/  m  (fiber:fiber:nexus ,~)
+    ?:  ?=([%file *] v0)  (pure:m ~)
+    ?~  room  (pure:m ~)
+    =/  init=json
+      %-  pairs:enjs:format
+      :~  ['spec' ~]
+          ['ver' (numb:enjs:format 1)]
+          ['seq' (numb:enjs:format 0)]
+          ['client' ~]
+          ['ops' a+~]
+          ['layout' ~]
+          ['updated' now-ms]
+      ==
+    (make:io road |+[[[/ %json] init] ~])
   =/  stamped=json  [%o (~(put by p.u.jon) 'now' now-ms)]
   ;<  err=(unit tang)  bind:m  (poke-soft:io road [[/ %json] stamped])
   ?^  err  (bad 404 'no such session')

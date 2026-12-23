@@ -1116,6 +1116,47 @@ async function drawDesk() {
   }
 }
 
+// +shoot: a photo straight into the room you are standing in. The camera
+// hands back one file; it is written as a grub in the room's own directory,
+// which is what the desktop lists -- so it lands as an icon there with no
+// other step. The input is cleared after, or the same shot taken twice
+// would be one upload.
+async function shoot(file) {
+  if (here === null || !file) return;
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '');
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot > 0 ? file.name.slice(dot).toLowerCase() : '.jpg';
+  const name = `photo-${stamp}${ext}`;
+  const road = `${ROOT}/at/${here}/${name}`;
+  waiting(true);
+  try {
+    // ?blot=/mime or the grub is made with the wrong mark and the room
+    // cannot read it back
+    const res = await fetch(`/grubbery/api/make${road}?blot=/mime`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'content-type': file.type || 'image/jpeg' },
+      body: file,
+    });
+    if (!res.ok) throw new Error(`could not put the photo in this room (${res.status})`);
+    els.error.hidden = true;
+    await drawDesk();
+  } catch (err) {
+    fail(err);
+  } finally {
+    waiting(false);
+  }
+}
+
+const shotPick = document.getElementById('shotPick');
+const barShot = document.getElementById('barShot');
+if (barShot && shotPick) barShot.addEventListener('click', () => shotPick.click());
+if (shotPick) shotPick.addEventListener('change', async () => {
+  const shots = [...shotPick.files];
+  shotPick.value = '';
+  if (shots.length) await shoot(shots[0]);
+});
+
 function showDesk(on = !onDesk, keep = true) {
   onDesk = on;
   if (keep && here !== null) faced(here, on);
