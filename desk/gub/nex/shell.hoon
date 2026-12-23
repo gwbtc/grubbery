@@ -246,6 +246,10 @@
           [%fall %& [/notifications %'main.sig'] [[/ %sig] ~]]
           [%fall %& [/notifications %'registry.json'] [[/ %json] [%o ~]]]
           [%fall %& [/notifications %'inbox.inbox'] [[/ %inbox] *inbox:nib]]
+          ::  the ids owed a banner, emptied when the window closes. A
+          ::  new row, so it starts empty everywhere: the batch can
+          ::  never reach back into a ship's notification history.
+          [%fall %& [/notifications %'pending.json'] [[/ %json] [%a ~]]]
           [%over %| /notifications/tools (seed-tools:nex-tools notif-bundle)]
           ::  /contacts: the people record (see lib/shell/contacts). One
           ::  file per ship in each of two directories, the profile that
@@ -3008,7 +3012,6 @@
   =/  payload=json
     %-  pairs:enjs:format
     :~  ['action' s+'notify']
-        ['push' s+'true']
         ['metadata' meta]
     ==
   ;<  nt=(unit road:tarball)  bind:m  notify-target

@@ -492,7 +492,6 @@
         :-  [/ %json]
         %-  pairs:enjs:format
         :~  ['action' s+'notify']
-            ['push' s+'false']
             :-  'metadata'
             %-  pairs:enjs:format
             :~  ['title' s+title.command]
