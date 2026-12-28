@@ -77,6 +77,17 @@ function setup(root, opts) {
   // runs the script inline instead -- without this a page frames itself
   // forever.
   const STANDALONE = typeof opts.moment === 'string' && !!opts.moment;
+  // frame EVERY pane, which is how a workspace draws now. ?frames=0 puts
+  // the old in-document rendering back, for telling whether something is
+  // the frame's doing; the url wins over the stored answer, and the answer
+  // sticks so it survives the next moment.
+  const PS_FRAMES = (() => {
+    try {
+      const q = new URLSearchParams(location.search).get('frames');
+      if (q != null) { localStorage.setItem('ps-frames', q === '0' ? '0' : '1'); return q !== '0'; }
+      return localStorage.getItem('ps-frames') !== '0';
+    } catch (_) { return true; }
+  })();
   // SCOPE: the explorer opened at a root. ?scope=/apps/foo/projects makes
   // that directory "/" for the crumbs, the tab titles and the parent link,
   // and the scope's tabs persist on their own. An app page is the explorer
@@ -3505,6 +3516,23 @@ function setup(root, opts) {
     el._primeFrom = from || null;                                             // a live element on this same moment (a split's original) to start from
     const raw = !!(ps.viewOf && ps.viewOf(paneId) === 'raw');                 // the mode this element is FOR, fixed now
     if (psIsUrl(path)) { el._fv = frameMount(el, { url: path, ps, paneId }); psLanded(ps, el); return el; }   // a served page, framed
+    // EVERY moment as a page. A rule says `page` for the views that declare
+    // one, but the built-in renderings -- a listing, the file viewer, a
+    // layout -- declare nothing, so there is nowhere to say it. This says it
+    // for all of them at once: the workspace frames the pane page and the
+    // page, standing alone, renders what it would have rendered here. A
+    // workspace holds frames and places them; it draws no pane itself.
+    //
+    // The cost of a document per pane turned out not to be one. Each loads
+    // the whole explorer, but they load the SAME url, so it is parsed once
+    // and the rest take the compiled copy -- a dozen panes, a dozen streams
+    // fanned out of the host's one, a dozen rects tracked, and it is as
+    // quick as drawing them in the one document was.
+    if (PS_FRAMES && !STANDALONE) {
+      el._fv = frameMount(el, { url: 'url:' + PANE_PAGE + psMoment(path), ps, paneId });
+      psLanded(ps, el);
+      return el;
+    }
     const ns = psNs(path);
     if (!psSym(ns)) { paneContentAt(ps, paneId, el, path, ns, ns, raw); return el; }
     // a symbolic moment (@name, room:): resolve the head first, then render
