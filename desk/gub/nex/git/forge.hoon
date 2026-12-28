@@ -1013,6 +1013,10 @@
             ['script' s+script]
             ['args' (pairs:enjs:format ~[['repo' s+'{1}'] ['api' s+'/grubbery/forge/api']])]
             ['follow' a+follows]
+            ::  in a document of its own: the workspace frames the pane
+            ::  page for this moment and the page runs the script above
+            ::
+            ['page' b+&]
         ==
     ==
   =/  ui  |=(name=@t (follow (cat 3 './repos/{1}/data/ui/' name) %.n))
@@ -1033,6 +1037,7 @@
               ['script' s+'./panes/repo.js']
               ['args' (pairs:enjs:format ~[['api' s+'/grubbery/forge/api']])]
               ['follow' a+~[(follow './repos/' %.y)]]
+              ['page' b+&]
           ==
       ==
       ::  a repo dir: the repo workspace rooted at it, from the one

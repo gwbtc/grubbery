@@ -42,6 +42,7 @@
 /&  nk-js       /lib/ui/nav-keys.js
 /&  panes-html  /nex/shell/ui/explorer/panes.html
 /&  browse-html  /nex/shell/ui/explorer/browse.html
+/&  pane-html    /nex/shell/ui/explorer/pane.html
 ::  browse.js is the one client: it chooses tiled or phone from PS_MOBILE
 ::  and publishes that choice, with the host helpers, as window.Ps*. The
 ::  flag is decided at MODULE scope, above +setup, because a host reads it
@@ -202,6 +203,7 @@
       [%over %& [/ui/explorer %'badges.js'] [[/ %mime] ba-js]]
       [%over %& [/ui/explorer %'kit.js'] [[/ %mime] kit.b]]
       [%over %& [/ui/explorer %'browse.html'] [[/ %mime] browse-html]]
+      [%over %& [/ui/explorer %'pane.html'] [[/ %mime] pane-html]]
       [%over %& [/ui/explorer %'browse.js'] [[/ %mime] browse-js]]
       [%over %& [/ui/explorer %'view.html'] [[/ %mime] view-html]]
       [%over %& [/ui/explorer %'gmux.js'] [[/ %mime] gmux-js]]
@@ -256,6 +258,14 @@
           ?=([%grubbery %explorer %s @ ~] site)
       ==
     ;<  ~  bind:m  (send-simple:http-res:io eyre-id (mime-response:http-utils browse-html))
+    (pure:m ~)
+  ::  /grubbery/explorer/p/<path>: ONE moment as a page. The same thing a
+  ::  pane shows, openable in a tab and framable by a host. The path is
+  ::  the whole of what distinguishes two of them: the view answering for
+  ::  it is declared in the namespace, so the code is shared and only the
+  ::  data differs. The page reads the path off the url itself.
+  ?:  ?=([%grubbery %explorer %p *] site)
+    ;<  ~  bind:m  (send-simple:http-res:io eyre-id (mime-response:http-utils pane-html))
     (pure:m ~)
   ?:  ?=([%grubbery %explorer *] site)
     ;<  ~  bind:m  (send-simple:http-res:io eyre-id [[404 ~] `(as-octs:mimes:html 'no such workspace: sessions live at /grubbery/explorer/s/<name>')])

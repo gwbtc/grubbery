@@ -41,8 +41,8 @@ TPL.innerHTML = `
       top: calc(100% + 4px);
       z-index: 60;
       min-width: var(--dm-min-width, 180px);
-      background: var(--dm-bg, #fff);
-      border: 1px solid var(--dm-border, #d0d7de);
+      background: var(--dm-bg, var(--ws-ground, #fff));
+      border: 1px solid var(--dm-border, var(--ws-line, #d0d7de));
       border-radius: var(--dm-radius, 10px);
       box-shadow: var(--dm-shadow, 0 8px 24px rgba(0,0,0,0.15));
       padding: var(--dm-gap, 4px);
@@ -74,12 +74,12 @@ TPL.innerHTML = `
     }
     ::slotted(:not([slot="trigger"]):hover),
     ::slotted(:not([slot="trigger"]):focus-visible) {
-      background: var(--dm-item-hover, #f2f4f7);
+      background: var(--dm-item-hover, var(--ws-hover, #f2f4f7));
       outline: none;
     }
     ::slotted(.danger:hover) {
       background: #ffebe9;
-      color: #cf222e;
+      color: var(--ws-bad, #cf222e);
     }
   </style>
   <slot name="trigger"></slot>

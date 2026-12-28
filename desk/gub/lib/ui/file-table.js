@@ -48,32 +48,32 @@ const STYLE = `
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: 7px 10px; }
   th {
-    position: sticky; top: var(--ft-header-top, 0); background: #fff; z-index: 4;
+    position: sticky; top: var(--ft-header-top, 0); background: var(--ws-ground, #fff); z-index: 4;
     font-size: 10px; font-weight: 600; text-transform: uppercase;
-    letter-spacing: .05em; color: #8b949e;
-    border-bottom: 1px solid #d0d7de;
+    letter-spacing: .05em; color: var(--ws-dim, #8b949e);
+    border-bottom: 1px solid var(--ws-line, #d0d7de);
     cursor: pointer; user-select: none; white-space: nowrap;
   }
-  th:hover { color: #24292f; }
+  th:hover { color: var(--ws-ink, #24292f); }
   th .arr { opacity: .35; }
   th.sorted .arr { opacity: 1; }
   td {
-    border-bottom: 1px solid #eef1f4; font-size: 13px;
+    border-bottom: 1px solid var(--ws-line, #eef1f4); font-size: 13px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  tr:hover td { background: #f6f8fa; }
+  tr:hover td { background: var(--ws-hover, var(--ws-raise, #f6f8fa)); }
   /* neutral, not the pane accent: gmux outlines the SELECTED PANE in
      --ps-accent, so a blue row inside one reads as a second selection */
-  tr.sel td { background: #f6f8fa; }
-  tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--ps-cursor, #8c959f); }
-  :host(:focus) tr.sel td { background: #eaeef2; }
+  tr.sel td { background: var(--ws-raise, #f6f8fa); }
+  tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--ps-cursor, var(--ws-mid, #8c959f)); }
+  :host(:focus) tr.sel td { background: var(--ws-hover, #eaeef2); }
   :host { outline: none; }
   td.mono {
     font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #57606a;
+    color: var(--ws-dim, #57606a);
   }
   td.mono a { font: inherit; }
-  a { color: #0969da; text-decoration: none; }
+  a { color: var(--ws-link, #0969da); text-decoration: none; }
   a:hover { text-decoration: underline; }
   a.name {
     font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -81,28 +81,28 @@ const STYLE = `
   /* a grub may legitimately have no name -- dill's default session is the
      empty name, and /sys/dill/sessions/ IS that file. An empty link is
      invisible and unclickable, so it is named for the reader instead. */
-  a.name.unnamed { color: #8b949e; font-style: italic; }
+  a.name.unnamed { color: var(--ws-dim, #8b949e); font-style: italic; }
   /* a ghost: a name that WAS here. Same row, same columns, drained of
      colour -- it reads as present-but-past without a legend. */
-  tr.ghost td { color: #b6bec6; }
-  tr.ghost a.name { color: #8c959f; }
-  tr.ghost:hover td { background: #f6f8fa; }
+  tr.ghost td { color: var(--ws-dim, #b6bec6); }
+  tr.ghost a.name { color: var(--ws-mid, #8c959f); }
+  tr.ghost:hover td { background: var(--ws-hover, var(--ws-raise, #f6f8fa)); }
   td.acts {
     white-space: nowrap; text-align: right;
     overflow: visible; text-overflow: clip;
   }
   td.acts .dots {
     all: unset; cursor: pointer; padding: 1px 9px; border-radius: 7px;
-    font-size: 15px; color: #57606a; opacity: 0; transition: opacity .1s;
+    font-size: 15px; color: var(--ws-dim, #57606a); opacity: 0; transition: opacity .1s;
   }
   tr:hover td.acts .dots,
   td.acts drop-menu[open] .dots { opacity: 1; }
-  td.acts .dots:hover { background: #eaeef2; color: #24292f; }
-  .sym { color: #8b949e; font-size: 12px; }
-  .boom { color: #cf222e; font-weight: 700; cursor: pointer; margin-left: 5px; }
+  td.acts .dots:hover { background: var(--ws-hover, var(--ws-hover, #eaeef2)); color: var(--ws-ink, #24292f); }
+  .sym { color: var(--ws-dim, #8b949e); font-size: 12px; }
+  .boom { color: var(--ws-bad, #cf222e); font-weight: 700; cursor: pointer; margin-left: 5px; }
   .dload { display: inline-block; animation: dpulse 1.1s ease-in-out infinite; }
   @keyframes dpulse { 50% { opacity: .2; } }
-  .loading td { color: #8b949e; }
+  .loading td { color: var(--ws-dim, #8b949e); }
 `;
 
 const TPL = document.createElement('template');

@@ -34,8 +34,14 @@ export const panes = (function () {
         'border:1.5px solid var(--ws-mid,#4a4a56);display:flex;align-items:center;justify-content:center;' +
         'font-size:11px;line-height:1;color:var(--ws-ground,#15151a)}' +
       '.dt .row.done .bx{background:var(--ws-link,#6ea8fe);border-color:var(--ws-link,#6ea8fe)}' +
-      '.dt .row .sd{flex:1;min-width:0;word-break:break-word;cursor:default}' +
+      '.dt .row .sd{flex:1;min-width:0;word-break:break-word;cursor:pointer}' +
       '.dt .row.done .sd{color:var(--ws-dim,#7a7a84);text-decoration:line-through}' +
+      '.dt .hist{padding:0 14px 8px 40px;font-size:12px;color:var(--ws-dim,#7a7a84)}' +
+      '.dt .hist .e{display:flex;gap:8px;padding:1px 0}' +
+      '.dt .hist .e .w{flex:none;min-width:7.5em}' +
+      '.dt .hist .e .s{color:var(--ws-mid,#4a4a56)}' +
+      '.dt .row .ag{flex:none;font-size:11px;line-height:1.7;color:var(--ws-dim,#7a7a84);' +
+        'font-variant-numeric:tabular-nums;white-space:nowrap}' +
       '.dt .row .x{flex:none;opacity:0;border:none;background:none;cursor:pointer;' +
         'color:var(--ws-dim,#7a7a84);font-size:15px;line-height:1;padding:0 2px}' +
       '.dt .row:hover .x{opacity:1}' +
@@ -57,6 +63,30 @@ export const panes = (function () {
     var ns = ball.replace(/^\/grubbery\/ball/, '');
     var alive = true;
     var items = [];
+    // which rows are showing their history. Keyed by what the line IS,
+    // not by its index: a drop above it renumbers every row below, and
+    // an index would move the open panel to someone else's line.
+    var open = {};
+    function keyOf(it) { return (it.born == null ? '?' : it.born) + '|' + it.said; }
+    function when(ms) {
+      if (ms == null) return 'unknown';
+      var d = new Date(ms);
+      return isNaN(d.getTime()) ? 'unknown' : d.toLocaleString();
+    }
+    // how long a line has been sitting there. Coarse on purpose: the
+    // useful fact about a todo is that it is old, not that it is 3h12m
+    // old, and a coarse label does not have to be redrawn every second.
+    function ago(ms) {
+      if (ms == null) return '';
+      var s = (Date.now() - ms) / 1000;
+      if (s < 0) return '';
+      if (s < 90) return 'now';
+      if (s < 3600) return Math.floor(s / 60) + 'm';
+      if (s < 86400) return Math.floor(s / 3600) + 'h';
+      if (s < 604800) return Math.floor(s / 86400) + 'd';
+      if (s < 2592000) return Math.floor(s / 604800) + 'w';
+      return Math.floor(s / 2592000) + 'mo';
+    }
 
     var box = document.createElement('div');
     box.className = 'dt';
@@ -111,12 +141,41 @@ export const panes = (function () {
         var sd = document.createElement('div');
         sd.className = 'sd';
         sd.textContent = it.said;
+        var k = keyOf(it);
+        sd.title = 'Written ' + when(it.born);
+        sd.addEventListener('click', function () {
+          if (open[k]) delete open[k]; else open[k] = true;
+          draw();
+        });
+        var ag = document.createElement('span');
+        ag.className = 'ag';
+        ag.textContent = ago(it.born);
+        ag.title = 'Written ' + when(it.born);
         var x = document.createElement('button');
         x.className = 'x'; x.type = 'button'; x.textContent = '×';
         x.title = 'Remove';
         x.addEventListener('click', function () { poke({ cmd: 'drop', i: i }); });
-        row.appendChild(bx); row.appendChild(sd); row.appendChild(x);
+        row.appendChild(bx); row.appendChild(sd); row.appendChild(ag); row.appendChild(x);
         list.appendChild(row);
+        if (!open[k]) return;
+        // the record of this line: when it was written, then every flip
+        // in the order it happened, each saying what it became
+        var h = document.createElement('div');
+        h.className = 'hist';
+        var past = Array.isArray(it.past) ? it.past : [];
+        [{ w: when(it.born), s: 'written' }].concat(past.map(function (c) {
+          return { w: when(c.when), s: c.done ? 'done' : 'not done' };
+        })).forEach(function (e) {
+          var r = document.createElement('div');
+          r.className = 'e';
+          var w = document.createElement('span');
+          w.className = 's'; w.textContent = e.s;
+          var t = document.createElement('span');
+          t.className = 'w'; t.textContent = e.w;
+          r.appendChild(t); r.appendChild(w);
+          h.appendChild(r);
+        });
+        list.appendChild(h);
       });
     }
 
@@ -130,9 +189,13 @@ export const panes = (function () {
     clear.addEventListener('click', function () { poke({ cmd: 'clear' }); });
 
     read();
+    // the ages drift without anything changing, so redraw slowly. Only
+    // the rows are rebuilt and the input is not one of them, so a redraw
+    // mid-sentence cannot take the cursor.
+    var aging = setInterval(function () { if (alive && items.length) draw(); }, 60000);
 
     return {
-      destroy: function () { alive = false; box.remove(); },
+      destroy: function () { alive = false; clearInterval(aging); box.remove(); },
       // list.json moved under us -- another pane, another ship, a curl
       onUpdate: function () { read(); },
     };

@@ -1197,6 +1197,10 @@
     :~  ['view' s+view]
         ['script' s+'/grubbery/ball/apps/shell/ui/peers/panes.js']
         ['args' (pairs:enjs:format args)]
+        ::  in a document of its own: the workspace frames the pane page
+        ::  for this moment and the page runs the script above
+        ::
+        ['page' b+&]
     ==
   %-  pairs:enjs:format
   :~  ['route' s+'/apps/grubbery/peers']

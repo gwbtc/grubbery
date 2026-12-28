@@ -83,6 +83,12 @@
                       %-  pairs:enjs:format
                       :~  ['view' s+'states']
                           ['script' s+'./states.js']
+                          ::  in a document of its own, the same way the
+                          ::  todo beside it is: the workspace frames the
+                          ::  pane page for this moment and the page runs
+                          ::  the script above.
+                          ::
+                          ['page' b+&]
                       ==
                   ==
               ==

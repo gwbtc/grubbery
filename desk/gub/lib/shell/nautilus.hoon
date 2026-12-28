@@ -51,6 +51,11 @@
 ::  shell's own source and never becomes the mime a directory import
 ::  reads (+is-bundle-dir). It is other namespaces that compile it.
 ::
+::  A /& is resolved when THIS file is built, so editing a file inside
+::  the bundle is not enough to put it in the namespace: the served copy
+::  stays as it was until nautilus.hoon itself rebuilds. A bundle change
+::  that appears to have done nothing has almost always only done that.
+::
 /<  nib      /lib/inbox.hoon
 /<  tools    /lib/tools.hoon
 /&  defs     /lib/nautilus-bundle/

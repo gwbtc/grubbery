@@ -1,0 +1,74 @@
+<!doctype html>
+<!--
+  pane page — one moment, rendered on its own, at
+  /grubbery/explorer/p/<path>.
+
+  The same thing a gmux pane shows, as a page you can open in a browser
+  tab. The explorer component already resolves the view declarations
+  governing a path and mounts whatever viewer claims it, so this page
+  states the path and gets out of the way: one view's code answers for
+  every path it claims, and the path is the only thing that differs
+  between two panes running it.
+
+  Chrome is off by default — a pane is the content, and the frame around
+  it belongs to whoever is framing. ?chrome=1 puts it back, which is what
+  you want when the tab IS the window.
+-->
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pane</title>
+  <link rel="icon" type="image/svg+xml" href="/grubbery/ball/apps/shell/ui/explorer/icon.svg">
+  <style>
+    /* the theme a host injects. The literal fallbacks are what a view
+       gets when this page is opened on its own, so a bare tab is a
+       readable pane and not a white one. */
+    :root {
+      --ws-ink: #e8e8ea;
+      --ws-dim: #7a7a84;
+      --ws-mid: #4a4a56;
+      --ws-line: #2a2a33;
+      --ws-ground: #15151a;
+      --ws-raise: #1c1c22;
+      --ws-hover: #26262e;
+      --ws-link: #6ea8fe;
+      --ws-bad: #e06c75;
+      --ws-surface: 1;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; overflow: hidden;
+      font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ws-ink); background: var(--ws-ground);
+    }
+    namespace-explorer { display: block; height: 100%; }
+  </style>
+</head>
+<body>
+  <namespace-explorer id="pane"></namespace-explorer>
+
+  <script src="/apps/grubbery/push.js"></script>
+  <script src="/grubbery/ball/apps/shell/ui/explorer/kit.js"></script>
+  <script type="module" src="/grubbery/ball/apps/shell/ui/explorer/browse.js"></script>
+  <script type="module">
+    //  the moment is the rest of the url after /p, kept verbatim: a
+    //  namespace path can hold anything a path segment can, so it is not
+    //  re-encoded on the way through.
+    const HERE = location.pathname.replace(/^\/grubbery\/explorer\/p/, '') || '/';
+    const q = new URLSearchParams(location.search);
+    //  a host frames this page and owns the chrome; a bare tab is on its own
+    //  and keeps it. Either way the view below renders the same.
+    const framed = window.parent !== window;
+    if (q.get('chrome') == null && framed) q.set('chrome', '0');
+    const args = q.toString();
+    //  the moment, not a url: the same string a pane holds, so the same
+    //  declarations choose the same view
+    document.getElementById('pane').mount({
+      moment: HERE + (args ? '?' + args : ''),
+      page: true,
+    });
+  </script>
+</body>
+</html>

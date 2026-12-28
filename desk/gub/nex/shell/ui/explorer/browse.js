@@ -24,6 +24,15 @@
 // Light DOM on purpose: FileView and the app panes mount into the normal
 // document, inject their own styles, and the kit components stay reachable.
 const PREFIX = '/grubbery/ball';
+const PANE_PAGE = '/grubbery/explorer/p';   // one moment as its own document
+// the room's look. +dress reads whatever --ws- the room actually defines
+// and uses this only as a fallback, for where custom properties do not
+// enumerate -- a hand-kept list goes stale the moment a room names one
+// more than it did.
+const WS_VARS = [
+  '--ws-ink', '--ws-dim', '--ws-mid', '--ws-line', '--ws-ground',
+  '--ws-raise', '--ws-hover', '--ws-link', '--ws-bad', '--ws-surface',
+];
 const CFG_URL = PREFIX + '/apps/shell/ui/explorer/explorer.json';   // the settings grub, read and written
 const VIM_URL = PREFIX + '/apps/shell/ui/explorer/vim-editor.json'; // the editor's own, the same way
 // this ship's own routes, the only places a mount may load a pane script or
@@ -63,6 +72,11 @@ function setup(root, opts) {
   const $ = (id) => root.querySelector('#' + id);
   const K = opts.storageKey || 'explorer';
   const PAGE = !!opts.page;
+  // this IS the pane page (see opts.moment below). A rule asking to be
+  // framed at its own document is already satisfied here, so the page
+  // runs the script inline instead -- without this a page frames itself
+  // forever.
+  const STANDALONE = typeof opts.moment === 'string' && !!opts.moment;
   // SCOPE: the explorer opened at a root. ?scope=/apps/foo/projects makes
   // that directory "/" for the crumbs, the tab titles and the parent link,
   // and the scope's tabs persist on their own. An app page is the explorer
@@ -781,7 +795,13 @@ function setup(root, opts) {
   // What it answers is either {layout: url} — the directory opens as a
   // workspace laid out by that file — or a pane:
   //
-  //   pane: {view, script, args?, follow?: [{road, body|fold}]}
+  //   pane: {view, script, args?, page?, follow?: [{road, body|fold}]}
+  //
+  // `page` renders the view in a document of ITS OWN, at
+  // /grubbery/explorer/p/<moment>: the workspace frames that page, and
+  // the page runs this same rule and script. The same view either way,
+  // and one that can be opened in a browser tab on its own. Adding the
+  // key converts a view; removing it converts it back.
   //
   // The script is a module exporting
   // panes = { <view>: { label, mount(root, opts) -> { destroy() } } },
@@ -892,6 +912,9 @@ function setup(root, opts) {
         pane: {
           view: fill(p.view),
           script: typeof p.script === 'string' ? ruleUrl(fill(p.script), r.at) : '',
+          //  render in a document of its own (the pane page) rather than
+          //  in the workspace's
+          page: !!p.page,
           args: (p.args && typeof p.args === 'object') ? argsOf(p.args, fill, r.at) : {},
           follow: Array.isArray(p.follow) ? p.follow.filter((f) => f && typeof f.road === 'string')
             .map((f) => ({ road: ruleRoad(fill(f.road), r.at), body: !!f.body, fold: !!f.fold })) : null,
@@ -964,6 +987,16 @@ function setup(root, opts) {
       const pane = rule.pane;
       // {view: 'frame', args: {url}}: the stock frame, no script of the app's
       if (pane.view === 'frame') return { label: 'frame', follow: null, mount: (root, opts) => frameMount(root, Object.assign({}, opts, { args: pane.args })) };
+      // {page: true}: this view renders in a document of its own, at
+      // /grubbery/explorer/p/<moment>. The page runs the SAME rule and
+      // the same script -- the only difference is whose document it is --
+      // so the pane here is a frame pointing at it, and the page itself
+      // must not frame again (STANDALONE). A view converts by adding one
+      // key, and converts back by removing it.
+      if (pane.page && !STANDALONE) {
+        const to = 'url:' + PANE_PAGE + psMoment(path);
+        return { label: pane.view || 'page', follow: null, mount: (root, opts) => frameMount(root, Object.assign({}, opts, { url: to })) };
+      }
       const src = pane.script, view = pane.view;
       if (!OWN_ROUTE.test(src)) { toast('viewer refused: needs a view name and a script on this ship', true); return null; }
       let held;
@@ -3132,6 +3165,91 @@ function setup(root, opts) {
   // inside keeps its own history and liveness; the pane's follows never
   // reach it.
   const psIsUrl = (p) => typeof p === 'string' && p.startsWith('url:');
+  // ---- frame pool: frames live here, never inside a pane ----
+  //
+  // A frame is destroyed and reloaded when its PARENT changes, and gmux moves
+  // a pane's content element on split, on move and on tab (gmux.js:1331, :979)
+  // -- so a frame kept inside the pane is torn down by the very operations the
+  // workspace exists for, losing its scroll, its state and its connections.
+  //
+  // Frames live in one container instead, made once per host and never
+  // reparented, holding one absolutely positioned box per framed pane. The
+  // pane keeps its content element as an empty SLOT, and that is what gmux
+  // goes on moving; the box is placed over wherever the slot landed. Resizing
+  // and transforming a frame do not reload it, so the whole layout becomes
+  // numbers changing.
+  //
+  // Rects are read every animation frame rather than on notification. A pane
+  // moves for reasons no observer reports -- a css transition, a nautilus room
+  // scale, an ancestor scrolling -- and a missed move strands a frame
+  // somewhere wrong. Reading is cheap; the write happens only when the rect
+  // actually changed.
+  //
+  // A slot out of the document is a pane whose tab is hidden (gmux stashes the
+  // element), so the box hides and keeps its frame alive rather than dropping
+  // it. Only +drop, from the pane's own teardown, destroys one.
+  const psFrames = (() => {
+    const RING = 2;                       // .ps-pane.ps-active::after, gmux.js:77
+    const pools = new Map();                                                  // host → pool element
+    const live = [];
+    let raf = 0;
+    const tick = () => {
+      raf = 0;
+      if (!live.length) return;
+      for (const e of live) {
+        if (!e.slot.isConnected) {
+          if (e.shown) { e.shown = false; e.box.style.display = 'none'; }
+          continue;
+        }
+        const base = e.pool.getBoundingClientRect(), r = e.slot.getBoundingClientRect();
+        // RING px of the pane is left to the pane. The active pane's ring is
+        // drawn by .ps-pane::after, and a nested pane's body isolates
+        // (gmux.js:70), so that ring is trapped in a stacking context the
+        // pool can never be under -- no z-index here can put it on top. The
+        // frame gives the edge back instead: it stops short of the pane's
+        // outermost pixels, so the ring has somewhere to show. The gutter is
+        // the pane's own ground when nothing is focused, so it costs nothing
+        // to look at.
+        const x = Math.round(r.left - base.left) + RING, y = Math.round(r.top - base.top) + RING;
+        const w = Math.max(0, Math.round(r.width) - RING * 2), h = Math.max(0, Math.round(r.height) - RING * 2);
+        if (!e.shown) { e.shown = true; e.box.style.display = ''; e.x = e.y = e.w = e.h = NaN; }
+        if (x !== e.x || y !== e.y) { e.x = x; e.y = y; e.box.style.transform = 'translate(' + x + 'px,' + y + 'px)'; }
+        if (w !== e.w || h !== e.h) { e.w = w; e.h = h; e.box.style.width = w + 'px'; e.box.style.height = h + 'px'; }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    const wake = () => { if (!raf && live.length) raf = requestAnimationFrame(tick); };
+    return {
+      box(host, slot) {
+        let pool = pools.get(host);
+        if (!pool) {
+          pool = document.createElement('div');
+          pool.className = 'ps-frame-pool';
+          // z-index 3 puts the frames over a pane's content (z-index auto)
+          // and under the chrome that has to sit on top of them: the active
+          // pane's ring is 4 (gmux.js:73), the mark and select boxes 19 and
+          // 20, the menus 30 and 31. Left at auto the frames covered the
+          // ring on every side but the bar, so a focused framed pane looked
+          // half-outlined.
+          pool.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:3';
+          if (!host.style.position) host.style.position = 'relative';
+          host.appendChild(pool);
+          pools.set(host, pool);
+        }
+        const box = document.createElement('div');
+        box.style.cssText = 'position:absolute;top:0;left:0;pointer-events:auto;overflow:hidden';
+        pool.appendChild(box);
+        live.push({ slot, box, pool, shown: true, x: NaN, y: NaN, w: NaN, h: NaN });
+        wake();
+        return box;
+      },
+      drop(box) {
+        const i = live.findIndex((e) => e.box === box);
+        if (i >= 0) live.splice(i, 1);
+        box.remove();
+      },
+    };
+  })();
   function frameSrc(moment, args) {
     const u = psIsUrl(moment) ? moment.slice(4)
       : (typeof args.url === 'string' && args.url) ? args.url
@@ -3144,10 +3262,30 @@ function setup(root, opts) {
     const args = (opts.args && typeof opts.args === 'object') ? opts.args : {};
     const src = frameSrc(moment, args);
     if (!src) { psWaitFail(root, 'frame refused: only a path on this ship (url:/…) can be framed', moment); return { destroy() { root.innerHTML = ''; } }; }
+    // the frame goes in the pool and the pane keeps `root` as its empty slot,
+    // so gmux can move the pane without the frame noticing. opts.ps is the
+    // gmux host; root is not in the document yet, so it cannot be found from
+    // there. Without a host (a bare ?view=frame mount) the pool rides the
+    // body, which is still never reparented.
+    // the pool belongs to the HOST: a pool on the body is a sibling of the
+    // workspace rather than part of it, so the panes paint over it and the
+    // frames vanish -- invisibly, for as long as the pane backdrop happens
+    // to be translucent enough to see them through. root is not in the
+    // document yet, so the host cannot be found from it and the caller has
+    // to say. Say so loudly when it does not.
+    if (!opts.ps) console.warn('[frame] no host given; pooling on <body>, panes will paint over it:', src);
+    const box = psFrames.box(opts.ps || document.body, root);
     const f = document.createElement('iframe');
+    // a pane page is ours and belongs to the room: it is dressed in the
+    // room's colours and left transparent, so a wallpaper the rest of the
+    // room shows through is not blocked by one opaque rectangle. Any
+    // other page is somebody else's and gets the stock white.
+    const ours = src.startsWith(PANE_PAGE + '/');
     f.src = src; f.title = src; f.referrerPolicy = 'same-origin';
-    f.style.cssText = 'display:block;width:100%;height:100%;border:0;background:#fff';
-    root.appendChild(f);
+    f.style.cssText = 'display:block;width:100%;height:100%;border:0;background:'
+      + (ours ? 'transparent' : '#fff');
+    if (ours) f.setAttribute('allowtransparency', 'true');
+    box.appendChild(f);
     // A frame was the one pane that showed NOTHING while it worked: a blank
     // white rectangle reads as a dead pane rather than a busy one, and it is
     // worst on goTo, where back or forward repoints the frame and the old
@@ -3173,7 +3311,7 @@ function setup(root, opts) {
         const t = document.createElement('div'); t.className = 'ps-wait-text'; t.textContent = 'loading';
         const b = document.createElement('div'); b.className = 'ps-wait-sub'; b.textContent = u; b.title = u;
         veil.append(ring, t, b);
-        root.appendChild(veil);
+        box.appendChild(veil);                                                // in the box, not the pane: the frame paints above the pane
       }, 300);
       cap = setTimeout(unveil, 15000);
     };
@@ -3198,15 +3336,105 @@ function setup(root, opts) {
         if (opts.open) opts.open(m, { name }); else if (opts.ps && opts.paneId) opts.ps.openFrom(opts.paneId, m, name);
       }, true);
     };
+    // the room's look, carried across the document boundary. A framed
+    // pane has a document of its own, so it inherits none of the
+    // workspace's custom properties and would render opaque over a
+    // wallpaper the rest of the room shows through. Written on load and
+    // same-origin only, so a page that is not ours is left alone; the
+    // page's own fallbacks are what a bare tab gets.
+    const dress = () => {
+      if (!ours) return;
+      let d = null;
+      try { d = f.contentDocument; } catch (_) { return; }
+      if (!d || !d.documentElement) return;
+      const from = getComputedStyle(root.closest('gmux-host') || document.documentElement);
+      // every --ws- the room actually defines, read off the room rather
+      // than from a list kept in step by hand. A room names more of them
+      // than any one view reads, and a name missed is a pane quietly
+      // ignoring a setting the rest of the room obeys. WS_VARS is the
+      // fallback for where custom properties do not enumerate.
+      const names = [];
+      try { for (const k of from) if (String(k).indexOf('--ws-') === 0) names.push(String(k)); } catch (_) {}
+      for (const k of (names.length ? names : WS_VARS)) {
+        const v = from.getPropertyValue(k);
+        if (v) d.documentElement.style.setProperty(k, v.trim());
+      }
+      // the pane's backdrop, which in the workspace comes from the pane
+      // body behind the content. A frame covers that, so it carries the
+      // same ground itself and a wallpaper shows through exactly as far
+      // as it does in every other pane.
+      //
+      // --ws-pane, which is how much of the room shows through a PANE
+      // (nautilus style.css:1802 mixes the pane body the same way). Not
+      // --ws-surface, which is the explorer's own surface setting and
+      // left a converted pane ignoring the room's opacity entirely.
+      if (d.body) {
+        d.body.style.background =
+          'color-mix(in srgb, var(--ws-ground) calc(var(--ws-pane, 1) * 100%), transparent)';
+      }
+    };
+    // the room's look is not fixed: nautilus writes --ws-pane and the rest
+    // onto the room as you move its sliders, and a frame that copied them
+    // once keeps whatever they were when it mounted -- so a pane turned
+    // fully transparent stays as opaque as it loaded. Watch the style of
+    // everything between the frame and the document and dress again when
+    // any of it moves. Dressing is a handful of setProperty calls, so
+    // doing it again is cheaper than deciding whether it was needed.
+    let dressWatch = null;
+    const watchRoom = () => {
+      if (!ours || dressWatch) return;
+      dressWatch = new MutationObserver(() => dress());
+      for (let n = root.closest('gmux-host') || root; n; n = n.parentElement) {
+        dressWatch.observe(n, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+      }
+    };
+    // the workspace's keys. gmux listens on the host element and on window
+    // (gmux.js:442-443), both in the OUTER document, so a prefix pressed
+    // while a framed pane has focus reaches neither and ⌃b stops steering
+    // the panes. Hand every keydown out to the host; the frame keeps the
+    // event too (nothing is prevented here), so typing still types, and
+    // gmux ignores what it has no binding for.
+    const relayKeys = () => {
+      if (!ours) return;
+      let d = null;
+      try { d = f.contentDocument; } catch (_) { return; }
+      if (!d || d._psKeyRelay) return;
+      d._psKeyRelay = true;
+      d.addEventListener('keydown', (e) => {
+        const host = root.closest('gmux-host');
+        if (!host) return;
+        host.dispatchEvent(new KeyboardEvent('keydown', {
+          key: e.key, code: e.code, location: e.location,
+          ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey,
+          bubbles: true, cancelable: true,
+        }));
+      }, true);
+    };
     f.addEventListener('load', () => {
       unveil();
+      dress();
+      watchRoom();
+      relayKeys();
       let here; try { here = f.contentWindow.location.pathname + f.contentWindow.location.search; wire(f.contentDocument); } catch (_) { return; }
       if (here === shown) return;
       shown = here;
       if (opts.ps && opts.paneId) opts.ps.navigate(opts.paneId, 'url:' + here);   // the pane follows the frame; updateContent keeps this element
     });
     return {
-      destroy() { unveil(); f.remove(); },
+      destroy() { unveil(); if (dressWatch) { dressWatch.disconnect(); dressWatch = null; } psFrames.drop(box); },
+      // the roads this pane follows moved. A page of ours is told, and
+      // updates in place; anything else is somebody's own page and is
+      // left alone. Note what this is NOT: a reload. +paneLive falls back
+      // to refreshing the whole pane when a rendering has no onUpdate,
+      // and for a frame that would tear down the document the pool
+      // exists to keep.
+      onUpdate(ev) {
+        if (!ours) return;
+        try {
+          const w = f.contentWindow;
+          if (w && w.__psPane && typeof w.__psPane.update === 'function') w.__psPane.update(ev);
+        } catch (_) {}
+      },
       // the pane moved (back, forward, a typed url:): point the frame there,
       // unless it is already there because it moved itself
       goTo(u) { if (u === shown) return; shown = u; veiling(u); f.src = u; },
@@ -3368,7 +3596,7 @@ function setup(root, opts) {
     // `raw` arrives from paneContent: the mode this element was BUILT for, so
     // an @name that renders after its link resolves still renders that mode
     if (ACTION_VIEWS[psArgs(path).view]) { actionView(ps, paneId, el, path, abs); return; }   // a form over this path
-    if (psArgs(path).view === 'frame') { el._fv = frameMount(el, { url: path }); psLanded(ps, el); return; }   // a page on this ship, framed
+    if (psArgs(path).view === 'frame') { el._fv = frameMount(el, { url: path, ps, paneId }); psLanded(ps, el); return; }   // a page on this ship, framed
     if (!raw && /\.layout$/.test(abs)) {                                   // this pane landed ON a layout → become it
       psWait(el, 'opening layout', ns);
       fetch(url).then((r) => r.ok ? r.json() : Promise.reject('x')).then((spec) => {
@@ -3450,7 +3678,7 @@ function setup(root, opts) {
           .catch((e) => psWaitFail(el, 'not a valid layout: ' + ((e && e.message) || e), viewer.layout));
         return;
       }
-      if (viewer && !viewer.blocked && viewer.mount) { el._fv = viewer.mount(el, { url, mode: PS_MODE, onNavigate: onNav, open: vopen, close: vclose, query: psArgs(path) }); paneLive(ps, el, viewer.follow); psLanded(ps, el); return; }
+      if (viewer && !viewer.blocked && viewer.mount) { el._fv = viewer.mount(el, { url, ps, paneId, mode: PS_MODE, onNavigate: onNav, open: vopen, close: vclose, query: psArgs(path) }); paneLive(ps, el, viewer.follow); psLanded(ps, el); return; }
       await cfgReady;                                                        // explorer.json decides what absent args mean
       const t = document.createElement(want === 'grid' ? 'file-grid' : 'file-table');
       t.style.height = '100%';
@@ -3638,7 +3866,7 @@ function setup(root, opts) {
           // the moment's ?args ride along as `query`: a viewer may read how it
           // is being looked at (a docs pane's ?page=, say) without parsing urls
           el._chrome = !!v.chrome;                                        // the pane said whether it answers the chrome toggle
-          try { el._fv = v.mount(el, { url, onNavigate: onNav, open: vopen, close: vclose, query: psArgs(path) }); paneLive(ps, el, v.follow); psLanded(ps, el); } catch (e) { el.textContent = 'viewer failed: ' + e; }
+          try { el._fv = v.mount(el, { url, ps, paneId, onNavigate: onNav, open: vopen, close: vclose, query: psArgs(path) }); paneLive(ps, el, v.follow); psLanded(ps, el); } catch (e) { el.textContent = 'viewer failed: ' + e; }
           return;                                                         // rendered: the rendering alone
         }
       }
@@ -5751,6 +5979,62 @@ function setup(root, opts) {
     }
     sessionClient(model, root, sessionName, redraw).attach();
   }
+  // ---- one moment, standing on its own ----
+  //
+  // /grubbery/explorer/p/<path> shows what a gmux pane shows, by running
+  // the same +paneContent: the declarations governing the path pick the
+  // view, so one view's code answers for every path it claims and the
+  // path is the only thing that differs between two of them.
+  //
+  // What a page has not got is a workspace, so it brings a stub. The few
+  // things a rendering asks of its host are answered the way a page can
+  // answer them -- going somewhere is the tab's own address -- and what
+  // only means something inside a tiling workspace does nothing. A null
+  // cursor is what stops +psLanded, which otherwise moves focus on behalf
+  // of a pane that is not there.
+  if (typeof opts.moment === 'string' && opts.moment) {
+    while (root.firstChild) root.removeChild(root.firstChild);
+    root.style.cssText = 'display:block;height:100%';
+    const pageFor = (m) => '/grubbery/explorer/p' + psMoment(m);
+    const go = (m) => { location.href = pageFor(m); };
+    let shown = null;
+    const stub = {
+      cursor: null,
+      viewOf: () => '',
+      redrawBars: () => {},
+      focusContent: () => {},
+      querySelector: () => null,
+      // a moment respelled (a dir that turned out to be a grub) is the
+      // same page, so correct the address rather than reloading it
+      respell: (id, m) => { try { history.replaceState(null, '', pageFor(m)); } catch (_) {} },
+      open: (m) => go(m),
+      openFrom: (id, m) => go(m),
+      closeFrom: () => {},
+      // a layout is an arrangement of panes, and there is one pane here
+      replaceWithLayout: () => {},
+      refresh: () => {
+        try { if (shown && shown._fv && shown._fv.destroy) shown._fv.destroy(); } catch (_) {}
+        if (shown) { shown._dead = true; shown.remove(); }
+        shown = paneContent(stub, 'p', opts.moment);
+        if (shown) root.appendChild(shown);
+      },
+    };
+    stub.refresh();
+    // what a host framing this page calls when the roads it follows move.
+    // The view updates itself if it knows how, and the page is rebuilt if
+    // it does not -- either way the document stays, which is the whole
+    // reason the workspace keeps the frame rather than remounting it.
+    try {
+      window.__psPane = {
+        update: (ev) => {
+          const fv = shown && shown._fv;
+          if (fv && typeof fv.onUpdate === 'function') { try { fv.onUpdate(ev); return; } catch (_) {} }
+          stub.refresh();
+        },
+      };
+    } catch (_) {}
+    return;
+  }
   if (opts.panes) {
     // /grubbery/explorer: the SESSIONS page — the workspaces the ship holds,
     // open one (attaching this tab to it, taking it over from another), or
@@ -6487,59 +6771,59 @@ const EXPLORER_CSS = `/* the explorer's own look. body > #bar in the page became
 namespace-explorer { display: block; }
 namespace-explorer.cols { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 namespace-explorer modal-dialog:not(:defined), namespace-explorer drop-menu:not(:defined), namespace-explorer file-grid:not(:defined) { display: none; }
-namespace-explorer > #bar { position: sticky; top: 0; height: 38px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #f6f8fa; border-bottom: 1px solid #d0d7de; z-index: 20; min-width: max-content; }
+namespace-explorer > #bar { position: sticky; top: 0; height: 38px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--ws-raise, #f6f8fa); border-bottom: 1px solid var(--ws-line, #d0d7de); z-index: 20; min-width: max-content; }
 namespace-explorer > #bar > #crumbs { display: flex; align-items: center; gap: 2px; font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
-namespace-explorer > #bar > #crumbs a { color: #57606a; padding: 2px 4px; border-radius: 5px; }
-namespace-explorer > #bar > #crumbs a:hover { color: #24292f; background: #eaeef2; text-decoration: none; }
-namespace-explorer > #bar > #crumbs .here { color: #24292f; padding: 2px 4px; }
+namespace-explorer > #bar > #crumbs a { color: var(--ws-dim, #57606a); padding: 2px 4px; border-radius: 5px; }
+namespace-explorer > #bar > #crumbs a:hover { color: var(--ws-ink, #24292f); background: var(--ws-hover, #eaeef2); text-decoration: none; }
+namespace-explorer > #bar > #crumbs .here { color: var(--ws-ink, #24292f); padding: 2px 4px; }
 namespace-explorer .grow { flex: 1; }
 namespace-explorer #chips { display: inline-flex; align-items: center; gap: 7px; }
-.ps-dirhead { position: sticky; top: 0; left: 0; z-index: 5; background: #f6f8fa; border-bottom: 1px solid #e2e7ee; }
+.ps-dirhead { position: sticky; top: 0; left: 0; z-index: 5; background: var(--ws-raise, #f6f8fa); border-bottom: 1px solid var(--ws-line, #e2e7ee); }
 .ps-chips { display: flex; gap: 6px; align-items: center; padding: 6px 8px; }
 .ps-crumbs { padding: 6px 8px 0; overflow-x: auto; overflow-y: hidden; white-space: nowrap; font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; scrollbar-width: none; }
 .ps-crumbs::-webkit-scrollbar { display: none; }
-.ps-crumbs a { color: #57606a; padding: 2px 4px; border-radius: 5px; text-decoration: none; }
-.ps-crumbs a:hover { color: #24292f; background: #eaeef2; }
-.ps-crumbs .cur { color: #24292f; padding: 2px 4px; }
+.ps-crumbs a { color: var(--ws-dim, #57606a); padding: 2px 4px; border-radius: 5px; text-decoration: none; }
+.ps-crumbs a:hover { color: var(--ws-ink, #24292f); background: var(--ws-hover, #eaeef2); }
+.ps-crumbs .cur { color: var(--ws-ink, #24292f); padding: 2px 4px; }
 .ps-chips .chip.click, .ps-chips .ps-chip-more { min-height: 26px; }
-.ps-seg { display: flex; margin: 12px 0 0; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; }
+.ps-seg { display: flex; margin: 12px 0 0; border: 1px solid var(--ws-line, #d0d7de); border-radius: 8px; overflow: hidden; }
 .ps-seg button { all: unset; flex: 1; text-align: center; cursor: pointer; padding: 8px 12px;
-  font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #57606a; background: #f6f8fa; }
-.ps-seg button + button { border-left: 1px solid #d0d7de; }
-.ps-seg button:hover { background: #eaeef2; color: #24292f; }
-.ps-seg button.on { background: #0969da; color: #fff; font-weight: 600; }
+  font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ws-dim, #57606a); background: var(--ws-raise, #f6f8fa); }
+.ps-seg button + button { border-left: 1px solid var(--ws-line, #d0d7de); }
+.ps-seg button:hover { background: var(--ws-hover, #eaeef2); color: var(--ws-ink, #24292f); }
+.ps-seg button.on { background: var(--ws-link, #0969da); color: #fff; font-weight: 600; }
 .ps-seg-why { font: 12px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #57606a; margin: 8px 2px 2px; }
+  color: var(--ws-dim, #57606a); margin: 8px 2px 2px; }
 .ps-chips .ps-chip-acts { margin-left: auto; display: flex; gap: 6px; align-items: center; }
 .ps-chips .ps-chip-btn {
   display: inline-flex; align-items: center; gap: 5px; min-height: 26px;
   font: 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  padding: 2px 9px; border: 1px solid #e2e7ee; border-radius: 6px;
-  background: #eef1f4; color: #24292f; cursor: pointer;
+  padding: 2px 9px; border: 1px solid var(--ws-line, #e2e7ee); border-radius: 6px;
+  background: var(--ws-raise, #eef1f4); color: var(--ws-ink, #24292f); cursor: pointer;
 }
-.ps-chips .ps-chip-btn:hover { border-color: #d0d7de; background: #e2e7ee; }
-.ps-chips .ps-chip-btn .g { font: 13px/1 ui-monospace, Menlo, monospace; color: #57606a; }
-.ps-chips .ps-chip-btn.on { background: #dbe9f6; border-color: #b6d2ec; }
-.ps-chips .ps-chip-btn.on .g { color: #0969da; }
-.ps-chips .ps-chip-more { font: 15px/1 ui-monospace, Menlo, monospace; padding: 2px 10px; border: 1px solid #e2e7ee; border-radius: 6px; background: #eef1f4; color: #24292f; cursor: pointer; }
-.ps-chips .ps-chip-more:hover { border-color: #d0d7de; background: #e2e7ee; }
-.ps-chips .chip, namespace-explorer .chip { display: inline-flex; align-items: center; gap: 5px; background: #eef1f4; border: 1px solid #e2e7ee; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.ps-chips .ps-chip-btn:hover { border-color: var(--ws-line, #d0d7de); background: var(--ws-raise, #e2e7ee); }
+.ps-chips .ps-chip-btn .g { font: 13px/1 ui-monospace, Menlo, monospace; color: var(--ws-dim, #57606a); }
+.ps-chips .ps-chip-btn.on { background: var(--ws-sel, #dbe9f6); border-color: #b6d2ec; }
+.ps-chips .ps-chip-btn.on .g { color: var(--ws-link, #0969da); }
+.ps-chips .ps-chip-more { font: 15px/1 ui-monospace, Menlo, monospace; padding: 2px 10px; border: 1px solid var(--ws-line, #e2e7ee); border-radius: 6px; background: var(--ws-raise, #eef1f4); color: var(--ws-ink, #24292f); cursor: pointer; }
+.ps-chips .ps-chip-more:hover { border-color: var(--ws-line, #d0d7de); background: var(--ws-raise, #e2e7ee); }
+.ps-chips .chip, namespace-explorer .chip { display: inline-flex; align-items: center; gap: 5px; background: var(--ws-raise, #eef1f4); border: 1px solid var(--ws-line, #e2e7ee); border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
 .ps-chips .chip.click, namespace-explorer .chip.click { cursor: pointer; }
-.ps-chips .chip.click:hover, namespace-explorer .chip.click:hover { border-color: #d0d7de; background: #e2e7ee; }
+.ps-chips .chip.click:hover, namespace-explorer .chip.click:hover { border-color: var(--ws-line, #d0d7de); background: var(--ws-raise, #e2e7ee); }
 .ps-chips .chip.locked, namespace-explorer .chip.locked { cursor: not-allowed; }
-.ps-chips .chip .k, namespace-explorer .chip .k { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: #8b949e; }
-.ps-chips .chip .v, namespace-explorer .chip .v { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: #24292f; }
+.ps-chips .chip .k, namespace-explorer .chip .k { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--ws-dim, #8b949e); }
+.ps-chips .chip .v, namespace-explorer .chip .v { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ws-ink, #24292f); }
 .ps-chips .chip .v a, namespace-explorer .chip .v a { font: inherit; }
 .ps-chips .chip.warn .v, namespace-explorer .chip.warn .v { color: #bc4c00; font-weight: 600; }
-namespace-explorer > #bar button:not(.mi), namespace-explorer .btn { all: unset; cursor: pointer; padding: 4px 12px; border-radius: 7px; font-size: 12px; color: #24292f; border: 1px solid #d0d7de; background: #fff; }
-namespace-explorer > #bar button:not(.mi):hover, namespace-explorer .btn:hover { background: #f6f8fa; }
+namespace-explorer > #bar button:not(.mi), namespace-explorer .btn { all: unset; cursor: pointer; padding: 4px 12px; border-radius: 7px; font-size: 12px; color: var(--ws-ink, #24292f); border: 1px solid var(--ws-line, #d0d7de); background: var(--ws-ground, #fff); }
+namespace-explorer > #bar button:not(.mi):hover, namespace-explorer .btn:hover { background: var(--ws-raise, #f6f8fa); }
 
-namespace-explorer #bang { margin: 12px 20px; padding: 10px 14px; background: #fff8f8; border: 1px solid #ffcecb; border-radius: 8px; cursor: pointer; color: #cf222e; }
+namespace-explorer #bang { margin: 12px 20px; padding: 10px 14px; background: #fff8f8; border: 1px solid #ffcecb; border-radius: 8px; cursor: pointer; color: var(--ws-bad, #cf222e); }
 namespace-explorer #bang:hover { background: #ffebe9; }
 namespace-explorer .dload { display: inline-block; animation: dpulse 1.1s ease-in-out infinite; }
 @keyframes dpulse { 50% { opacity: .2; } }
-namespace-explorer > #status { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: #24292f; color: #fff; font-size: 12px; padding: 7px 16px; border-radius: 8px; box-shadow: 0 8px 24px rgba(31,35,40,.25); display: none; max-width: 70vw; white-space: pre-wrap; z-index: 50; cursor: pointer; }
-namespace-explorer > #status.err { background: #cf222e; }
+namespace-explorer > #status { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: var(--ws-ink, #24292f); color: #fff; font-size: 12px; padding: 7px 16px; border-radius: 8px; box-shadow: 0 8px 24px rgba(31,35,40,.25); display: none; max-width: 70vw; white-space: pre-wrap; z-index: 50; cursor: pointer; }
+namespace-explorer > #status.err { background: var(--ws-bad, #cf222e); }
 
 namespace-explorer file-table { margin: 0 20px; --ft-header-top: auto; }
 namespace-explorer file-table:not(:defined) { display: none; }
@@ -6547,23 +6831,23 @@ namespace-explorer file-table:not(:defined) { display: none; }
    element itself does NOT, so the finder's editor content can't inflate it */
 namespace-explorer #ft { min-width: max-content; }
 namespace-explorer file-grid { margin: 8px 16px; }
-namespace-explorer #view-toggle button.on { background: #ddf4ff; border-color: #54aeff; color: #0969da; font-weight: 600; }
+namespace-explorer #view-toggle button.on { background: var(--ws-sel, #ddf4ff); border-color: #54aeff; color: var(--ws-link, #0969da); font-weight: 600; }
 
 /* finder view: listing on the left, a read-only quick-look on the right.
    The element is a fixed column here (bar + finder fill it, only the panes
    scroll); the page gives it the window's height (see browse.html). */
 namespace-explorer > #finder { flex: 1; min-height: 0; }
 namespace-explorer #finder-list { height: 100%; overflow: auto; }
-namespace-explorer #finder-lhead { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 6px; background: #fff; border-bottom: 1px solid #eaeef2; }
-namespace-explorer #finder-collapse { all: unset; cursor: pointer; padding: 1px 9px; border-radius: 6px; color: #57606a; font-size: 15px; line-height: 1.2; }
-namespace-explorer #finder-collapse:hover { background: #eaeef2; color: #24292f; }
-namespace-explorer .ft-all button { all: unset; cursor: pointer; padding: 2px 8px; border-radius: 6px; font-size: 11px; color: #57606a; }
-namespace-explorer .ft-all button:hover { color: #24292f; background: #eaeef2; }
+namespace-explorer #finder-lhead { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 6px; background: var(--ws-ground, #fff); border-bottom: 1px solid var(--ws-line, #eaeef2); }
+namespace-explorer #finder-collapse { all: unset; cursor: pointer; padding: 1px 9px; border-radius: 6px; color: var(--ws-dim, #57606a); font-size: 15px; line-height: 1.2; }
+namespace-explorer #finder-collapse:hover { background: var(--ws-hover, #eaeef2); color: var(--ws-ink, #24292f); }
+namespace-explorer .ft-all button { all: unset; cursor: pointer; padding: 2px 8px; border-radius: 6px; font-size: 11px; color: var(--ws-dim, #57606a); }
+namespace-explorer .ft-all button:hover { color: var(--ws-ink, #24292f); background: var(--ws-hover, #eaeef2); }
 /* <tree-view> is shadow DOM — its own defaults already match this
    look, so no --tv-* overrides are needed here (see lib/ui/tree-view.js) */
 namespace-explorer #finder-tree { display: block; padding: 4px 4px 10px; }
 namespace-explorer #finder-tree:not(:defined) { display: none; }
-namespace-explorer #finder-preview { height: 100%; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
+namespace-explorer #finder-preview { height: 100%; overflow: hidden; background: var(--ws-ground, #fff); display: flex; flex-direction: column; }
 namespace-explorer #finder-tabs { flex: 1; min-height: 0; }
 namespace-explorer #finder-tabs[hidden] { display: none; }
 /* the hidden attribute is only the UA's display:none, which any rule setting
@@ -6578,77 +6862,77 @@ tab-group[data-one]::part(strip) { display: none; }
 namespace-explorer #finder-dir { height: 100%; overflow: auto; }
 namespace-explorer #finder-dir-ft { margin: 0; min-width: max-content; }
 namespace-explorer .finder-pbody { flex: 1; min-height: 0; overflow: auto; }
-namespace-explorer .finder-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: #f6f8fa; border-bottom: 1px solid #d0d7de; font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: #24292f; white-space: nowrap; }
-namespace-explorer .finder-head a { font: inherit; color: #0969da; }
-namespace-explorer .finder-src { margin: 0; padding: 14px 18px; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: #24292f; }
-namespace-explorer .finder-empty { padding: 48px 24px; text-align: center; color: #9aa0a6; }
-namespace-explorer .finder-dl { display: inline-block; margin: 24px; color: #0969da; }
+namespace-explorer .finder-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--ws-raise, #f6f8fa); border-bottom: 1px solid var(--ws-line, #d0d7de); font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ws-ink, #24292f); white-space: nowrap; }
+namespace-explorer .finder-head a { font: inherit; color: var(--ws-link, #0969da); }
+namespace-explorer .finder-src { margin: 0; padding: 14px 18px; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ws-ink, #24292f); }
+namespace-explorer .finder-empty { padding: 48px 24px; text-align: center; color: var(--ws-dim, #9aa0a6); }
+namespace-explorer .finder-dl { display: inline-block; margin: 24px; color: var(--ws-link, #0969da); }
 
 /* modal internals */
 namespace-explorer .m-title { margin: 0 0 12px; font-size: 15px; overflow-wrap: anywhere; }
 namespace-explorer #w-path { word-break: break-all; }
 namespace-explorer .m-sec { margin-bottom: 14px; }
-namespace-explorer .m-sec h4 { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #8b949e; margin: 0 0 6px; }
-namespace-explorer .kh-tabs { display:flex; gap:2px; margin:0 0 12px; border-bottom:1px solid #e2e7ee; }
-namespace-explorer .kh-tab { all:unset; cursor:pointer; padding:7px 14px; font:13px -apple-system,BlinkMacSystemFont,sans-serif; color:#57606a; border-bottom:2px solid transparent; }
-namespace-explorer .kh-tab:hover { color:#24292f; }
-namespace-explorer .kh-tab.on { color:#0969da; border-bottom-color:#0969da; font-weight:600; }
+namespace-explorer .m-sec h4 { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--ws-dim, #8b949e); margin: 0 0 6px; }
+namespace-explorer .kh-tabs { display:flex; gap:2px; margin:0 0 12px; border-bottom:1px solid var(--ws-line, #e2e7ee); }
+namespace-explorer .kh-tab { all:unset; cursor:pointer; padding:7px 14px; font:13px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ws-dim, #57606a); border-bottom:2px solid transparent; }
+namespace-explorer .kh-tab:hover { color:var(--ws-ink, #24292f); }
+namespace-explorer .kh-tab.on { color:var(--ws-link, #0969da); border-bottom-color:var(--ws-link, #0969da); font-weight:600; }
 namespace-explorer .kh-body { height:58vh; min-height:300px; overflow:auto; overscroll-behavior:contain; padding-right:2px; }
-namespace-explorer .kh-grp { font:600 10px -apple-system,sans-serif; text-transform:uppercase; letter-spacing:.06em; color:#8b949e; padding:12px 0 5px; }
+namespace-explorer .kh-grp { font:600 10px -apple-system,sans-serif; text-transform:uppercase; letter-spacing:.06em; color:var(--ws-dim, #8b949e); padding:12px 0 5px; }
 namespace-explorer .kh-grp:first-child { padding-top:0; }
 namespace-explorer .kh-row { display:grid; grid-template-columns:auto 1fr; gap:12px; align-items:baseline; padding:3px 0; font-size:13px; }
 namespace-explorer .kh-keys { display:inline-flex; align-items:baseline; gap:5px; min-width:118px; }
-namespace-explorer .kh-k.kh-dim { color:#8b949e; background:#fff; }
-namespace-explorer .kh-then { color:#8b949e; font-size:11px; }
-namespace-explorer .kh-k { font:12px ui-monospace,SFMono-Regular,Menlo,monospace; color:#24292f; background:#f6f8fa; border:1px solid #e2e7ee; border-radius:5px; padding:1px 6px; justify-self:start; white-space:nowrap; }
-namespace-explorer .kh-d { color:#57606a; }
-namespace-explorer .kh-note { color:#8b949e; font-size:12px; padding:12px 0 0; }
-namespace-explorer .kh-note:first-child { padding:0 0 10px; border-bottom:1px solid #f0f2f5; margin-bottom:4px; }
+namespace-explorer .kh-k.kh-dim { color:var(--ws-dim, #8b949e); background:var(--ws-ground, #fff); }
+namespace-explorer .kh-then { color:var(--ws-dim, #8b949e); font-size:11px; }
+namespace-explorer .kh-k { font:12px ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--ws-ink, #24292f); background:var(--ws-raise, #f6f8fa); border:1px solid var(--ws-line, #e2e7ee); border-radius:5px; padding:1px 6px; justify-self:start; white-space:nowrap; }
+namespace-explorer .kh-d { color:var(--ws-dim, #57606a); }
+namespace-explorer .kh-note { color:var(--ws-dim, #8b949e); font-size:12px; padding:12px 0 0; }
+namespace-explorer .kh-note:first-child { padding:0 0 10px; border-bottom:1px solid var(--ws-line, #f0f2f5); margin-bottom:4px; }
 namespace-explorer .kh-k.kh-edit { cursor:pointer; }
-namespace-explorer .kh-k.kh-edit:hover { border-color:#0969da; color:#0969da; }
-namespace-explorer .kh-k.kh-listen { border-color:#0969da; background:#ddf4ff; color:#0969da; }
+namespace-explorer .kh-k.kh-edit:hover { border-color:var(--ws-link, #0969da); color:var(--ws-link, #0969da); }
+namespace-explorer .kh-k.kh-listen { border-color:var(--ws-link, #0969da); background:var(--ws-sel, #ddf4ff); color:var(--ws-link, #0969da); }
 namespace-explorer .cfg-row { display:flex; align-items:center; gap:12px; padding:10px 0 2px; }
-namespace-explorer .cfg-row label { flex:1; font-size:13px; color:#1f2328; }
-namespace-explorer .cfg-row select, namespace-explorer .cfg-map select { font:13px -apple-system,BlinkMacSystemFont,sans-serif; padding:5px 30px 5px 10px; border:1px solid #d0d7de; border-radius:6px; background-color:#fff; color:#1f2328; cursor:pointer;
+namespace-explorer .cfg-row label { flex:1; font-size:13px; color:var(--ws-ink, #1f2328); }
+namespace-explorer .cfg-row select, namespace-explorer .cfg-map select { font:13px -apple-system,BlinkMacSystemFont,sans-serif; padding:5px 30px 5px 10px; border:1px solid var(--ws-line, #d0d7de); border-radius:6px; background-color:var(--ws-ground, #fff); color:var(--ws-ink, #1f2328); cursor:pointer;
   appearance:none; -webkit-appearance:none;
   background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2357606a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position:right 10px center; }
-namespace-explorer .cfg-row select:hover, namespace-explorer .cfg-map select:hover { border-color:#8c959f; }
-namespace-explorer .cfg-row select:focus, namespace-explorer .cfg-map select:focus { border-color:#0969da; outline:none; box-shadow:0 0 0 3px #ddf4ff; }
-namespace-explorer .cfg-about { color:#8b949e; font-size:12px; padding:0 0 8px; border-bottom:1px solid #f0f2f5; }
+namespace-explorer .cfg-row select:hover, namespace-explorer .cfg-map select:hover { border-color:var(--ws-mid, #8c959f); }
+namespace-explorer .cfg-row select:focus, namespace-explorer .cfg-map select:focus { border-color:var(--ws-link, #0969da); outline:none; box-shadow:0 0 0 3px var(--ws-sel, #ddf4ff); }
+namespace-explorer .cfg-about { color:var(--ws-dim, #8b949e); font-size:12px; padding:0 0 8px; border-bottom:1px solid var(--ws-line, #f0f2f5); }
 namespace-explorer .cfg-about:last-child { border-bottom:0; }
 namespace-explorer .cfg-map { display:grid; grid-template-columns:1fr 1fr 7.5rem 1.6rem; gap:8px; align-items:center; padding:4px 0; }
-namespace-explorer .cfg-map input { font:12px ui-monospace,SFMono-Regular,Menlo,monospace; padding:6px 9px; border:1px solid #d0d7de; border-radius:6px; min-width:0; color:#1f2328; }
-namespace-explorer .cfg-map input::placeholder { color:#b1b8c0; }
-namespace-explorer .cfg-map input:hover { border-color:#8c959f; }
-namespace-explorer .cfg-map input:focus { border-color:#0969da; outline:none; box-shadow:0 0 0 3px #ddf4ff; }
-namespace-explorer .cfg-del { all:unset; cursor:pointer; color:#8c959f; font-size:17px; padding:0 6px; line-height:1 }
-namespace-explorer .cfg-del:hover { color:#cf222e }
-namespace-explorer .cfg-add { all:unset; cursor:pointer; color:#0969da; font-size:12px; padding:8px 0 2px }
+namespace-explorer .cfg-map input { font:12px ui-monospace,SFMono-Regular,Menlo,monospace; padding:6px 9px; border:1px solid var(--ws-line, #d0d7de); border-radius:6px; min-width:0; color:var(--ws-ink, #1f2328); }
+namespace-explorer .cfg-map input::placeholder { color:var(--ws-dim, #b1b8c0); }
+namespace-explorer .cfg-map input:hover { border-color:var(--ws-mid, #8c959f); }
+namespace-explorer .cfg-map input:focus { border-color:var(--ws-link, #0969da); outline:none; box-shadow:0 0 0 3px var(--ws-sel, #ddf4ff); }
+namespace-explorer .cfg-del { all:unset; cursor:pointer; color:var(--ws-mid, #8c959f); font-size:17px; padding:0 6px; line-height:1 }
+namespace-explorer .cfg-del:hover { color:var(--ws-bad, #cf222e) }
+namespace-explorer .cfg-add { all:unset; cursor:pointer; color:var(--ws-link, #0969da); font-size:12px; padding:8px 0 2px }
 namespace-explorer .cfg-add:hover { color:#0550ae; text-decoration:underline }
 namespace-explorer .m-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
-namespace-explorer .m-row input[type="text"] { flex: 1; min-width: 120px; font: 12px ui-monospace, Menlo, monospace; padding: 5px 9px; border: 1px solid #d0d7de; border-radius: 7px; outline: none; }
-namespace-explorer .m-row input[type="text"]:focus { border-color: #0969da; }
-namespace-explorer .picked { flex: 1; font-size: 12px; color: #8b949e; font-style: italic; }
-namespace-explorer .m-row select { font-size: 12px; padding: 4px 6px; border: 1px solid #d0d7de; border-radius: 7px; background: #fff; }
-namespace-explorer .m-row button, namespace-explorer .m-actions button { all: unset; cursor: pointer; padding: 4px 12px; border-radius: 7px; font-size: 12px; border: 1px solid #d0d7de; color: #24292f; }
-namespace-explorer .m-row button:hover, namespace-explorer .m-actions button:hover { background: #f6f8fa; }
+namespace-explorer .m-row input[type="text"] { flex: 1; min-width: 120px; font: 12px ui-monospace, Menlo, monospace; padding: 5px 9px; border: 1px solid var(--ws-line, #d0d7de); border-radius: 7px; outline: none; }
+namespace-explorer .m-row input[type="text"]:focus { border-color: var(--ws-link, #0969da); }
+namespace-explorer .picked { flex: 1; font-size: 12px; color: var(--ws-dim, #8b949e); font-style: italic; }
+namespace-explorer .m-row select { font-size: 12px; padding: 4px 6px; border: 1px solid var(--ws-line, #d0d7de); border-radius: 7px; background: var(--ws-ground, #fff); }
+namespace-explorer .m-row button, namespace-explorer .m-actions button { all: unset; cursor: pointer; padding: 4px 12px; border-radius: 7px; font-size: 12px; border: 1px solid var(--ws-line, #d0d7de); color: var(--ws-ink, #24292f); }
+namespace-explorer .m-row button:hover, namespace-explorer .m-actions button:hover { background: var(--ws-raise, #f6f8fa); }
 namespace-explorer .m-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-namespace-explorer .m-actions button.primary { background: #0969da; border-color: #0969da; color: #fff; }
+namespace-explorer .m-actions button.primary { background: var(--ws-link, #0969da); border-color: var(--ws-link, #0969da); color: #fff; }
 namespace-explorer .m-actions button.primary:hover { background: #0857b8; }
 namespace-explorer #m-weir-roads { display: flex; flex-direction: column; gap: 9px; margin: 6px 0 16px; }
 namespace-explorer .w-cat { display: flex; align-items: flex-start; gap: 12px; }
-namespace-explorer .w-k { flex: none; width: 40px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #8b949e; padding-top: 4px; }
+namespace-explorer .w-k { flex: none; width: 40px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--ws-dim, #8b949e); padding-top: 4px; }
 namespace-explorer .w-roads { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 24px; }
-namespace-explorer .w-none { color: #8b949e; font-size: 12px; padding-top: 2px; }
-namespace-explorer .weir-road { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; background: #f6f8fa; border: 1px solid #e2e7ee; border-radius: 6px; padding: 2px 4px 2px 9px; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: #8250df; overflow-wrap: anywhere; word-break: break-all; }
-namespace-explorer .weir-road button { all: unset; cursor: pointer; color: #8b949e; padding: 0 5px; border-radius: 4px; line-height: 1.2; }
-namespace-explorer .weir-road button:hover { background: #ffebe9; color: #cf222e; }
-namespace-explorer #m-weir-clear { color: #cf222e; border-color: #ffcecb; }
+namespace-explorer .w-none { color: var(--ws-dim, #8b949e); font-size: 12px; padding-top: 2px; }
+namespace-explorer .weir-road { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; background: var(--ws-raise, #f6f8fa); border: 1px solid var(--ws-line, #e2e7ee); border-radius: 6px; padding: 2px 4px 2px 9px; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: #8250df; overflow-wrap: anywhere; word-break: break-all; }
+namespace-explorer .weir-road button { all: unset; cursor: pointer; color: var(--ws-dim, #8b949e); padding: 0 5px; border-radius: 4px; line-height: 1.2; }
+namespace-explorer .weir-road button:hover { background: #ffebe9; color: var(--ws-bad, #cf222e); }
+namespace-explorer #m-weir-clear { color: var(--ws-bad, #cf222e); border-color: #ffcecb; }
 namespace-explorer #m-weir-clear:hover { background: #fff8f8; }
-namespace-explorer .w-plus { all: unset; cursor: pointer; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; border: 1px dashed #d0d7de; color: #8b949e; font-size: 13px; }
-namespace-explorer .w-plus:hover { background: #eef1f4; color: #24292f; border-style: solid; }
-namespace-explorer .w-inline { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 8px; border: 1px solid #0969da; border-radius: 6px; outline: none; width: 160px; }
+namespace-explorer .w-plus { all: unset; cursor: pointer; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; border: 1px dashed var(--ws-line, #d0d7de); color: var(--ws-dim, #8b949e); font-size: 13px; }
+namespace-explorer .w-plus:hover { background: var(--ws-hover, #eef1f4); color: var(--ws-ink, #24292f); border-style: solid; }
+namespace-explorer .w-inline { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 8px; border: 1px solid var(--ws-link, #0969da); border-radius: 6px; outline: none; width: 160px; }
 namespace-explorer #boom-text { white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, monospace; max-height: 60vh; overflow: auto; background: #fff8f8; padding: 10px; border-radius: 8px; margin: 0; }`;
 const EXPLORER_HTML = (K) => `  <div id="bar">
     <div id="crumbs"></div>
