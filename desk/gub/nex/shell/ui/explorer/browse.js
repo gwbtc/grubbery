@@ -3528,19 +3528,41 @@ function setup(root, opts) {
     // and the rest take the compiled copy -- a dozen panes, a dozen streams
     // fanned out of the host's one, a dozen rects tracked, and it is as
     // quick as drawing them in the one document was.
-    if (PS_FRAMES && !STANDALONE) {
-      el._fv = frameMount(el, { url: 'url:' + PANE_PAGE + psMoment(path), ps, paneId });
+    const ns = psNs(path);
+    const framed = PS_FRAMES && !STANDALONE;
+    // the pane page is addressed by a REAL path. A symbolic moment is not
+    // one yet: psNs of `room:/todo/` is `room:/todo/`, and hung off the
+    // route that spells /grubbery/explorer/proom:/todo/ -- no route at all,
+    // and the workspace's own 404. So a symbol is resolved first, below,
+    // and framed at the place it stands for.
+    // the render mode rides with it. raw is the HOST's per-pane toggle
+    // (ps.viewOf), not anything the moment says, so a page addressed by
+    // the moment alone cannot know it -- and a pane switched to raw would
+    // quietly keep rendering, with no way to reach the editor.
+    const frameAt = (m) => {
+      const to = raw ? m + (m.indexOf('?') > -1 ? '&' : '?') + 'psmode=raw' : m;
+      el._fv = frameMount(el, { url: 'url:' + PANE_PAGE + to, ps, paneId });
       psLanded(ps, el);
+    };
+    if (!psSym(ns)) {
+      if (framed) { frameAt(psMoment(path)); return el; }
+      paneContentAt(ps, paneId, el, path, ns, ns, raw);
       return el;
     }
-    const ns = psNs(path);
-    if (!psSym(ns)) { paneContentAt(ps, paneId, el, path, ns, ns, raw); return el; }
     // a symbolic moment (@name, room:): resolve the head first, then render
     // at the place it stands for. A name is followed for the life of this
     // content; a room is where the host stands and does not move under it
     psWait(el, 'resolving', ns);
     el._link = psWatchLink(ps, el, ns);
-    psResolve(ns).then((abs) => { if (!el._dead) { psClear(el); ps.redrawBars(); paneContentAt(ps, paneId, el, path, ns, abs, raw); } })
+    psResolve(ns).then((abs) => {
+      if (el._dead) return;
+      psClear(el);
+      ps.redrawBars();
+      //  resolved: the symbol stood for this path, and the page is
+      //  addressed by it. The ?args the moment carried ride along.
+      if (framed) { const q = psSplit(path).query; frameAt(abs + (q ? '?' + q : '')); return; }
+      paneContentAt(ps, paneId, el, path, ns, abs, raw);
+    })
       .catch((e) => psWaitFail(el, (e && e.message ? e.message : e), ns));
     return el;
   }
@@ -6028,7 +6050,10 @@ function setup(root, opts) {
     let shown = null;
     const stub = {
       cursor: null,
-      viewOf: () => '',
+      //  the render mode the host was in, carried over as ?psmode (see
+      //  +frameAt). Without it a framed pane is always the default view
+      //  and raw -- the editor -- is unreachable.
+      viewOf: () => (typeof opts.mode === 'string' ? opts.mode : ''),
       redrawBars: () => {},
       focusContent: () => {},
       querySelector: () => null,

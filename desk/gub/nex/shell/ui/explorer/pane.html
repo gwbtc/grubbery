@@ -58,6 +58,10 @@
     //  re-encoded on the way through.
     const HERE = location.pathname.replace(/^\/grubbery\/explorer\/p/, '') || '/';
     const q = new URLSearchParams(location.search);
+    //  psmode is the host's per-pane render mode (raw, for the editor),
+    //  not part of the moment — taken out before the rest becomes one.
+    const mode = q.get('psmode') || '';
+    q.delete('psmode');
     //  a host frames this page and owns the chrome; a bare tab is on its own
     //  and keeps it. Either way the view below renders the same.
     const framed = window.parent !== window;
@@ -67,6 +71,7 @@
     //  declarations choose the same view
     document.getElementById('pane').mount({
       moment: HERE + (args ? '?' + args : ''),
+      mode,
       page: true,
     });
   </script>
