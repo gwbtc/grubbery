@@ -3411,6 +3411,17 @@ function setup(root, opts) {
       try { d = f.contentDocument; } catch (_) { return; }
       if (!d || d._psKeyRelay) return;
       d._psKeyRelay = true;
+      // clicking a pane is what makes it the active one (gmux.js:503, a
+      // mousedown on the pane calls focusPane) -- and a click inside a
+      // frame is not a mousedown out here, so the workspace went on
+      // thinking the last pane it saw clicked was still the one. Keys
+      // then acted on that pane: ⌃b arrows looked right because they move
+      // relative to it, ⌃b w closed somebody else's tab.
+      const mine = () => {
+        try { if (opts.ps && opts.paneId && opts.ps.focusPane) opts.ps.focusPane(opts.paneId); } catch (_) {}
+      };
+      d.addEventListener('pointerdown', mine, true);
+      d.addEventListener('focusin', mine, true);
       d.addEventListener('keydown', (e) => {
         const host = root.closest('gmux-host');
         if (!host) return;
