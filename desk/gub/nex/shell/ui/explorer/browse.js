@@ -1252,16 +1252,43 @@ function setup(root, opts) {
   const psSym = (ns) => psLink(ns) || psRoom(ns);                           // either symbolic head
   const psLinkRoad = (name) => '/sys/link' + name + '/dest.lanes';
   const psLanes = new Map();                                                // name → Promise<[path]>
+  // who claims a name, asked once and remembered.
+  //
+  // What is remembered is the PROMISE, so a read left hanging is handed to
+  // every later asker for the life of the page: one unanswered dest.lanes
+  // and that name is unopenable until a reload, however well the ship is
+  // doing by then. That is the shape of "the first load was fine and
+  // nothing new opens since". So a read that does not answer is given up on
+  // and FORGOTTEN -- the next ask is a fresh one, and the pane says what
+  // happened instead of turning forever.
   const psLinkLanes = (name) => {
     let p = psLanes.get(name);
     if (!p) {
-      p = fetch(PREFIX + psLinkRoad(name), { cache: 'no-store' }).then((r) => r.ok ? r.json() : []).then((a) => Array.isArray(a) ? a.filter((s) => typeof s === 'string') : []);
+      p = (async () => {
+        const ac = new AbortController();
+        const bell = setTimeout(() => ac.abort(), 10000);
+        try {
+          const r = await fetch(PREFIX + psLinkRoad(name), { cache: 'no-store', signal: ac.signal });
+          const a = r.ok ? await r.json() : [];
+          return Array.isArray(a) ? a.filter((s) => typeof s === 'string') : [];
+        } catch (e) {
+          throw new Error(e && e.name === 'AbortError'
+            ? 'the ship did not say who claims ' + name
+            : ((e && e.message) || String(e)));
+        } finally { clearTimeout(bell); }
+      })();
       p.catch(() => psLanes.delete(name));
       psLanes.set(name, p);
     }
     return p;
   };
   const psResolved = new Map();                                             // symbolic ns → resolved ns (for hints)
+  // what a symbol already stands for, told by whoever resolved it. A framed
+  // pane page is ADDRESSED by the resolved path and handed the symbol it
+  // stands for, so the pair is known before this page starts: priming it
+  // spares a dest.lanes read per pane, per reload, in a document whose cache
+  // is empty every time.
+  if (opts.known && opts.known.ns && opts.known.abs) psResolved.set(opts.known.ns, opts.known.abs);
   // the navbar chip: split a moment's leading symbolic head (@name, room:)
   // off the rest so the field can show the head as a chip. ?args ride along
   // on the rest, so rejoining head + '/' + rest gives back exactly what was
@@ -1285,6 +1312,13 @@ function setup(root, opts) {
   // the absolute path a symbolic ns stands for; rejects with a reason when
   // the name has no claimant (or not that many), or a file lane gets a suffix
   async function psResolve(ns) {
+    // already known, and not asked again. A framed pane is ADDRESSED by what
+    // its symbol resolved to, so the host hands the answer down with the
+    // symbol (see PsKnown) -- without this every framed @name re-read
+    // dest.lanes in its own fresh document, so reloading a pane cost a round
+    // trip to the ship for a thing the page was already standing on.
+    const had = psResolved.get(ns);
+    if (had) return had;
     if (psRoom(ns)) {
       const at = psRoomAt(ns);
       if (!at) throw new Error('said against a room, and this is not one');
@@ -1919,6 +1953,20 @@ function setup(root, opts) {
   const live = (() => {
     const insts = new Set();
     let sid = null, lastSent = null, backoff = 1000, started = false;
+    // The host framing this page, when it offers its own stream to follow
+    // through. A connection is held open for as long as anything follows a
+    // road, and this is one per DOCUMENT -- so a pane page opening its own
+    // costs a socket for the life of the pane, and a browser gives an origin
+    // six over http/1.1. The sixth pane took the last one and everything
+    // after it queued behind streams that never end. Following through the
+    // host puts the whole workspace back on one.
+    const upward = () => {
+      try {
+        const h = window.frameElement && window.frameElement._psHost;
+        return (h && typeof h.follow === 'function') ? h : null;
+      } catch (_) { return null; }
+    };
+    let letGo = null;                                                       // how to stop following through the host
     const SSE = PREFIX.replace(/\/ball$/, '/explorer') + '/sse', FOLLOW = PREFIX.replace(/\/ball$/, '/explorer') + '/follow';
     function want() {
       const m = new Map();
@@ -1928,6 +1976,15 @@ function setup(root, opts) {
       return [...m.values()].sort((a, b) => a.road < b.road ? -1 : 1);
     }
     async function sync() {
+      const up = upward();
+      if (up) {
+        const roads = want(), key = JSON.stringify(roads);
+        if (key === lastSent) return;
+        lastSent = key;
+        if (letGo) { try { letGo(); } catch (_) {} letGo = null; }
+        if (roads.length) letGo = up.follow(roads, (ev) => dispatch(ev.kind, ev.path, ev.body));
+        return;
+      }
       if (!sid) return;
       const roads = want(), key = JSON.stringify(roads);
       if (key === lastSent) return;
@@ -1954,6 +2011,7 @@ function setup(root, opts) {
       if (kind !== 'old') dispatch(kind, path, body);          // old = replay on follow; the instance already fetched that state
     }
     async function connect() {
+      if (upward()) return;                                                 // the host's stream is this page's stream
       if (started) return; started = true;
       for (;;) {
         try {
@@ -2038,12 +2096,22 @@ function setup(root, opts) {
            and the spinner sits over whatever ground the pane already has */
         '.ps-cover{position:absolute;inset:0;z-index:5;background:none}' +
         '.ps-unready > *:not(.ps-cover){visibility:hidden}' +
-        '.ps-wait{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#8b949e;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fff;user-select:none;animation:ps-wait-in .25s .2s both}' +
+        /* The ground belongs to the SURFACE a wait is drawn on -- the pane
+           body behind it in the workspace, the frame's own body (dressed by
+           +dress) in a framed pane, the tile on a phone. All three already
+           carry the room's --ws-pane, so painting it here again mixed it
+           twice and a loading pane came out darker than a settled one:
+           0.4 over 0.4 is 0.64. */
+        '.ps-wait{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--ws-dim,#8b949e);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:transparent;user-select:none;animation:ps-wait-in .25s .2s both}' +
+        /* the exception: the veil covers a FRAME, and what is behind it is
+           the room itself, so it carries the pane's ground the way the frame
+           it is hiding does */
+        '.ps-wait.veil{background:color-mix(in srgb, var(--ws-ground,#fff) calc(var(--ws-pane, 1) * 100%), transparent)}' +
         '@keyframes ps-wait-in{from{opacity:0}to{opacity:1}}' +
         '.ps-wait.fail{animation:none}' +
-        '.ps-wait-ring{width:22px;height:22px;border-radius:50%;border:2px solid #eaeef2;border-top-color:#8b949e;animation:ps-spin .9s linear infinite}' +
-        '.ps-wait-text{letter-spacing:.01em}.ps-wait-sub{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:#8b949e;max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-        '.ps-wait.fail .ps-wait-ring{animation:none;border-color:#ffcecb;border-top-color:#cf222e}.ps-wait.fail .ps-wait-text{color:#cf222e}' +
+        '.ps-wait-ring{width:22px;height:22px;border-radius:50%;border:2px solid var(--ws-line,#eaeef2);border-top-color:var(--ws-dim,#8b949e);animation:ps-spin .9s linear infinite}' +
+        '.ps-wait-text{letter-spacing:.01em}.ps-wait-sub{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ws-dim,#8b949e);max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+        '.ps-wait.fail .ps-wait-ring{animation:none;border-color:color-mix(in srgb, var(--ws-bad,#cf222e) 35%, var(--ws-line,#ffcecb));border-top-color:var(--ws-bad,#cf222e)}.ps-wait.fail .ps-wait-text{color:var(--ws-bad,#cf222e)}' +
         '@keyframes ps-spin{to{transform:rotate(360deg)}}' +
         '.ps-form-wrap{min-height:100%;box-sizing:border-box;padding:min(48px,6vh) 24px 24px;display:flex;justify-content:center;align-items:flex-start;background:#f6f8fa;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#24292f;container-type:inline-size}' +
         /* a floor: below 260px the pane scrolls the card sideways instead of crushing it;
@@ -3231,7 +3299,13 @@ function setup(root, opts) {
     };
     const wake = () => { if (!raf && live.length) raf = requestAnimationFrame(tick); };
     return {
-      box(host, slot) {
+      box(given, slot) {
+        // a pool only works where it is IN the document. The phone client
+        // hands paneContent a host that is a bare element carrying methods
+        // and is never appended (see +mobileWorkspace), so a pool parented
+        // to it would hold every frame somewhere nothing is drawn -- heads
+        // with no content under them. The body is always in the document.
+        const host = (given && given.isConnected) ? given : document.body;
         let pool = pools.get(host);
         if (!pool) {
           pool = document.createElement('div');
@@ -3285,16 +3359,101 @@ function setup(root, opts) {
     // document yet, so the host cannot be found from it and the caller has
     // to say. Say so loudly when it does not.
     if (!opts.ps) console.warn('[frame] no host given; pooling on <body>, panes will paint over it:', src);
-    const box = psFrames.box(opts.ps || document.body, root);
+    const box = psFrames.box((opts.ps && opts.ps.poolHost) || opts.ps || document.body, root);
     const f = document.createElement('iframe');
     // a pane page is ours and belongs to the room: it is dressed in the
     // room's colours and left transparent, so a wallpaper the rest of the
     // room shows through is not blocked by one opaque rectangle. Any
     // other page is somebody else's and gets the stock white.
     const ours = src.startsWith(PANE_PAGE + '/');
+    // what the page inside is following through us, so a frame that goes
+    // away does not leave the host following roads for nobody
+    const follows = [];
+    // What the page in the frame cannot do for itself.
+    //
+    // A dir can declare that it opens AS A LAYOUT, and a layout is an
+    // arrangement of panes -- an operation on the pane tree, which belongs
+    // to the host, not to the one pane being replaced. The page's own stub
+    // can only say so and stop, which left the pane spinning on "opening
+    // layout" forever: it had asked the only host it could reach, itself.
+    //
+    // On the ELEMENT, not on the content window, and before src is set. A
+    // child reaches its own frame element synchronously (window.frameElement,
+    // same origin), so this is already there the moment the page's script
+    // runs -- where hanging it on the loaded window raced the page and lost
+    // whenever a subresource was slower than the layout, which on a busy
+    // ship is most of the time.
+    //
+    // Opening is here for the same reason. A layout routes what a pane opens
+    // -- clanker's sidebar says {open:{to:'#content'}} -- and that routing is
+    // the HOST's: it knows the other panes. A page that opened into itself
+    // instead would swallow every click the sidebar made.
+    if (ours && opts.ps && opts.paneId) {
+      f._psHost = {
+        becomeLayout: (spec, from) => opts.ps.replaceWithLayout(opts.paneId, spec, from),
+        openFrom: (m, name) => opts.ps.openFrom(opts.paneId, m, name),
+        closeFrom: (m) => opts.ps.closeFrom(opts.paneId, m),
+        //  a moment that turned out to be a directory is spelled with its
+        //  slash from then on, and THEN ON means the pane, which the host
+        //  keeps. Respelled only inside the frame, the correction died with
+        //  the document: every later render started from the unspelt moment
+        //  again and resolved the pane's links from one level too high.
+        respell: (m) => opts.ps.respell(opts.paneId, m),
+        //  ONE STREAM FOR THE WORKSPACE.
+        //
+        //  +live holds a connection open for as long as anything follows a
+        //  road, and it is one per DOCUMENT -- so once every pane became a
+        //  document, every pane held a connection of its own. A browser
+        //  allows six to an origin over http/1.1 and localhost has no h2 to
+        //  lift that, so the sixth pane took the last socket and everything
+        //  afterwards -- a new pane page, a listing, the explorer's own
+        //  script -- queued behind streams that never end. That is why a
+        //  fresh tab was quick and the one you had been working in was not.
+        //
+        //  So a framed page follows through here instead: the host's one
+        //  stream carries the whole workspace, as it did when the workspace
+        //  was one document.
+        follow: (roads, sink) => {
+          const off = live(roads, (ev) => { try { sink(ev); } catch (_) {} }, () => {}, null);
+          follows.push(off);
+          return () => { const i = follows.indexOf(off); if (i >= 0) follows.splice(i, 1); off(); };
+        },
+      };
+    }
     f.src = src; f.title = src; f.referrerPolicy = 'same-origin';
-    f.style.cssText = 'display:block;width:100%;height:100%;border:0;background:'
-      + (ours ? 'transparent' : '#fff');
+    // Dress it the moment there is something to dress, not on `load`.
+    //
+    // `load` waits for every subresource, and a pane page's scripts are the
+    // whole explorer -- seconds, on a ship with a queue. All that time the
+    // frame paints its OWN ground at full strength (pane.html's fallback,
+    // which is what a bare tab wants), so a translucent veil over it showed
+    // an opaque pane and the room's opacity looked ignored for exactly as
+    // long as the wait lasted. The document exists long before its scripts
+    // do; this catches it then, and the load handler dresses again anyway.
+    const dressEarly = () => {
+      let n = 0;
+      const tick = () => {
+        let d = null;
+        try { d = f.contentDocument; } catch (_) { return; }              // not ours: nothing to dress
+        // A frame starts life on about:blank -- which already HAS a body,
+        // so waiting for a body alone dressed the blank one, stopped, and
+        // left the real document to arrive undressed and paint its own
+        // ground at full strength for the whole load. Wait for the document
+        // this frame was pointed at.
+        const arrived = d && d.URL && d.URL !== 'about:blank';
+        if (arrived && d.body) { dress(); return; }
+        if (++n < 600) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+    if (ours) dressEarly();
+    // Clear until there is something to show. A page that is not ours gets
+    // the stock white -- it was not written to be seen through -- but only
+    // once it is THERE: painted from the start, that white is what showed
+    // through the veil for the whole wait, so a loading pane was a white
+    // rectangle whatever the room's opacity said.
+    f.style.cssText = 'display:block;width:100%;height:100%;border:0;background:transparent';
+    if (!ours) f.addEventListener('load', () => { f.style.background = '#fff'; }, { once: true });
     if (ours) f.setAttribute('allowtransparency', 'true');
     box.appendChild(f);
     // A frame was the one pane that showed NOTHING while it worked: a blank
@@ -3311,23 +3470,41 @@ function setup(root, opts) {
       clearTimeout(soon); clearTimeout(cap); soon = null; cap = null;
       if (veil) { veil.remove(); veil = null; }
     };
-    const veiling = (u) => {
+    //  What a pane is waiting FOR, as a reader would say it: the moment.
+    //  A pane page's address is this workspace's own plumbing -- the
+    //  /grubbery/explorer/p route and the psmom/psroot/psmode it carries are
+    //  how the pane is rendered, not what is being opened.
+    const unplumb = (u) => {
+      let m = u.startsWith(PANE_PAGE + '/') ? (u.slice(PANE_PAGE.length) || '/') : u;
+      const cut = m.indexOf('?');
+      if (cut < 0) return m;
+      const keep = [];
+      for (const kv of m.slice(cut + 1).split('&')) {
+        const k = decodeURIComponent((kv.split('=')[0] || ''));
+        if (kv && k !== 'psmode' && k !== 'psmom' && k !== 'psroot' && k !== 'chrome') keep.push(kv);
+      }
+      return m.slice(0, cut) + (keep.length ? '?' + keep.join('&') : '');
+    };
+    const veiling = (u, says) => {
+      const said = says || unplumb(u);
       unveil();
       soon = setTimeout(() => {
         psChrome();                                                           // .ps-wait rides with the workspace chrome
         veil = document.createElement('div');
-        veil.className = 'ps-wait';
-        veil.style.cssText = 'position:absolute;inset:0;background:#fff';
+        veil.className = 'ps-wait veil';
+        //  the ground is the stylesheet's, so the room's theme and its
+        //  opacity reach a waiting frame the same as a live one
+        veil.style.cssText = 'position:absolute;inset:0';
         const ring = document.createElement('div'); ring.className = 'ps-wait-ring';
         const t = document.createElement('div'); t.className = 'ps-wait-text'; t.textContent = 'loading';
-        const b = document.createElement('div'); b.className = 'ps-wait-sub'; b.textContent = u; b.title = u;
+        const b = document.createElement('div'); b.className = 'ps-wait-sub'; b.textContent = said; b.title = said;
         veil.append(ring, t, b);
         box.appendChild(veil);                                                // in the box, not the pane: the frame paints above the pane
       }, 300);
       cap = setTimeout(unveil, 15000);
     };
     root.style.position = 'relative';
-    veiling(src);
+    veiling(src, opts.says);
     // Links inside the page, by kind. A link to this ship navigates the
     // frame, and the pane's moment follows it (`url:` + where it went, as
     // history, so back works). A link the page marks for a new tab
@@ -3358,7 +3535,16 @@ function setup(root, opts) {
       let d = null;
       try { d = f.contentDocument; } catch (_) { return; }
       if (!d || !d.documentElement) return;
-      const from = getComputedStyle(root.closest('gmux-host') || document.documentElement);
+      // the room, as this pane sees it. Not the document element: nautilus
+      // writes --ws-pane and the rest onto the ROOM (app.js:709), and the
+      // stylesheet's :root carries only the defaults -- so reading the
+      // document gave every pane the default opacity whatever the room's
+      // sliders said. The phone client has no gmux-host over its tiles (its
+      // one is a hidden model parked on the body, outside the room), which
+      // is where that showed: the pane itself is in the room and inherits
+      // from it, and is what +dressWatch below already walks up from.
+      const from = getComputedStyle(root.closest('gmux-host')
+        || (root.isConnected ? root : document.documentElement));
       // every --ws- the room actually defines, read off the room rather
       // than from a list kept in step by hand. A room names more of them
       // than any one view reads, and a name missed is a pane quietly
@@ -3443,7 +3629,12 @@ function setup(root, opts) {
       if (opts.ps && opts.paneId) opts.ps.navigate(opts.paneId, 'url:' + here);   // the pane follows the frame; updateContent keeps this element
     });
     return {
-      destroy() { unveil(); if (dressWatch) { dressWatch.disconnect(); dressWatch = null; } psFrames.drop(box); },
+      destroy() {
+        unveil();
+        while (follows.length) { try { follows.pop()(); } catch (_) {} }
+        if (dressWatch) { dressWatch.disconnect(); dressWatch = null; }
+        psFrames.drop(box);
+      },
       // the roads this pane follows moved. A page of ours is told, and
       // updates in place; anything else is somebody's own page and is
       // left alone. Note what this is NOT: a reload. +paneLive falls back
@@ -3550,9 +3741,28 @@ function setup(root, opts) {
     // (ps.viewOf), not anything the moment says, so a page addressed by
     // the moment alone cannot know it -- and a pane switched to raw would
     // quietly keep rendering, with no way to reach the editor.
-    const frameAt = (m) => {
-      const to = raw ? m + (m.indexOf('?') > -1 ? '&' : '?') + 'psmode=raw' : m;
-      el._fv = frameMount(el, { url: 'url:' + PANE_PAGE + to, ps, paneId });
+    //
+    // `mom` is the moment AS THE PANE SPELLS IT, when that is not the path
+    // being framed at. A symbol has no route of its own, so the frame is
+    // addressed by what it resolved to -- but the page inside must still
+    // know it is at @itinerary, because that is what every link in it
+    // resolves against and what the address says. Told only the resolved
+    // path, it spelled relative links from there (losing the symbol) and
+    // carried the framing's own ?chrome into everything it opened.
+    const frameAt = (m, mom) => {
+      let to = raw ? m + (m.indexOf('?') > -1 ? '&' : '?') + 'psmode=raw' : m;
+      if (mom && mom !== m) to += (to.indexOf('?') > -1 ? '&' : '?') + 'psmom=' + encodeURIComponent(mom);
+      //  and where the host is STANDING, which is the other half of being
+      //  able to spell a moment. `room:` resolves against the room the page
+      //  is in (see PsRoot) and nothing in a framed document knows that on
+      //  its own -- so a pane handed room:/states/ to resolve for itself
+      //  answered that it was not in a room at all.
+      if (ROOTED) to += (to.indexOf('?') > -1 ? '&' : '?') + 'psroot=' + encodeURIComponent(ROOTED);
+      //  `says` is what a reader is waiting for. The frame's url is the
+      //  machinery that renders it -- /grubbery/explorer/p/... is this
+      //  workspace's own plumbing and means nothing to anyone watching a
+      //  pane load.
+      el._fv = frameMount(el, { url: 'url:' + PANE_PAGE + to, ps, paneId, says: mom || m });
       psLanded(ps, el);
     };
     if (!psSym(ns)) {
@@ -3571,7 +3781,20 @@ function setup(root, opts) {
       ps.redrawBars();
       //  resolved: the symbol stood for this path, and the page is
       //  addressed by it. The ?args the moment carried ride along.
-      if (framed) { const q = psSplit(path).query; frameAt(abs + (q ? '?' + q : '')); return; }
+      if (framed) {
+        const q = psSplit(path).query;
+        //  A symbol learned to be a DIRECTORY is spelled with its slash,
+        //  the way ps.respell does it for a real path. The spelling is the
+        //  kind here: route() resolves './x' from the moment itself when it
+        //  is a directory and from its PARENT when it is not, so a symbol
+        //  handed down bare made every relative link in the pane land one
+        //  level too high -- which is nothing, and reads as "nothing here".
+        let mom = psMoment(path);
+        const mp = psSplit(mom);
+        if (psIsDir(abs) && !psIsDir(mp.path)) mom = mp.path + '/' + (mp.query ? '?' + mp.query : '');
+        frameAt(abs + (q ? '?' + q : ''), mom);
+        return;
+      }
       paneContentAt(ps, paneId, el, path, ns, abs, raw);
     })
       .catch((e) => psWaitFail(el, (e && e.message ? e.message : e), ns));
@@ -3640,13 +3863,19 @@ function setup(root, opts) {
       return h + (h.indexOf('?') >= 0 ? '&' : '?') + 'asof=' + anchor + ':' + ver;
     };
     const idOf = () => psPaneId(el);
+    // The spelling is the kind -- but a moment can ARRIVE unspelled. A layout
+    // entry './projects' says nothing about being a directory and neither
+    // does the path it resolves to; the pane only learns when the listing
+    // answers, and that is AFTER this closes over it. So the learned
+    // spelling is kept here and the listing writes it below.
+    let spelt = ns;
     const route = (href, kind, mods, name) => {
       const bare = (typeof href === 'string' && href.startsWith(PREFIX)) ? (href.slice(PREFIX.length) || '/') : href;
       // './x' from a pane showing a FILE means x beside that file, not x
       // under it: a file is not a directory, and resolving against it
       // builds a path through a name nothing lives under. A directory
       // moment resolves from itself, as spelled.
-      const from = psIsDir(ns) ? ns : (ns.replace(/\/[^/]*$/, '') || '/');
+      const from = psIsDir(spelt) ? spelt : (spelt.replace(/\/[^/]*$/, '') || '/');
       let h = psCarry(psMoment(psRel(from, bare)));                         // relative to this moment, as spelled
       if (kind === 'dir') { const m = psSplit(h); if (!/\/$/.test(m.path)) h = m.path + '/' + (m.query ? '?' + m.query : ''); }   // a directory is spelled with its slash
       if (mods && (mods.meta || mods.ctrl)) { ps.open(h, 'beside'); return; }   // ⌘-click → new pane
@@ -3699,7 +3928,7 @@ function setup(root, opts) {
       psAlive(ps, ns);                                                     // it answered: clear any stale dead mark
       markTab('dir');                                                      // it lists: the rules see a directory
       // it lists, so it is a directory: spelled with its slash from here on
-      if (!psIsDir(ns)) { const m = psSplit(path); const np = m.path + '/' + (m.query ? '?' + m.query : ''); el._moment = np; ps.respell(paneId, np); }
+      if (!psIsDir(ns)) { const m = psSplit(path); const np = m.path + '/' + (m.query ? '?' + m.query : ''); el._moment = np; spelt = psNs(np); ps.respell(paneId, np); }
       el._dirUrl = url;                                                    // whitespace right-click: this dir's actions
       // does this dir RUN a nexus? The old explorer showed Reload nexus only
       // when it did (data.nexus.display !== '-'); gmux dropped the item
@@ -3735,7 +3964,26 @@ function setup(root, opts) {
           : o;
         fetch(viewer.layout, { cache: 'no-store' }).then((r) => r.ok ? r.text() : Promise.reject('x'))
           .then((txt) => JSON.parse(layoutVars(txt, viewer.vars)))
-          .then((spec) => { if (el.isConnected) ps.replaceWithLayout(paneId, rebase(spec), path); })   // the source is the moment, ?args and all
+          // the source is the moment, ?args and all.
+          //
+          // A spec that lands while the element is PARKED is not a spec to
+          // throw away. The phone's pane pool keys on the path and hands the
+          // same element back for it, so one dropped here came back still
+          // wearing its spinner, with nothing left to ask again: an
+          // "opening layout" that never ends. It is the same path that will
+          // reclaim it, so waiting for it is right -- and giving up says so,
+          // rather than spinning on.
+          .then((spec) => new Promise((done) => {
+            let tries = 0;
+            const put = () => {
+              if (el.isConnected) { ps.replaceWithLayout(paneId, rebase(spec), path); done(); return; }
+              // said here rather than thrown, because the catch below is for
+              // a layout that would not parse and this one parsed fine
+              if (++tries > 40) { psWaitFail(el, 'the pane this layout opened in is gone', viewer.layout); done(); return; }
+              setTimeout(put, 250);
+            };
+            put();
+          }))
           .catch((e) => psWaitFail(el, 'not a valid layout: ' + ((e && e.message) || e), viewer.layout));
         return;
       }
@@ -5046,21 +5294,28 @@ function setup(root, opts) {
     if (mbCss) return; mbCss = true;
     const s = document.createElement('style');
     s.textContent =
-      '.mb-body{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:pan-y;overscroll-behavior-x:none;background:#eaeef2}' +
+            /* The field the tiles sit on, and a tile itself. The room shows through
+         the field entirely and through a pane by --ws-pane, which is how the
+         desktop is layered: the workspace behind the panes is the room, and
+         every .ps-pane-body carries the mixed ground. Mobile had it the other
+         way about -- the field mixed and the leaf a flat --ws-ground -- so a
+         pane was opaque however the room's slider was set, and mixing BOTH
+         would not have fixed it either: 0.82 over 0.82 is 0.97. */
+      '.mb-body{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:pan-y;overscroll-behavior-x:none;background:transparent}' +
       // the swipe strip: the lateral gesture lives HERE, not over the content.
       // Across the body it fought everything at once — a scroller underneath,
       // a map that pans itself, and Chrome's own horizontal overscroll, which
       // navigates back and so (through popstate) moved the seat somewhere
       // unrelated. A strip we own takes none of that: touch-action none, no
       // content beneath it, nothing else that can claim it.
-      '.mb-swipe{flex:none;height:26px;display:flex;align-items:center;justify-content:center;touch-action:none;overscroll-behavior:contain;background:#f8f8f8;border-bottom:1px solid #e8e8e8;cursor:grab}' +
+      '.mb-swipe{flex:none;height:26px;display:flex;align-items:center;justify-content:center;touch-action:none;overscroll-behavior:contain;background:var(--ws-raise, #f8f8f8);border-bottom:1px solid var(--ws-line, #e8e8e8);cursor:grab}' +
       '.mb-swipe:active{cursor:grabbing}' +
       '.mb-swipe .mb-dots{position:static;height:auto;gap:10px}' +
       // a division is a BOX its children sit inside, tinted a step darker with
       // depth, so three levels read as three levels and not as four stripes
       '.mb-split{position:relative;display:flex;flex-direction:column;gap:5px;height:100%;min-height:0;padding:5px;border-radius:11px;box-sizing:border-box}' +
       '.mb-split>*{flex:1;min-height:0}' +
-      '.mb-leaf{position:relative;display:flex;flex-direction:column;overflow:hidden;height:100%;background:#fff;border-radius:8px;border:1px solid #cdd5dd;box-sizing:border-box}' +
+      '.mb-leaf{position:relative;display:flex;flex-direction:column;overflow:hidden;height:100%;background:color-mix(in srgb, var(--ws-ground, #fff) calc(var(--ws-pane, 1) * 100%), transparent);border-radius:8px;border:1px solid var(--ws-line, #cdd5dd);box-sizing:border-box}' +
       // a pane that only holds other panes has no card of its own: its bar sits
       // straight on top of what it holds
       '.mb-leaf.mb-group{background:transparent;border:0;border-radius:0}' +
@@ -5070,82 +5325,82 @@ function setup(root, opts) {
       // on a strip when the content is live and over the whole tile when not
       // the pane head is part of the container, not a label stuck on content:
       // the same ground, border and ink as the bar at the bottom of the screen
-      '.mb-head{position:relative;flex:0 0 auto;display:flex;align-items:stretch;gap:0;padding:0 7px;background:#f6f8fa;border-bottom:1px solid #d0d7de;color:#1f2328;font:600 11px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-x:auto;scrollbar-width:none}' +
+      '.mb-head{position:relative;flex:0 0 auto;display:flex;align-items:stretch;gap:0;padding:0 7px;background:var(--ws-raise, #f6f8fa);border-bottom:1px solid var(--ws-line, #d0d7de);color:var(--ws-ink, #1f2328);font:600 11px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-x:auto;scrollbar-width:none}' +
       '.mb-head::-webkit-scrollbar{display:none}' +
       '.mb-head .mb-g,.mb-head .mb-n{align-self:center;padding:4px 0}' +
       '.mb-head .mb-g{margin-right:6px}' +
-      '.mb-tab{font-family:ui-monospace,Menlo,monospace;flex:0 0 auto;padding:6px 10px 4px;border-bottom:2px solid transparent;color:#57606a;white-space:nowrap;max-width:42vw;overflow:hidden;text-overflow:ellipsis;cursor:pointer}' +
-      '.mb-tab.on{color:#1f2328;border-bottom-color:#1f2328}' +
+      '.mb-tab{font-family:ui-monospace,Menlo,monospace;flex:0 0 auto;padding:6px 10px 4px;border-bottom:2px solid transparent;color:var(--ws-dim, #57606a);white-space:nowrap;max-width:42vw;overflow:hidden;text-overflow:ellipsis;cursor:pointer}' +
+      '.mb-tab.on{color:var(--ws-ink, #1f2328);border-bottom-color:var(--ws-ink, #1f2328)}' +
       '.mb-head .mb-g{font-size:12px;opacity:.9}' +
       '.mb-head .mb-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Menlo,monospace}' +
       '.mb-content{flex:1;min-height:0;overflow:hidden;position:relative}' +
       '.mb-content>*{height:100%;overflow:auto}' +
       '.mb-tap{position:absolute;inset:0;z-index:5}' +
-      '.mb-tile{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;overflow:hidden;color:#fff;font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;padding:6px}' +
+      '.mb-tile{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;overflow:hidden;color:var(--ws-ink,#fff);font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;padding:6px}' +
       '.mb-tile .mb-sub{font:400 11px ui-monospace,Menlo,monospace;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:94%}' +
-      '.mb-tile.mb-empty{background:#f6f8fa;color:#8c959f;border:1px dashed #cdd5dd;border-radius:7px;font-weight:400}' +
+      '.mb-tile.mb-empty{background:var(--ws-raise, #f6f8fa);color:var(--ws-dim, #8c959f);border:1px dashed var(--ws-line, #cdd5dd);border-radius:7px;font-weight:400}' +
       '.mb-glyph{font-size:20px;line-height:1}' +
       '.mb-head .mb-tabn{margin-left:auto;flex:0 0 auto;font-weight:700;opacity:.9}' +
 
-      '.mb-bars{flex:0 0 auto;border-top:1px solid #d0d7de;background:#f6f8fa;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
+      '.mb-bars{flex:0 0 auto;border-top:1px solid var(--ws-line, #d0d7de);background:var(--ws-raise, #f6f8fa);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
       '.mb-row{position:relative;display:flex;align-items:center;gap:4px;padding:7px 9px}' +
       '.mb-row.mb-pathrow{padding-top:0;gap:6px}' +
-      '.mb-bars button{font:inherit;font-size:15px;line-height:1;padding:8px 11px;border:1px solid #d0d7de;border-radius:8px;background:#fff;color:#1f2328}' +
+      '.mb-bars button{font:inherit;font-size:15px;line-height:1;padding:8px 11px;border:1px solid var(--ws-line, #d0d7de);border-radius:8px;background:var(--ws-ground, #fff);color:var(--ws-ink, #1f2328)}' +
       '.mb-bars button:disabled{opacity:.3}' +
       // which of a division's two sides you are on, and swipe is how you move
       '.mb-dots{display:flex;align-items:center;justify-content:center;gap:8px;pointer-events:none}' +
       '.mb-gap{flex:1}' +
-      '.mb-dots button{width:9px;height:9px;padding:0;border:0;border-radius:50%;background:#cdd5dd;pointer-events:none}' +
-      '.mb-dots button.on{background:#57606a}' +
-      '.mb-kind{flex:0 0 auto;width:10px;height:10px;border-radius:3px;background:#cdd5dd}' +
-      '.mb-path{flex:1;min-width:0;font:12px ui-monospace,Menlo,monospace;padding:8px 9px;border:1px solid #d0d7de;border-radius:8px;background:#fff;color:#1f2328}' +
+      '.mb-dots button{width:9px;height:9px;padding:0;border:0;border-radius:50%;background:var(--ws-raise, #cdd5dd);pointer-events:none}' +
+      '.mb-dots button.on{background:var(--ws-mid, #57606a)}' +
+      '.mb-kind{flex:0 0 auto;width:10px;height:10px;border-radius:3px;background:var(--ws-raise, #cdd5dd)}' +
+      '.mb-path{flex:1;min-width:0;font:12px ui-monospace,Menlo,monospace;padding:8px 9px;border:1px solid var(--ws-line, #d0d7de);border-radius:8px;background:var(--ws-ground, #fff);color:var(--ws-ink, #1f2328)}' +
       '.mb-field{flex:1;min-width:0;display:flex;align-items:center}' +
-      '.mb-field.ps-chipped{gap:5px;padding-left:5px;border:1px solid #d0d7de;border-radius:8px;background:#fff;overflow-x:auto;scrollbar-width:none}' +
+      '.mb-field.ps-chipped{gap:5px;padding-left:5px;border:1px solid var(--ws-line, #d0d7de);border-radius:8px;background:var(--ws-ground, #fff);overflow-x:auto;scrollbar-width:none}' +
       '.mb-field.ps-chipped::-webkit-scrollbar{display:none}' +
       '.mb-field.ps-chipped .mb-path{flex:1 0 auto;min-width:90px}' +
       '.mb-field.ps-chipped .mb-path{border:0;border-radius:0;padding-left:0}' +
       '.mb-field .ps-chip{font-size:12px;padding:6px 8px;border-radius:6px}' +
-      '.mb-bars button.danger{color:#1f2328}' +
+      '.mb-bars button.danger{color:var(--ws-ink, #1f2328)}' +
       '.mb-tabrow{display:flex;gap:6px;padding:8px 9px 0;overflow-x:auto;scrollbar-width:none}' +
       '.mb-tabrow::-webkit-scrollbar{display:none}' +
-      '.mb-tabchip{flex:0 0 auto;font:600 12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:6px 12px;border:1px solid #d0d7de;border-radius:999px;background:#fff;color:#57606a;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-      '.mb-tabchip.on{background:#1f2328;border-color:#1f2328;color:#fff}' +
-      '.mb-tabs{flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid #d0d7de;border-radius:8px;background:#fff;font:600 12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1f2328}' +
+      '.mb-tabchip{flex:0 0 auto;font:600 12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:6px 12px;border:1px solid var(--ws-line, #d0d7de);border-radius:999px;background:var(--ws-ground, #fff);color:var(--ws-dim, #57606a);max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '.mb-tabchip.on{background:var(--ws-ink, #1f2328);border-color:var(--ws-ink, #1f2328);color:var(--ws-ground, #fff)}' +
+      '.mb-tabs{flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid var(--ws-line, #d0d7de);border-radius:8px;background:var(--ws-ground, #fff);font:600 12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ws-ink, #1f2328)}' +
       // the tab grid: every tab of this pane, drawn by the same renderer at
       // the size a card has, so each one looks like what it is
-      '.mb-sheet{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:#eaeef2}' +
-      '.mb-sheet-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:10px 12px;background:#f6f8fa;border-bottom:1px solid #d0d7de;font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
-      '.mb-sheet-head .t{flex:1;color:#57606a;font-weight:400}' +
-      '.mb-sheet-head button{font:inherit;padding:7px 11px;border:1px solid #d0d7de;border-radius:8px;background:#fff;color:#1f2328}' +
+      '.mb-sheet{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--ws-raise, #eaeef2)}' +
+      '.mb-sheet-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--ws-raise, #f6f8fa);border-bottom:1px solid var(--ws-line, #d0d7de);font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
+      '.mb-sheet-head .t{flex:1;color:var(--ws-dim, #57606a);font-weight:400}' +
+      '.mb-sheet-head button{font:inherit;padding:7px 11px;border:1px solid var(--ws-line, #d0d7de);border-radius:8px;background:var(--ws-ground, #fff);color:var(--ws-ink, #1f2328)}' +
       '.mb-hist{flex:1;min-height:0;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px}' +
-      '.mb-menu{position:absolute;z-index:40;display:flex;flex-direction:column;min-width:170px;padding:5px;background:#fff;border:1px solid #d0d7de;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.18)}' +
-      '.mb-menu button{text-align:left;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:11px 12px;border:0;border-radius:7px;background:none;color:#1f2328;white-space:nowrap}' +
+      '.mb-menu{position:absolute;z-index:40;display:flex;flex-direction:column;min-width:170px;padding:5px;background:var(--ws-ground, #fff);border:1px solid var(--ws-line, #d0d7de);border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.18)}' +
+      '.mb-menu button{text-align:left;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:11px 12px;border:0;border-radius:7px;background:none;color:var(--ws-ink, #1f2328);white-space:nowrap}' +
       '.mb-menu button:disabled{opacity:.35}' +
-      '.mb-more{flex:0 0 auto;font:inherit;font-size:15px;line-height:1;padding:8px 10px;border:1px solid #d0d7de;border-radius:8px;background:#fff;color:#1f2328}' +
-      '.mb-hist button.on{border-color:#57606a;background:#f6f8fa;font-weight:600}' +
+      '.mb-more{flex:0 0 auto;font:inherit;font-size:15px;line-height:1;padding:8px 10px;border:1px solid var(--ws-line, #d0d7de);border-radius:8px;background:var(--ws-ground, #fff);color:var(--ws-ink, #1f2328)}' +
+      '.mb-hist button.on{border-color:var(--ws-mid, #57606a);background:var(--ws-raise, #f6f8fa);font-weight:600}' +
       '.mb-hist button:disabled{opacity:.35}' +
       '.mb-histrow{display:flex;gap:6px;align-items:stretch}' +
       '.mb-histrow > button:first-child{flex:1;min-width:0}' +
       // the same bare glyph the desktop dropdown uses: no border, no box — the
       // sheet's button rule would otherwise make it a bordered card. Padding
       // rather than a width gives it a thumb's worth of room without drawing one.
-      '.mb-histrow .x{flex:0 0 auto;border:0;background:none;padding:0 14px;font-size:18px;line-height:1;color:#8b949e}' +
-      '.mb-histrow .x:active{color:#cf222e}' +
-      '.mb-hist button{text-align:left;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:12px 12px;border:1px solid #d0d7de;border-radius:8px;background:#fff;color:#1f2328;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-      '.mb-card .cap .cap-edit{flex:1;min-width:0;font:inherit;padding:2px 6px;border:1px solid #0969da;border-radius:6px;background:#fff;color:#1f2328;outline:none}' +
+      '.mb-histrow .x{flex:0 0 auto;border:0;background:none;padding:0 14px;font-size:18px;line-height:1;color:var(--ws-dim, #8b949e)}' +
+      '.mb-histrow .x:active{color:var(--ws-bad, #cf222e)}' +
+      '.mb-hist button{text-align:left;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:12px 12px;border:1px solid var(--ws-line, #d0d7de);border-radius:8px;background:var(--ws-ground, #fff);color:var(--ws-ink, #1f2328);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.mb-card .cap .cap-edit{flex:1;min-width:0;font:inherit;padding:2px 6px;border:1px solid var(--ws-link, #0969da);border-radius:6px;background:var(--ws-ground, #fff);color:var(--ws-ink, #1f2328);outline:none}' +
       '.mb-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;align-content:start}' +
-      '.mb-card{position:relative;display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:#fff;border:1px solid #cdd5dd}' +
+      '.mb-card{position:relative;display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:var(--ws-ground, #fff);border:1px solid var(--ws-line, #cdd5dd)}' +
       '.mb-card.on{box-shadow:0 0 0 2px #0969da}' +
       '.mb-card .shot{height:150px;position:relative;overflow:hidden;pointer-events:none}' +
-      '.mb-card .cap{display:flex;align-items:center;gap:6px;padding:7px 8px;border-top:1px solid #eaeef2;font:600 11px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
+      '.mb-card .cap{display:flex;align-items:center;gap:6px;padding:7px 8px;border-top:1px solid var(--ws-line, #eaeef2);font:600 11px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
       '.mb-n.named,.mb-tab.named,.mb-card .cap .t.named{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
       '.mb-card .cap .t{cursor:text;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
       '.mb-card .x{position:absolute;top:6px;right:6px;z-index:2;width:23px;height:23px;padding:0;border:0;border-radius:50%;background:rgba(31,35,40,.5);color:#fff;font-size:13px;line-height:1}' +
       '.mb-confirm{display:flex;align-items:center;gap:8px;padding:9px 10px;background:#fff8c5;border-top:1px solid #d4a72c;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
       '.mb-confirm .t{flex:1;color:#4d2d00}' +
-      '.mb-confirm button{font:inherit;font-weight:600;padding:7px 12px;border:1px solid #d0d7de;border-radius:8px;background:#fff;color:#1f2328}' +
-      '.mb-confirm button.danger{background:#1f2328;border-color:#1f2328;color:#fff}' +
-      '.mb-newtab{display:flex;align-items:center;justify-content:center;min-height:130px;border:1px dashed #b9c2cc;border-radius:10px;background:#fff;color:#57606a;font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}';
+      '.mb-confirm button{font:inherit;font-weight:600;padding:7px 12px;border:1px solid var(--ws-line, #d0d7de);border-radius:8px;background:var(--ws-ground, #fff);color:var(--ws-ink, #1f2328)}' +
+      '.mb-confirm button.danger{background:var(--ws-ink, #1f2328);border-color:var(--ws-ink, #1f2328);color:var(--ws-ground, #fff)}' +
+      '.mb-newtab{display:flex;align-items:center;justify-content:center;min-height:130px;border:1px dashed #b9c2cc;border-radius:10px;background:var(--ws-ground, #fff);color:var(--ws-dim, #57606a);font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}';
     document.head.appendChild(s);
   }
   function mobileWorkspace(root, sessionName, opts = {}) {
@@ -5156,7 +5411,12 @@ function setup(root, opts) {
     // RETRACTED, so a column that tall pushes the bars below the fold — the
     // phone client renders with no bottom toolbar at all. dvh tracks what is
     // actually visible; vh stays as the fallback for anything without dvh.
-    root.style.cssText = 'display:flex;flex-direction:column;height:100vh;height:100dvh;background:#fff;position:relative';
+    root.style.cssText = 'display:flex;flex-direction:column;height:100vh;height:100dvh;position:relative;'
+      //  no ground of its own: the ROOM is the ground, and this client
+      //  is laid on it the way the tiled one is (nautilus style.css
+      //  does the same for .ps-pane-body). An opaque container here
+      //  hid the room's wallpaper behind every phone workspace.
+      + 'background:transparent';
     document.title = sessionName + ' · gmux';
     // the model, never shown
     const model = document.createElement('gmux-host');
@@ -5179,6 +5439,15 @@ function setup(root, opts) {
     // what paneContent expects of a workspace
     const host = document.createElement('div');
     Object.assign(host, {
+      // where this client's frames are pooled. The stub above is a bare
+      // element carrying methods and is never appended, so a pool parented
+      // to it would hold frames nowhere -- and a pool parented to the body
+      // instead is positioned against the viewport, clipped by nothing and
+      // torn down with nothing, which is how a pane went on hovering over
+      // the workspace that replaced it. `root` is this client's own
+      // container: it is in the document, and when the client goes, so do
+      // the frames.
+      poolHost: root,
       cursor: null, redrawBars() {}, refresh() { schedule(); }, focusContent() {},
       pathOf() { return null; },
       viewOf(addr) { const n = find(tree, addr); return (n && n.spec && n.spec.view) || null; },
@@ -6059,6 +6328,15 @@ function setup(root, opts) {
     const pageFor = (m) => '/grubbery/explorer/p' + psMoment(m);
     const go = (m) => { location.href = pageFor(m); };
     let shown = null;
+    // the host that frames this page, if one does: left on the frame element
+    // before this document existed, so it is here from the first line of
+    // script and never has to be waited for
+    const upHost = () => {
+      try {
+        const h = window.frameElement && window.frameElement._psHost;
+        return (h && typeof h.openFrom === 'function') ? h : null;
+      } catch (_) { return null; }
+    };
     const stub = {
       cursor: null,
       //  the render mode the host was in, carried over as ?psmode (see
@@ -6070,12 +6348,47 @@ function setup(root, opts) {
       querySelector: () => null,
       // a moment respelled (a dir that turned out to be a grub) is the
       // same page, so correct the address rather than reloading it
-      respell: (id, m) => { try { history.replaceState(null, '', pageFor(m)); } catch (_) {} },
-      open: (m) => go(m),
-      openFrom: (id, m) => go(m),
-      closeFrom: () => {},
-      // a layout is an arrangement of panes, and there is one pane here
-      replaceWithLayout: () => {},
+      respell: (id, m) => {
+        //  the host keeps the pane, so it keeps the spelling; this page's
+        //  own address follows either way
+        const up = upHost();
+        if (up && typeof up.respell === 'function') up.respell(m);
+        try { history.replaceState(null, '', pageFor(m)); } catch (_) {}
+      },
+      // Opening belongs to whoever holds the other panes.
+      //
+      // A layout says where a pane's opens land ({open:{to:'#content'}}),
+      // and only the host can put something there. Framed, these go up; in
+      // a tab of its own there is nowhere else to put a moment, so the page
+      // goes there itself.
+      open: (m, o) => { const h = upHost(); if (h) { h.openFrom(m, o && o.name); return; } go(m); },
+      openFrom: (id, m, name) => { const h = upHost(); if (h) { h.openFrom(m, name); return; } go(m); },
+      closeFrom: (id, m) => { const h = upHost(); if (h) h.closeFrom(m); },
+      // A layout is an arrangement of panes, and there is one pane here.
+      //
+      // Framed, the host that owns the pane tree is one call away and this
+      // pane is the one the layout replaces, so it is asked (+offerHost).
+      // In a bare tab there is nobody to ask: say so, rather than leave the
+      // spinner turning on a layout that will never open -- which is what
+      // doing nothing here used to do, framed or not.
+      // A layout is an arrangement of panes, and there is one pane here.
+      //
+      // Framed, the host owns the pane tree and this pane is the one the
+      // layout replaces, so it is handed back up. The host leaves the way
+      // to do that on the frame element itself, which is reachable from
+      // here the moment this runs -- no waiting, nothing to race.
+      replaceWithLayout: (id, spec, src) => {
+        const host = upHost();
+        if (host && typeof host.becomeLayout === 'function') { host.becomeLayout(spec, src); return; }
+        // a tab of its own, with no workspace around it. A layout names
+        // several places at once and this page draws one, so say which it
+        // is and that the panes are the part that cannot be drawn here.
+        if (shown) {
+          psWaitFail(shown,
+            'this place opens as several panes at once, which a single page cannot show',
+            opts.moment);
+        }
+      },
       refresh: () => {
         try { if (shown && shown._fv && shown._fv.destroy) shown._fv.destroy(); } catch (_) {}
         if (shown) { shown._dead = true; shown.remove(); }

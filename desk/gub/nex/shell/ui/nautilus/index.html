@@ -6,6 +6,10 @@
 <title>Nautilus</title>
 <link rel="icon" href="/grubbery/nautilus/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/grubbery/nautilus/style.css">
+<!-- which client this is, on the root before the first paint: the bar is
+     laid out one way for a pointer and another for a thumb, and deciding
+     that from the foot of the body drew the wrong one first -->
+<script src="/grubbery/nautilus/phone.js"></script>
 </head>
 <body>
 <!-- the room you are standing in: its look, its name, and its doors -->
@@ -181,7 +185,13 @@
 
     <!-- the ways out, and the rooms you keep to hand: both are places to go,
          so they stand together beside the name of where you are, and each
-         list hangs off the button that opens it -->
+         list hangs off the button that opens it.
+
+         A pointer gets all three. A thumb gets one: three marks at a size
+         worth tapping is three times the bar spent on one question, so on a
+         phone the floor and the starred rooms become headings inside the
+         doors list and their own marks step out. See :root.phone in the
+         stylesheet, and +paintWays for what the one list then holds. -->
     <span class="pops">
       <span class="pop">
         <button type="button" id="holds" class="count" title="The doors out of this room">
@@ -190,6 +200,13 @@
                  sits: a badge over the top of the leaf leaves an arc and a
                  stub, which is not a door -->
             <path class="swing" d="M-5 6 V-5 A10.5 10.5 0 0 1 4.5 6"></path>
+            <!-- On a phone this one mark answers for the doors, the floor and
+                 the starred rooms at once, so a door on its own undersells it:
+                 a floor plan -- rooms, and a gap in the wall between them --
+                 says places, which is what the list holds. Two glyphs rather
+                 than one swapped in script: which client this is is already
+                 settled in a class, and an icon is a thing you draw. -->
+            <path class="rooms" d="M-6.5 -5 H6.5 V5 H-6.5 Z M0 -5 V-1.5 M0 1.5 V5"></path>
           </svg>
           <span id="holdsAt"></span>
         </button>
@@ -197,7 +214,7 @@
       </span>
       <!-- the floor you are on, and who else is on it: a door is where you
            can step, a floor is where you already are -->
-      <span class="pop">
+      <span class="pop" id="floorpop">
         <button type="button" id="barFloor" class="count" title="This floor">
           <svg viewBox="-8 -8 16 16" aria-hidden="true">
             <path class="storey" d="M-6.5 -4.5 H6.5 M-6.5 0 H6.5 M-6.5 4.5 H6.5"></path>
@@ -206,7 +223,7 @@
         </button>
         <nav id="floor-rooms" hidden></nav>
       </span>
-      <span class="pop">
+      <span class="pop" id="pinpop">
         <button type="button" id="barPins" class="count" title="Pinned rooms">
           <svg viewBox="-8 -8 16 16" aria-hidden="true">
             <path class="star" d="M0 -6.2 L1.8 -1.9 L6.4 -1.5 L2.9 1.5 L4 6 L0 3.6 L-4 6 L-2.9 1.5 L-6.4 -1.5 L-1.8 -1.9 Z"></path>
@@ -215,6 +232,17 @@
         </button>
         <nav id="kept-rooms" hidden></nav>
       </span>
+      <!-- the camera's input, reached from the desktop's own menu. A photo
+           is a thing you put somewhere on the desktop, so it is offered
+           where the other ways of putting something there are. -->
+      <input id="shotPick" type="file" accept="image/*" capture="environment" hidden>
+
+      <!-- Three ways of looking at the same room, and you are always in
+           exactly one: +paintSurface already works that out as a single
+           value and lights whichever it names. Three separate marks said
+           three independent things you could press; this says what it is --
+           one setting, three positions, the one you are in filled. -->
+      <span class="seg" role="group" aria-label="What you are looking at">
       <button type="button" id="barWork" class="count" title="The workspace">
         <!-- a tiling workspace: one box divided. Outline only, at the
              weight the rest of the bar's marks are drawn at. -->
@@ -222,10 +250,6 @@
           <path class="panes" transform="translate(0 1)" d="M-6 -5 H6 V5 H-6 Z M-0.5 -5 V5 M-0.5 0 H6"></path>
         </svg>
       </button>
-      <!-- the camera's input, reached from the desktop's own menu. A photo
-           is a thing you put somewhere on the desktop, so it is offered
-           where the other ways of putting something there are. -->
-      <input id="shotPick" type="file" accept="image/*" capture="environment" hidden>
       <button type="button" id="barDesk" class="count" title="The desktop">
         <svg viewBox="-8 -8 16 16" aria-hidden="true">
           <path class="desk" d="M-6.5 -5 H6.5 V3 H-6.5 Z M-3.5 6 H3.5 M0 3 V6"></path>
@@ -247,6 +271,7 @@
                    M3.75 -3.75 L5.09 -5.09 M-3.75 -3.75 L-5.09 -5.09"></path>
         </svg>
       </button>
+      </span>
     </span>
 
     <span class="spacer"></span>

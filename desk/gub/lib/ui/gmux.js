@@ -194,7 +194,17 @@ function ensureStyle() {
 let SEQ = 0;
 const DIR = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
 const MODS = { Shift: 1, Control: 1, Alt: 1, Meta: 1 };
-const base = (p) => (p || '').split('/').filter(Boolean).pop() || p || '';
+// +base: a moment's NAME, which is the last segment of its path.
+//
+// Arguments are not part of a name. ?view=collection says how to show the
+// thing, not what it is called, and a tab reading "projects?view=collection"
+// is a tab wearing its own plumbing -- the more so since the args a moment
+// picks up in a workspace (a view, a version, the chrome a frame was given)
+// are nothing the reader asked for or can act on.
+const base = (p) => {
+  const s = (p || '').split('?')[0];
+  return s.split('/').filter(Boolean).pop() || s || '';
+};
 // the "and keep where I am" modifier on a click. ⌘ on a mac, Ctrl elsewhere,
 // which is the pair every browser uses for it.
 const mod = (e) => !!(e && (e.metaKey || e.ctrlKey));

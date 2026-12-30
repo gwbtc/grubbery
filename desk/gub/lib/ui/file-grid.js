@@ -74,7 +74,7 @@ const STYLE = `
   .lb.unnamed { color: #8b949e; font-style: italic; }
   .loading {
     display: flex; align-items: center; justify-content: center; gap: 8px;
-    font-size: 12px; color: #8b949e; user-select: none;
+    font-size: 12px; color: var(--ws-dim, #8b949e); user-select: none;
     padding: 28px 18px; grid-column: 1 / -1;
   }
   .loading .d { animation: dpulse 1.1s ease-in-out infinite; }

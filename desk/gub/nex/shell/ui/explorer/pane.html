@@ -35,6 +35,25 @@
       --ws-link: #6ea8fe;
       --ws-bad: #e06c75;
       --ws-surface: 1;
+      --ws-pane: 1;
+    }
+    /* A host sets these on the element and that beats anything here, so
+       this only ever decides a BARE tab -- and a bare tab is the one case
+       where nobody has said which way to go, which makes the machine's own
+       setting the only answer there is. Without it a pane page was dark on
+       a light desktop whatever the desktop said. */
+    @media (prefers-color-scheme: light) {
+      :root {
+        --ws-ink: #1f2328;
+        --ws-dim: #8b949e;
+        --ws-mid: #57606a;
+        --ws-line: #d0d7de;
+        --ws-ground: #ffffff;
+        --ws-raise: #f6f8fa;
+        --ws-hover: #eaeef2;
+        --ws-link: #0969da;
+        --ws-bad: #cf222e;
+      }
     }
     * { box-sizing: border-box; }
     html, body { height: 100%; }
@@ -62,17 +81,46 @@
     //  not part of the moment — taken out before the rest becomes one.
     const mode = q.get('psmode') || '';
     q.delete('psmode');
+    //  psmom is the moment AS THE PANE SPELLS IT, when that is not the path
+    //  this page is addressed by. A symbolic moment (@name, room:) has no
+    //  route, so a host frames the page at what the symbol resolved to and
+    //  says the symbol here. It is what the address shows and what every
+    //  relative link in the page resolves against, so the page takes it over
+    //  its own location. It does not look the symbol up again: the host
+    //  already did, to address this page, and says so in `known` below.
+    const mom = q.get('psmom') || '';
+    q.delete('psmom');
+    //  psroot is the room the host is standing in. `room:/states/` means
+    //  states in THIS room, and a framed document knows nothing of the page
+    //  around it, so the room is said here the same way the host's own page
+    //  says it. Not part of the moment: where you stand is not what you are
+    //  looking at.
+    const root = q.get('psroot') || '';
+    q.delete('psroot');
+    if (root && typeof window.PsRoot === 'function') window.PsRoot(root);
     //  a host frames this page and owns the chrome; a bare tab is on its own
     //  and keeps it. Either way the view below renders the same.
     const framed = window.parent !== window;
-    if (q.get('chrome') == null && framed) q.set('chrome', '0');
-    const args = q.toString();
     //  the moment, not a url: the same string a pane holds, so the same
-    //  declarations choose the same view
+    //  declarations choose the same view. The symbol the host passed wins
+    //  over this page's own address when there is one.
+    const head = mom || HERE;
+    //  chrome is read off the moment's own args, so the default belongs to
+    //  whichever moment won -- set on the address alone, a page addressed by
+    //  a symbol drew chrome of its own inside the host's.
+    const cut = head.indexOf('?');
+    const says = new URLSearchParams(cut < 0 ? '' : head.slice(cut + 1));
+    if (cut < 0) for (const [k, v] of q) says.set(k, v);
+    if (says.get('chrome') == null && framed) says.set('chrome', '0');
+    const args = says.toString();
     document.getElementById('pane').mount({
-      moment: HERE + (args ? '?' + args : ''),
+      moment: (cut < 0 ? head : head.slice(0, cut)) + (args ? '?' + args : ''),
       mode,
       page: true,
+      //  the symbol and what it stands for, both already known: the host
+      //  resolved it to address this page, so the page has no reason to ask
+      //  the ship the same question again on every load.
+      known: mom ? { ns: mom.split('?')[0], abs: HERE } : null,
     });
   </script>
 </body>

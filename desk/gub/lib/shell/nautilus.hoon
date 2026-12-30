@@ -61,6 +61,7 @@
 /&  defs     /lib/nautilus-bundle/
 /&  ui-html  /nex/shell/ui/nautilus/index.html
 /&  ui-js    /nex/shell/ui/nautilus/app.js
+/&  ui-phone  /nex/shell/ui/nautilus/phone.js
 /&  ui-css   /nex/shell/ui/nautilus/style.css
 /&  ui-icon  /nex/shell/ui/nautilus/icon.svg
 |%
@@ -783,6 +784,7 @@
       ?+  filename  ~
         %'index.html'  `ui-html
         %'app.js'      `ui-js
+        %'phone.js'    `ui-phone
         %'style.css'   `ui-css
         %'icon.svg'    `ui-icon
       ==

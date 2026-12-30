@@ -14,6 +14,14 @@
 
 const BASE = '/grubbery/nautilus';
 
+// ---- a phone, or not -------------------------------------------------------
+
+// Asked and answered in the head, before the page drew: see phone.js, which
+// also puts the class this script's layout rules key on onto the root. Read
+// from there rather than worked out again, because two readings of the width
+// that could disagree is how a mobile workspace ends up under a pointer's bar.
+const onPhone = window.onPhone;
+
 // ---- where you are, as a url ----------------------------------------------
 
 // The url is the whole of where you are: a reload lands back in the same room,
@@ -462,9 +470,6 @@ function draw() {
   els.holds.title = chordFor(
     out.length === 1 ? '1 door out of this room' : `${out.length} doors out of this room`,
     'room-doors');
-  const kept = rooms.filter((r) => r.pinned).length;
-  tally('pinsAt', kept);
-  pinButton.hidden = false;
 
   // the room says which face it is shown on, and a walk through a door is a
   // change of room: the face follows without being written back as a choice
@@ -477,6 +482,9 @@ function draw() {
   noteButton.classList.toggle('fresh', fresh.length > 0);
   noteButton.title = chordFor(
     fresh.length === 0 ? 'Notifications' : `${fresh.length} to look at`, 'room-notes');
+  const kept = rooms.filter((r) => r.pinned).length;
+  tally('pinsAt', kept);
+  pinButton.hidden = false;
   tally('floorAt', held(myFloor()).length);
   floorButton.title = chordFor(`This floor: ${titleOfFloor(myFloor())}`, 'room-floor');
   if (!els.ways.hidden) paintWays();
@@ -1248,15 +1256,15 @@ function roomKeys() {
   // Standing on the plan is not standing in a room, so the room's own
   return [
     { id: 'room-doors', key: 'g', group: 'Room', label: 'the doors out of this room',
-      run: () => pickFrom(els.ways, showWays) },
+      run: () => onPhone() ? goKey('doors') : pickFrom(els.ways, showWays) },
     // not n: that is gmux's nest, and the room answers its own prefix now,
     // so taking n would quietly take nesting away. u for unseen.
     { id: 'room-notes', key: 'u', group: 'Room', label: 'what has happened worth looking at',
       run: () => pickFrom(els.notes, showNotes) },
     { id: 'room-floor', key: 'l', group: 'Room', label: 'the rooms on this floor',
-      run: () => pickFrom(els.floorRooms, showFloor) },
+      run: () => onPhone() ? goKey('floor') : pickFrom(els.floorRooms, showFloor) },
     { id: 'room-pins', key: 's', group: 'Room', label: 'the rooms you keep to hand',
-      run: () => pickFrom(els.pins, showPins) },
+      run: () => onPhone() ? goKey('pins') : pickFrom(els.pins, showPins) },
     { id: 'room-work', key: 'w', group: 'Room', label: 'this room\'s workspace',
       run: () => surface('work') },
     { id: 'room-desk', key: 'd', group: 'Room', label: "this room's desktop",
@@ -1359,7 +1367,7 @@ document.addEventListener('keydown', roomPrefix, true);
 // +pickFrom: open a list of places and put the keyboard on the first of
 // them, so the key that opens it is also the start of choosing from it.
 // Pressing it again puts it away, which is what the button does.
-function pickFrom(list, open) {
+function pickFrom(list, open, part) {
   const was = list.hidden;
   open(was);
   if (!was) return;
@@ -1367,8 +1375,13 @@ function pickFrom(list, open) {
   // and that would take them off the list this just opened. A frame later is
   // after that, so the focus lands and stays.
   requestAnimationFrame(() => {
-    const first = list.querySelector('button');
-    if (first !== null) first.focus();
+    // one list now answers three keys, so a key lands on the part it asked
+    // for rather than on the top of the card every time
+    const at = part === undefined ? list : list.querySelector(`[data-go="${part}"]`);
+    const first = (at || list).querySelector('button');
+    if (first === null) return;
+    first.focus();
+    if (at !== list && at !== null) at.scrollIntoView({ block: 'start' });
   });
 }
 
@@ -1839,33 +1852,159 @@ about.open.addEventListener('click', (ev) => { ev.stopPropagation(); showAbout()
 // use them. Each way out is the room it reaches and the floor that room is
 // on, because a door to another floor is the one case where the name alone
 // does not tell you where you are going.
-function paintWays() {
+//
+// The doors, the floor and the starred rooms are three lists of one kind of
+// thing -- a room, and a word on how you get to it -- so they share the row
+// and the section below, and differ only in which rooms they hold.
+//
+// A pointer opens each from its own mark. A thumb gets one mark: three of
+// them at a size worth tapping is three times the bar spent on one question,
+// so on a phone +paintWays carries all three and the other two marks step
+// out. Which is why these are built as parts rather than as whole lists.
+
+// +goRow: a room, and how you get to it. The hint is what the part it is in
+// knows that the name does not.
+function goRow(room, hint, says) {
+  const b = document.createElement('button');
+  b.type = 'button';
+
+  const name = document.createElement('span');
+  name.className = 'where';
+  name.textContent = room.title || room.name;
+
+  const far = document.createElement('span');
+  far.className = 'floor';
+  far.textContent = hint;
+
+  b.append(name, far);
+  if (says) b.title = says;
+  if (room.name === here) b.classList.add('on');
+  b.addEventListener('click', () => { shutGo(); walkTo(room.name); });
+  return b;
+}
+
+// +goPart: one heading and its rows, or one heading and why there are none.
+// Named, so a key can open a list on the part it asked for.
+function goPart(which, says, rows, empty) {
+  const part = document.createElement('section');
+  part.dataset.go = which;
+  part.append(heading(says), ...(rows.length === 0
+    ? [Object.assign(document.createElement('p'), { className: 'none', textContent: empty })]
+    : rows));
+  return part;
+}
+
+function shutGo() { showWays(false); showFloor(false); showPins(false); }
+
+function doorPart() {
   const out = here === null ? [] : exits(here);
-  if (out.length === 0) {
-    els.ways.replaceChildren(heading('Doors'), Object.assign(document.createElement('p'), {
-      className: 'none',
-      textContent: 'No doors out of this room. Dig one on the plan.',
-    }));
-    return;
-  }
-  els.ways.replaceChildren(heading('Doors'), ...out.map((e) => {
-    const room = roomNamed(e.to);
+  return goPart('doors', 'Doors',
+    out.map((e) => {
+      const room = roomNamed(e.to);
+      return goRow(room, titleOfFloor(floorOf(room)), e.label);
+    }),
+    'No doors out of this room. Dig one on the plan.');
+}
+
+function pinPart() {
+  return goPart('pins', 'Starred',
+    rooms.filter((r) => r.pinned).map((r) => goRow(r, titleOfFloor(floorOf(r)))),
+    'Nothing pinned. Pin a room with its star on the plan.');
+}
+
+function floorPart() {
+  const on = myFloor();
+  return goPart('floor', on === null ? 'No floor' : titleOfFloor(on),
+    held(on).map((r) => goRow(r, r.name === here
+      ? ''
+      : exits(here).some((e) => e.to === r.name) ? 'through a door' : '')),
+    'No rooms on this floor.');
+}
+
+// On a phone this is the only one of the three marks you can press, so its
+// list holds all three -- as tabs rather than as one card you scroll, because
+// the floor is a long enumeration and stacking it under the other two puts it
+// between you and nothing you were looking for.
+//
+// The head names the live list, so the part's own heading would say it twice
+// and comes off.
+let goTab = 'doors';
+
+// +tabGlyph: the mark a tab is, taken from the button that draws it on a
+// pointer. The three glyphs are drawn once, in the markup, and the phone's
+// tabs are the same paths -- a second copy of the path data here is a door
+// that stops matching the door two lines up the moment either is redrawn.
+function tabGlyph(sel) {
+  const path = document.querySelector(sel);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '-8 -8 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  if (path !== null) svg.appendChild(path.cloneNode(true));
+  return svg;
+}
+
+// what the list you are looking at is called
+function goSays(which) {
+  if (which === 'pins') return 'Starred';
+  if (which !== 'floor') return 'Doors';
+  const on = myFloor();
+  return on === null ? 'No floor' : titleOfFloor(on);
+}
+
+// The head of the phone's one list: what you are looking at, and the three
+// marks that change it. Marks rather than words for the tabs -- these are the
+// three the bar already taught you, and three words across a phone's width
+// leaves the floor's name nowhere to go -- with the name of the live one
+// spelled out beside them, which is where the floor's own name lands. Each
+// mark says what it is on hover, and carries the same as its label.
+//
+// The same shape the notifications list keeps: what this is on the left, what
+// changes it on the right.
+function waysHead() {
+  const p = document.createElement('p');
+  p.className = 'head tabs';
+
+  const says = document.createElement('span');
+  says.className = 'says';
+  says.textContent = goSays(goTab);
+  p.appendChild(says);
+
+  for (const [which, glyph] of [
+    ['doors', '#holds .swing'],
+    ['pins', '#barPins .star'],
+    ['floor', '#barFloor .storey'],
+  ]) {
     const b = document.createElement('button');
     b.type = 'button';
+    b.className = 'tab' + (goTab === which ? ' on' : '');
+    b.title = goSays(which);
+    b.setAttribute('aria-label', goSays(which));
+    b.appendChild(tabGlyph(glyph));
+    b.addEventListener('click', (ev) => { ev.stopPropagation(); goTab = which; paintWays(); });
+    p.appendChild(b);
+  }
+  return p;
+}
 
-    const name = document.createElement('span');
-    name.className = 'where';
-    name.textContent = room.title || room.name;
+// the three keys still mean three lists; on a phone that is three tabs of
+// the one list, so a key turns to its tab before the list opens on it
+function goKey(which) {
+  const was = goTab;
+  goTab = which;
+  if (els.ways.hidden || was !== which) { showWays(false); pickFrom(els.ways, showWays); }
+  else paintWays();
+}
 
-    const on = document.createElement('span');
-    on.className = 'floor';
-    on.textContent = titleOfFloor(floorOf(room));
+function goPartNamed(which) {
+  return which === 'pins' ? pinPart() : which === 'floor' ? floorPart() : doorPart();
+}
 
-    b.append(name, on);
-    if (e.label) b.title = e.label;
-    b.addEventListener('click', () => { showWays(false); walkTo(e.to); });
-    return b;
-  }));
+function paintWays() {
+  if (!onPhone()) { els.ways.replaceChildren(doorPart()); return; }
+  const part = goPartNamed(goTab);
+  const said = part.querySelector('.head');
+  if (said !== null) said.remove();
+  els.ways.replaceChildren(waysHead(), part);
 }
 
 function showWays(on = els.ways.hidden) {
@@ -2030,33 +2169,12 @@ function heading(says) {
   return p;
 }
 
-function paintFloor() {
-  const on = myFloor();
-  const here_ = held(on);
-  const head = heading(on === null ? 'No floor' : titleOfFloor(on));
-  const rows = here_.length === 0
-    ? [Object.assign(document.createElement('p'), {
-        className: 'none',
-        textContent: 'No rooms on this floor.',
-      })]
-    : here_.map((r) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        const name = document.createElement('span');
-        name.className = 'where';
-        name.textContent = r.title || r.name;
-        const far = document.createElement('span');
-        far.className = 'floor';
-        far.textContent = r.name === here
-          ? ''
-          : exits(here).some((e) => e.to === r.name) ? 'through a door' : '';
-        b.append(name, far);
-        if (r.name === here) b.classList.add('on');
-        b.addEventListener('click', () => { showFloor(false); walkTo(r.name); });
-        return b;
-      });
-  els.floorRooms.replaceChildren(head, ...rows);
-}
+
+// A pinned room is one you keep to hand: reachable from anywhere, whatever
+// door you would otherwise have to walk through to get to it. The plan is
+// where you pin one; this is what pinning it was for.
+
+function paintFloor() { els.floorRooms.replaceChildren(floorPart()); }
 
 function showFloor(on = els.floorRooms.hidden) {
   if (on) { paintFloor(); showWays(false); showPins(false); showNotes(false); }
@@ -2066,33 +2184,9 @@ function showFloor(on = els.floorRooms.hidden) {
 
 floorButton.addEventListener('click', (ev) => { ev.stopPropagation(); showFloor(); });
 
-// A pinned room is one you keep to hand: reachable from anywhere, whatever
-// door you would otherwise have to walk through to get to it. The plan is
-// where you pin one; this is what pinning it was for.
 const pinButton = document.getElementById('barPins');
 
-function paintPins() {
-  const kept = rooms.filter((r) => r.pinned);
-  els.pins.replaceChildren(heading('Starred'), ...(kept.length === 0
-    ? [Object.assign(document.createElement('p'), {
-        className: 'none',
-        textContent: 'Nothing pinned. Pin a room with its star on the plan.',
-      })]
-    : kept.map((r) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        const name = document.createElement('span');
-        name.className = 'where';
-        name.textContent = r.title || r.name;
-        const on = document.createElement('span');
-        on.className = 'floor';
-        on.textContent = titleOfFloor(floorOf(r));
-        b.append(name, on);
-        if (r.name === here) b.classList.add('on');
-        b.addEventListener('click', () => { showPins(false); walkTo(r.name); });
-        return b;
-      })));
-}
+function paintPins() { els.pins.replaceChildren(pinPart()); }
 
 function showPins(on = els.pins.hidden) {
   if (on) { paintPins(); showWays(false); showFloor(false); showNotes(false); }
