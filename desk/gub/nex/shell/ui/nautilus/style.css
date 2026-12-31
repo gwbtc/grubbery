@@ -1417,7 +1417,13 @@ dialog h2 { padding-right: 30px; }
 
 /* the ways out, standing on the bar that named them */
 /* the counts are one pair, not two things that drifted apart */
-#bar .pops { display: flex; align-items: center; gap: 3px; }
+/* Two groups, told apart by the space between them: where you can GO, and
+   how you are LOOKING at where you are. Within a group the marks sit as
+   close as they read; between them is enough air to be a gap rather than a
+   rhythm. Nothing is drawn to say it -- the bar is already a row of small
+   marks, and a rule in it is one more thing to look at. */
+#bar .pops { display: flex; align-items: center; gap: 12px; }
+#bar .goes { display: flex; align-items: center; gap: 3px; }
 /* each list hangs off the button that opens it, so it is always under its
    own source rather than at some measured offset from the bar */
 #bar .pop { position: relative; display: flex; }

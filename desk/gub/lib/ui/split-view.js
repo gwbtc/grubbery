@@ -22,9 +22,9 @@
 //   css vars (theme in), with house-light defaults:
 //     --sv-handle-size    thickness of the drag handle (default 6px)
 //     --sv-handle-color   idle handle color (default transparent)
-//     --sv-handle-hover   hover/active handle color (default #d0d7de)
-//     --sv-rail-bg        collapsed reopen-rail bg (default #f6f8fa)
-//     --sv-rail-hover     rail hover bg (default #eaeef2)
+//     --sv-handle-hover   hover/active handle color (default var(--ws-line, #d0d7de))
+//     --sv-rail-bg        collapsed reopen-rail bg (default var(--ws-raise, #f6f8fa))
+//     --sv-rail-hover     rail hover bg (default var(--ws-hover, #eaeef2))
 //     --sv-border         divider line color (default #e2e7ee)
 //   events (state out), all bubbling + composed (library policy):
 //     sv-resize   detail: { size } px, while/after dragging

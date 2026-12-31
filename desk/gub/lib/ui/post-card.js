@@ -41,7 +41,7 @@
 //     --pc-accent   links, highlights (default #6b3fd6)
 //     --pc-pad      card padding (default 13px 18px)
 //     --pc-border   bottom border (default 1px solid #f2f4f6)
-//     --pc-muted    secondary text (default #57606a)
+//     --pc-muted    secondary text (default var(--ws-mid, #57606a))
 //   events (state out), bubbling + composed, detail always carries `post`:
 //     pc-open    the card body was clicked (not in-thread)
 //     pc-person  { pubkey } — avatar or name clicked
@@ -67,13 +67,13 @@ TPL.innerHTML = `
   <style>
     /* padding lives on an inner box: a host page's "* { padding: 0 }"
        reset outranks :host, and would strip it */
-    :host { display: block; font-family: inherit; font-size: 13px; color: #1f2328; cursor: pointer; min-width: 0; }
+    :host { display: block; font-family: inherit; font-size: 13px; color: var(--ws-ink, #1f2328); cursor: pointer; min-width: 0; }
     #box { padding: var(--pc-pad, 13px 18px); border-bottom: var(--pc-border, 1px solid #f2f4f6); }
     :host([in-thread]) { cursor: default; }
     :host([target]) { background: #f8f5ff; }
     :host([hidden]) { display: none; }
     :host([compact]) { cursor: pointer; }
-    :host([compact]) #box { padding: 6px 10px 7px; margin-top: 6px; border: 1px solid #e4e7eb; border-radius: 10px; background: #fff; line-height: 1.4; }
+    :host([compact]) #box { padding: 6px 10px 7px; margin-top: 6px; border: 1px solid #e4e7eb; border-radius: 10px; background: var(--ws-ground, #fff); line-height: 1.4; }
     :host([compact]:hover) #box { border-color: #c9b8f2; }
     :host([compact]) #head { margin-bottom: 2px; }
     :host([compact]) ::slotted([slot="content"]) { line-height: 1.45; }
@@ -98,10 +98,10 @@ TPL.innerHTML = `
       padding: 2px 9px; border-radius: 999px; font-size: 12px;
       border: 1px solid transparent; background: #f4f5f7; color: var(--pc-muted, #57606a);
     }
-    button.stat:hover { background: #ebedf0; color: #1f2328; }
+    button.stat:hover { background: #ebedf0; color: var(--ws-ink, #1f2328); }
     button.act {
       padding: 5px 12px; border-radius: 8px; font-size: 12px;
-      border: 1px solid #d6dae0; background: #fff; color: #1f2328;
+      border: 1px solid #d6dae0; background: var(--ws-ground, #fff); color: var(--ws-ink, #1f2328);
     }
     button.act:hover { background: #f0f2f4; }
     button.stat.emoji { font-size: 13px; }
@@ -252,10 +252,10 @@ function confirmModal(text, okLabel) {
   if (!confirmDlg) {
     const st = document.createElement('style');
     st.textContent = '.pc-confirm { --md-width: 360px; --md-pad: 18px 20px; --md-radius: 14px; }' +
-      '.pc-confirm .msg { font-size: 14px; color: #1f2328; margin: 0 24px 14px 0; line-height: 1.5; }' +
+      '.pc-confirm .msg { font-size: 14px; color: var(--ws-ink, #1f2328); margin: 0 24px 14px 0; line-height: 1.5; }' +
       '.pc-confirm .btns { display: flex; justify-content: flex-end; gap: 8px; }' +
-      '.pc-confirm button { padding: 6px 14px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; border: 1px solid #d6dae0; background: #fff; color: #1f2328; }' +
-      '.pc-confirm button.ok { background: #6b3fd6; border-color: #6b3fd6; color: #fff; }' +
+      '.pc-confirm button { padding: 6px 14px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; border: 1px solid #d6dae0; background: var(--ws-ground, #fff); color: var(--ws-ink, #1f2328); }' +
+      '.pc-confirm button.ok { background: #6b3fd6; border-color: #6b3fd6; color: var(--ws-ground, #fff); }' +
       '.pc-confirm button.ok:focus { outline: 2px solid #c9b8f2; outline-offset: 2px; }';
     document.head.appendChild(st);
     confirmDlg = document.createElement('modal-dialog'); confirmDlg.className = 'pc-confirm'; confirmDlg.setAttribute('no-x', '');

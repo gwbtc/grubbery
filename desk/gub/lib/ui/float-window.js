@@ -95,7 +95,7 @@ TPL.innerHTML = `
     :host([active]) {
       box-shadow: var(--fw-shadow-active, 0 12px 36px rgba(31,35,40,.22));
     }
-    :host([adjusting]) { outline: 2px dashed #0969da; outline-offset: 2px; }
+    :host([adjusting]) { outline: 2px dashed var(--ws-link, #0969da); outline-offset: 2px; }
     :host { outline: none; }
     :host([shaded]) #body { display: none; }
     :host([minimized]) { display: none; }
@@ -122,9 +122,9 @@ TPL.innerHTML = `
     :host([active]) #title { color: var(--fw-title-color-active, #24292f); }
     #head button {
       all: unset; cursor: pointer; width: 22px; height: 22px; flex: none;
-      display: grid; place-items: center; border-radius: 6px; color: #57606a;
+      display: grid; place-items: center; border-radius: 6px; color: var(--ws-mid, #57606a);
     }
-    #head button:hover { background: #e2e7ee; color: #24292f; }
+    #head button:hover { background: #e2e7ee; color: var(--ws-ink, #24292f); }
     #head svg { width: 13px; height: 13px; }
     :host([no-close]) #close { display: none; }
 
@@ -133,7 +133,7 @@ TPL.innerHTML = `
     #snapmenu {
       display: none;
       position: absolute; top: 34px; right: 34px; z-index: 3;
-      background: #fff; border: 1px solid var(--fw-border, #d0d7de);
+      background: var(--ws-ground, #fff); border: 1px solid var(--fw-border, #d0d7de);
       border-radius: 9px; box-shadow: 0 8px 24px rgba(31,35,40,.16);
       padding: 5px; grid-template-columns: repeat(5, 26px); gap: 2px;
     }
@@ -141,9 +141,9 @@ TPL.innerHTML = `
     #snapmenu button {
       all: unset; cursor: pointer; width: 26px; height: 26px;
       display: grid; place-items: center; border-radius: 6px;
-      font-size: 14px; color: #57606a; line-height: 1;
+      font-size: 14px; color: var(--ws-mid, #57606a); line-height: 1;
     }
-    #snapmenu button:hover { background: #eaeef2; color: #24292f; }
+    #snapmenu button:hover { background: var(--ws-hover, #eaeef2); color: var(--ws-ink, #24292f); }
 
     .grip { position: absolute; z-index: 2; }
     :host([shaded]) .grip { display: none; }

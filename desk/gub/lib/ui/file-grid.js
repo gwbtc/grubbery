@@ -71,7 +71,7 @@ const STYLE = `
     overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2;
     -webkit-box-orient: vertical; overflow-wrap: anywhere;
   }
-  .lb.unnamed { color: #8b949e; font-style: italic; }
+  .lb.unnamed { color: var(--ws-dim, #8b949e); font-style: italic; }
   .loading {
     display: flex; align-items: center; justify-content: center; gap: 8px;
     font-size: 12px; color: var(--ws-dim, #8b949e); user-select: none;

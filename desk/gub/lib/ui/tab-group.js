@@ -34,10 +34,10 @@
 //              label (built-in set, see ICONS below — add names there).
 //   css vars (theme in), house-light defaults:
 //     --tg-border      strip underline / divider color (default #e2e7ee)
-//     --tg-tab-color   idle tab text (default #57606a)
-//     --tg-tab-hover   hovered tab text (default #24292f)
-//     --tg-tab-active  active tab text (default #1f2328)
-//     --tg-accent      active tab underline (default #0969da)
+//     --tg-tab-color   idle tab text (default var(--ws-mid, #57606a))
+//     --tg-tab-hover   hovered tab text (default var(--ws-ink, #24292f))
+//     --tg-tab-active  active tab text (default var(--ws-ink, #1f2328))
+//     --tg-accent      active tab underline (default var(--ws-link, #0969da))
 //     --tg-gap         space between tabs (default 4px)
 //     --tg-font-size   tab label size (default 13px) — family/weight still
 //                       just inherit from the host's own font, unset here

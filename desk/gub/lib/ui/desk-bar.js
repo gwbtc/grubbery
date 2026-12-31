@@ -61,17 +61,17 @@ TPL.innerHTML = `
     }
     #wins button .label { overflow: hidden; text-overflow: ellipsis; }
     #wins button .glyph { flex: none; font-size: 13px; }
-    #wins button:hover { background: #eaeef2; }
+    #wins button:hover { background: var(--ws-hover, #eaeef2); }
     #wins button.active {
       background: var(--db-btn-active-bg, #ffffff);
       border-color: var(--db-border, #d0d7de);
-      color: #24292f; font-weight: 600;
+      color: var(--ws-ink, #24292f); font-weight: 600;
     }
     #wins button.minimized { opacity: .55; }
     #clock {
       flex: none; margin-left: auto; padding: 0 6px;
       font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
-      color: #57606a;
+      color: var(--ws-mid, #57606a);
     }
     :host([no-clock]) #clock { display: none; }
   </style>

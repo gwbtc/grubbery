@@ -36,21 +36,21 @@
 //   --tv-row-padding     one row's padding (default 7px 8px)
 //   --tv-indent           a dir's children indent (default 14px)
 //   --tv-caret-size        the caret's square hit target (default 20px)
-//   --tv-caret-color       idle caret color (default #8b949e)
-//   --tv-caret-hover       hovered caret color (default #57606a)
+//   --tv-caret-color       idle caret color (default var(--ws-dim, #8b949e))
+//   --tv-caret-hover       hovered caret color (default var(--ws-mid, #57606a))
 //   --tv-name-font         file/dir name font (default 13px ui-monospace…)
 //   --tv-name-color        a file's (and, if onOpenDir is set, a dir's) name
-//                          color (default #0969da)
+//                          color (default var(--ws-link, #0969da))
 //   --tv-dir-color         a dir's name color when it's NOT a link — no
-//                          onOpenDir set (default #57606a)
-//   --tv-hover-bg          row hover background (default #f6f8fa)
-//   --tv-cur-bg            the keyboard cursor row (default #eaeef2) —
+//                          onOpenDir set (default var(--ws-mid, #57606a))
+//   --tv-hover-bg          row hover background (default var(--ws-raise, #f6f8fa))
+//   --tv-cur-bg            the keyboard cursor row (default var(--ws-hover, #eaeef2)) —
 //                          deliberately NEUTRAL, not blue: blue means the
 //                          selected PANE, and a blue row inside a pane
 //                          reads as a second, competing selection
-//   --tv-sel-bg / --tv-sel-color   the active file row (default #ddf4ff /
-//                          #0969da)
-//   --tv-loading-color     the "loading…" placeholder (default #8b949e) —
+//   --tv-sel-bg / --tv-sel-color   the active file row (default var(--ws-sel, #ddf4ff) /
+//                          var(--ws-link, #0969da))
+//   --tv-loading-color     the "loading…" placeholder (default var(--ws-dim, #8b949e)) —
 //                          only ever briefly visible on first expand, before
 //                          the background prefetch has caught up with a slow
 //                          connection; never shown for an eager/sync tree
