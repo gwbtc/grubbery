@@ -5639,9 +5639,24 @@ function setup(root, opts) {
         box.appendChild(contentFor(n));
         el.appendChild(box);
       } else {
+        // Too small to use, so it is a TARGET: something to tap and descend
+        // into. It has to look like one. A bar overhead already says the
+        // name, so repeating it is noise -- but saying nothing left a blank
+        // rectangle under a strip, which reads as a pane that failed rather
+        // than as a pane you open. The mark is what it has instead.
         const t = document.createElement('div'); t.className = 'mb-tile' + (n.path ? '' : ' mb-empty');
+        if (n.path) t.appendChild(Object.assign(document.createElement('div'), { className: 'mb-glyph', textContent: '\u25a3' }));
         if (!bar) {                                                    // no bar, so the block carries the name
           if (inner >= MB_NAME) t.appendChild(Object.assign(document.createElement('div'), { textContent: n.path ? labelOf(n) : 'empty' }));
+        } else if (n.path && inner >= MB_LIVE - 40) {
+          // the bar says what it is CALLED; this says what it is OF -- and
+          // only when those are different words. A pane named for the thing
+          // it shows (most of them) would otherwise say it twice, once in
+          // the strip and once under the mark.
+          const of = psBase(n.path);
+          if (of && of !== labelOf(n)) {
+            t.appendChild(Object.assign(document.createElement('div'), { className: 'mb-sub', textContent: of }));
+          }
         }
         el.appendChild(t);
         wireTarget(el, n);

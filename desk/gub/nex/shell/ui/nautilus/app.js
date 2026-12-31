@@ -93,6 +93,10 @@ function waiting(on) {
 }
 
 async function load() {
+  // the ship is read again every minute, and most of what follows is meant
+  // to run every time. One thing is not: where a phone STANDS is decided on
+  // arrival, and only then
+  const first = !arrived;
   waiting(true);
   let body;
   try {
@@ -116,8 +120,10 @@ async function load() {
   // one thing a map must not do. A room is already the seat -- one address
   // filling the window, the bar the way out -- so the phone gets the view the
   // page already has, and reaches the plan by going to it like the desktop
-  // does. Decided on arrival, because that is when +here first names a room.
-  if (showing === 'ship' && here !== null && narrow()) show('room', false);
+  // does. Decided on arrival, because that is when +here first names a room
+  // -- and ONLY on arrival: this runs again every minute, and a phone that
+  // had walked to the map was carried off it on the next read.
+  if (first && showing === 'ship' && here !== null && narrow()) show('room', false);
   // a url naming a room that is not there stands you in the first one, and
   // says so rather than leaving the url claiming otherwise
   if (showing === 'room' && here !== urlRoom()) history.replaceState(null, '', urlFor('room'));
