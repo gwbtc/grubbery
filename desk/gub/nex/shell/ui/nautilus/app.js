@@ -1647,6 +1647,7 @@ const setup = {
   paper: document.getElementById('setPaper'),
   fit: document.getElementById('setFit'),
   wall: document.getElementById('setWall'),
+  bell: document.getElementById('setBell'),
   theme: document.getElementById('setTheme'),
   pane: document.getElementById('setPane'),
   paneAt: document.getElementById('setPaneAt'),
@@ -1670,6 +1671,7 @@ function showSetup(on = setup.panel.hidden) {
     setup.paper.value = typeof room.wallpaper === 'string' ? room.wallpaper : '';
     setup.fit.value = Object.prototype.hasOwnProperty.call(FITS, room.fit) ? room.fit : 'fill';
     setup.wall.checked = wallOf(room);
+    setup.bell.value = room.bell === 'ship' ? 'ship' : 'room';
     setup.theme.value = ['light', 'device'].includes(room.theme) ? room.theme : 'dark';
     setup.pane.value = typeof room.pane === 'number' ? room.pane : 0.82;
     setup.paneAt.textContent = Number(setup.pane.value).toFixed(2);
@@ -1734,6 +1736,7 @@ setup.save.addEventListener('click', () => {
   else delete decor.wallpaper;
   decor.fit = setup.fit.value;
   decor.wall = setup.wall.checked;
+  decor.bell = setup.bell.value;
   decor.theme = setup.theme.value;
   decor.pane = Number(setup.pane.value);
   decor.surface = Number(setup.surface.value);
@@ -2094,19 +2097,28 @@ function showWays(on = els.ways.hidden) {
 const noteButton = document.getElementById('barNotes');
 
 // Whether the bell is reading every note the ship holds or only the ones
-// about this room. Two readings of one list; the toggle fetches nothing.
+// about this room. The ROOM says which, in its config beside its theme and
+// its opacity -- it was a toggle in the head of the list, which is to say
+// it was forgotten every time you walked anywhere.
 //
-// THIS ROOM is the default. You are standing somewhere, and what happened
-// here is what the bell over that room's name is offering to tell you; the
-// ship's own is a word away and says so. Everywhere was the default when
-// the bell was the only one there was, and it made a room's mark report
-// the whole ship -- a number you could not act on from where you stood.
+// This room is the default. You are standing somewhere, and what happened
+// here is what the bell over that room's name is offering to tell you. A
+// room kept as a lookout can say the ship instead.
 //
 // "This room" means notes that NAME this room, not the ones a room happens
-// to show. A note naming no rooms is for the ship and so reaches every
-// room: counting those here made the two readings identical wherever no
-// other room had anything, which is to say nearly always.
-let notesEverywhere = false;
+// to show. A note naming no rooms is for the ship and reaches every room;
+// counting those here made the two readings identical wherever no other
+// room had anything, which is to say nearly always.
+// a look taken while you are here, over what the room says it is. Null is
+// "whatever the room says"; walking anywhere forgets it, because it was
+// about this visit and not about you.
+let scopeNow = null;
+
+function notesEverywhere() {
+  if (scopeNow !== null) return scopeNow;
+  const room = here === null ? null : roomNamed(here);
+  return room !== null && room.bell === 'ship';
+}
 
 // +inScope: the notes the bell counts AND the list shows. One reading, so
 // the number on the mark and the rows under it cannot disagree -- they did:
@@ -2114,7 +2126,7 @@ let notesEverywhere = false;
 // reach it, which is every ship-wide note as well. A room with nothing of
 // its own wore the ship's number and then opened on nothing.
 function inScope() {
-  if (notesEverywhere) return notes.slice();
+  if (notesEverywhere()) return notes.slice();
   if (here === null) return [];
   // Named for this room, and nothing else. Not the ship's notes, which
   // reach every room and belong to none; not a note whose own rooms have
@@ -2133,7 +2145,7 @@ function paintNotes() {
     els.notes.replaceChildren(notesHead(), Object.assign(
       document.createElement('p'),
       { className: 'none',
-        textContent: notesEverywhere
+        textContent: notesEverywhere()
           ? 'Nothing has happened yet.'
           : 'Nothing about this room yet.' },
     ));
@@ -2174,7 +2186,21 @@ function paintNotes() {
 
     const row = document.createElement('span');
     row.className = 'noteRow';
-    row.append(b, gone);
+    // Having READ it is not having looked at it, and not being done with
+    // it: three different things, so the ones that are not the row itself
+    // sit beside it. Only an unread note offers the first -- a control
+    // that does nothing is still something to read past.
+    if (n.seen !== true) {
+      const read = document.createElement('button');
+      read.type = 'button';
+      read.className = 'markRead';
+      read.title = 'Mark as read';
+      read.textContent = '\u25cf';
+      read.addEventListener('click', (ev) => { ev.stopPropagation(); markSeen([n.id]); });
+      row.append(b, read, gone);
+    } else {
+      row.append(b, gone);
+    }
     return row;
   }));
 }
@@ -2184,11 +2210,7 @@ function paintNotes() {
 // never spending whichever pane happened to be active.
 function openNote(n) {
   showNotes(false);
-  if (n.seen !== true) {
-    notes = notes.map((x) => (x.id === n.id ? { ...x, seen: true } : x));
-    draw();
-    command({ do: 'seen', id: n.id }).catch(fail);
-  }
+  markSeen([n.id]);
   if (typeof n.moment === 'string' && n.moment !== '') openAt(n.moment);
 }
 
@@ -2217,20 +2239,76 @@ function myFloor() {
 // Not a row: it is the only thing in the card you cannot walk to.
 function notesHead() {
   const p = heading('Notifications');
+  // The room says which of these the bell counts (its config, beside its
+  // theme); this says which you are LOOKING at, now, without changing what
+  // the room is. Standing somewhere and glancing at the whole ship is a
+  // thing you do often and a thing you mean once.
+  const wide = notesEverywhere();
   const t = document.createElement('button');
   t.type = 'button';
   t.className = 'scope';
-  t.textContent = notesEverywhere ? 'Everywhere' : 'This room';
-  t.title = notesEverywhere
+  t.textContent = wide ? 'Everywhere' : 'This room';
+  t.title = wide
     ? 'Showing every note. Click for this room only.'
     : 'Showing this room. Click for everywhere.';
   t.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    notesEverywhere = !notesEverywhere;
+    scopeNow = !wide;
     paintNotes();
   });
   p.appendChild(t);
+  // Only when there is something to do. A control that is always there and
+  // usually does nothing teaches you to stop reading it.
+  const fresh = unseen();
+  if (fresh.length === 0) return p;
+  const all = document.createElement('button');
+  all.type = 'button';
+  all.className = 'scope';
+  all.textContent = 'mark all read';
+  all.title = fresh.length === 1
+    ? 'Mark the one unread note as read'
+    : `Mark all ${fresh.length} unread notes as read`;
+  all.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    markSeen(fresh.map((n) => n.id));
+  });
+  p.appendChild(all);
   return p;
+}
+
+// +markSeen: notes you are done with, without going to look at them.
+//
+// Opening one marks it too (see +openNote) -- that is having looked. This
+// is the other way, for the ones you only needed to know about. The page
+// says so at once and tells the ship after: the count is what the reader
+// has seen, and it should not wait on a round trip to say so.
+//
+// Already-seen ids are dropped rather than re-acked, so marking all read
+// twice pokes nothing the second time.
+function markSeen(ids) {
+  const want = new Set();
+  for (const id of ids) {
+    const n = notes.find((x) => x.id === id);
+    if (n && n.seen !== true) want.add(id);
+  }
+  if (want.size === 0) return;
+  notes = notes.map((x) => (want.has(x.id) ? { ...x, seen: true } : x));
+  paintNotes();
+  draw();
+  // One poke for a handful, one poke for a hundred. A note at a time is
+  // right when there is a note; marking a long list read is one gesture
+  // and should not be a hundred requests against an origin a browser
+  // gives six connections to. `all` is only honest when nothing unread is
+  // being left behind, so it is asked for by the count and not the button.
+  if (want.size === unseenEverywhere().length) command({ do: 'seen-all' }).catch(fail);
+  else for (const id of want) command({ do: 'seen', id }).catch(fail);
+}
+
+// +unseenEverywhere: what the SHIP has unread, whatever this room is
+// looking at. The bulk ack acks all of it, so it may only be used when
+// that is what was asked for.
+function unseenEverywhere() {
+  return notes.filter((n) => n.seen !== true);
 }
 
 function heading(says) {
@@ -2451,6 +2529,7 @@ function drawKept() {
 // Walking is a redraw, with a moment of dark between so it reads as leaving
 // one place and arriving in another.
 function walkTo(name) {
+  scopeNow = null;                      // the look was about the room you left
   told = null;                       // another room says other things
   said = null;
   if (roomNamed(name) === null) return;

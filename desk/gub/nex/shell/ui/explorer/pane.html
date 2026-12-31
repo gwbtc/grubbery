@@ -36,6 +36,18 @@
       --ws-bad: #e06c75;
       --ws-surface: 1;
       --ws-pane: 1;
+      /* the code's own, for the same reason as the rest: the room sets
+         these and a host carries them in, but a bare tab has no room. The
+         editor's theme reads them (lib/cm/room.css) and without them it
+         fell back to a light palette on this dark ground -- strings at
+         1.4:1 against it, which is not a colour, it is a rumour. */
+      --cm-key: #c678dd;
+      --cm-str: #98c379;
+      --cm-num: #d19a66;
+      --cm-com: #6b6b76;
+      --cm-def: #61afef;
+      --cm-type: #e5c07b;
+      --cm-tag: #e06c75;
     }
     /* A host sets these on the element and that beats anything here, so
        this only ever decides a BARE tab -- and a bare tab is the one case
@@ -53,6 +65,13 @@
         --ws-hover: #eaeef2;
         --ws-link: #0969da;
         --ws-bad: #cf222e;
+        --cm-key: #d73a49;
+        --cm-str: #032f62;
+        --cm-num: #005cc5;
+        --cm-com: #6a737d;
+        --cm-def: #6f42c1;
+        --cm-type: #e36209;
+        --cm-tag: #22863a;
       }
     }
     * { box-sizing: border-box; }

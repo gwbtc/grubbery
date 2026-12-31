@@ -32,6 +32,7 @@ const PANE_PAGE = '/grubbery/explorer/p';   // one moment as its own document
 const WS_VARS = [
   '--ws-ink', '--ws-dim', '--ws-mid', '--ws-line', '--ws-ground',
   '--ws-raise', '--ws-hover', '--ws-link', '--ws-bad', '--ws-surface',
+  '--cm-key', '--cm-str', '--cm-num', '--cm-com', '--cm-def', '--cm-type', '--cm-tag',
 ];
 const CFG_URL = PREFIX + '/apps/shell/ui/explorer/explorer.json';   // the settings grub, read and written
 const VIM_URL = PREFIX + '/apps/shell/ui/explorer/vim-editor.json'; // the editor's own, the same way
@@ -3565,7 +3566,15 @@ function setup(root, opts) {
       // ignoring a setting the rest of the room obeys. WS_VARS is the
       // fallback for where custom properties do not enumerate.
       const names = [];
-      try { for (const k of from) if (String(k).indexOf('--ws-') === 0) names.push(String(k)); } catch (_) {}
+      // --cm- as well as --ws-: the editor's tokens are the room's too. A
+      // highlighter is the one thing in a pane that is nearly all colour,
+      // and left behind it rendered a light page inside a dark room.
+      try {
+        for (const k of from) {
+          const was = String(k);
+          if (was.indexOf('--ws-') === 0 || was.indexOf('--cm-') === 0) names.push(was);
+        }
+      } catch (_) {}
       for (const k of (names.length ? names : WS_VARS)) {
         const v = from.getPropertyValue(k);
         if (v) d.documentElement.style.setProperty(k, v.trim());
@@ -6887,7 +6896,7 @@ function prefsModal(host, verbs, cfg, url, vimFor, vimUrl) {
   // in the file, and this panel keeps whatever is there.
   let vimCfg = {};
   const vimTheme = document.createElement('select');
-  for (const [v, t] of [['github-light', 'github light'], ['default', 'codemirror default']]) {
+  for (const [v, t] of [['room', 'the room\u2019s own'], ['github-light', 'github light'], ['default', 'codemirror default']]) {
     const o = document.createElement('option'); o.value = v; o.textContent = t; vimTheme.appendChild(o);
   }
   {
@@ -6924,7 +6933,7 @@ function prefsModal(host, verbs, cfg, url, vimFor, vimUrl) {
   addMap.addEventListener('click', () => mapRow({}));
   const fillVim = () => {
     vimCfg = vimFor ? (vimFor() || {}) : {};
-    vimTheme.value = vimCfg.theme || 'github-light';
+    vimTheme.value = vimCfg.theme || 'room';
     mapList.textContent = '';
     for (const m of (Array.isArray(vimCfg.mappings) ? vimCfg.mappings : [])) mapRow(m);
   };

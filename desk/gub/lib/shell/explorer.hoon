@@ -72,6 +72,7 @@
 /&  cm-dialog-js   /lib/cm/dialog.js
 /&  cm-dialog-css  /lib/cm/dialog.css
 /&  cm-theme       /lib/cm/github-light.css
+/&  cm-room        /lib/cm/room.css
 ::  the searchcursor addon: vim's "/" and "?" search commands call
 ::  cm.getSearchCursor to actually find matches — without it the search
 ::  resolves and runs but silently finds nothing.
@@ -134,7 +135,7 @@
   ::  reader can name in vim-editor.json
   ::
   =/  cm-css-bundle=mime
-    (~(shared bundle:nw /text/css) ~[cm-css cm-dialog-css cm-theme])
+    (~(shared bundle:nw /text/css) ~[cm-css cm-dialog-css cm-theme cm-room])
   ::  the page kit: every component the browse page uses, in one file. The
   ::  per-file grubs below stay — view.html and FileView's own on-demand
   ::  loads still ask for them one at a time.

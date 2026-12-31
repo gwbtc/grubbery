@@ -1,0 +1,64 @@
+/* CodeMirror theme: room. The one that has no colours of its own.
+
+   Every other theme here is a palette. This one is a set of holes the room
+   fills: --ws-* for the page the code sits on and --cm-* for the code, both
+   written by whatever is hosting the editor and carried into a framed pane
+   by +dress (see browse.js). A room turned dark turns its editor dark with
+   it, and a room with its own palette has an editor in that palette, with
+   nothing here to keep in step.
+
+   The literals are the github-light values, and they are what you get when
+   nobody has said otherwise -- a bare pane page opened in its own tab, or a
+   host that sets no palette. A theme should still be a theme when it is
+   standing on its own.
+
+   Set it in vim-editor.json: {"theme": "room"}. It is the default. The named
+   palettes are still there -- "github-light" for that one however the room
+   is painted, "default" for CodeMirror's own. A theme is one of these blocks
+   plus a line in the cm.css weld (see +bundles in lib/shell/explorer.hoon). */
+
+.cm-s-room.CodeMirror,
+.cm-s-room { background: var(--ws-ground, #fff); color: var(--ws-ink, #24292f) }
+
+/* the editor's own chrome */
+.cm-s-room .CodeMirror-gutters { background: var(--ws-raise, #f6f8fa); border-right: 1px solid var(--ws-line, #e2e7ee) }
+.cm-s-room .CodeMirror-linenumber { color: var(--ws-dim, #8c959f) }
+.cm-s-room .CodeMirror-cursor { border-left: 1px solid var(--ws-ink, #24292f) }
+.cm-s-room .CodeMirror-selected { background: var(--ws-sel, #dbeafe) }
+.cm-s-room.CodeMirror-focused .CodeMirror-selected { background: var(--ws-sel, #b6d7ff) }
+.cm-s-room .CodeMirror-line::selection,
+.cm-s-room .CodeMirror-line > span::selection,
+.cm-s-room .CodeMirror-line > span > span::selection { background: var(--ws-sel, #b6d7ff) }
+.cm-s-room .CodeMirror-activeline-background { background: var(--ws-hover, #f6f8fa) }
+.cm-s-room .CodeMirror-matchingbracket { color: var(--ws-link, #0550ae); font-weight: 600 }
+.cm-s-room .CodeMirror-nonmatchingbracket { color: var(--ws-bad, #cf222e) }
+/* a find is a mark ON the ground, so it is mixed with it rather than laid
+   over it: a fixed yellow is invisible on a light page and blinding on a
+   dark one */
+.cm-s-room .cm-searching { background: color-mix(in srgb, var(--ws-link, #0550ae) 28%, transparent) }
+
+/* the tokens */
+.cm-s-room .cm-comment { color: var(--cm-com, #6e7781) }
+.cm-s-room .cm-keyword { color: var(--cm-key, #cf222e) }
+.cm-s-room .cm-atom { color: var(--cm-num, #0550ae) }
+.cm-s-room .cm-number { color: var(--cm-num, #0550ae) }
+.cm-s-room .cm-def { color: var(--cm-def, #8250df) }
+.cm-s-room .cm-variable { color: var(--ws-ink, #24292f) }
+.cm-s-room .cm-variable-2 { color: var(--cm-num, #0550ae) }
+.cm-s-room .cm-variable-3,
+.cm-s-room .cm-type { color: var(--cm-type, #953800) }
+.cm-s-room .cm-property { color: var(--cm-def, #8250df) }
+.cm-s-room .cm-operator { color: var(--cm-num, #0550ae) }
+.cm-s-room .cm-string { color: var(--cm-str, #0a3069) }
+.cm-s-room .cm-string-2 { color: var(--cm-str, #0a3069) }
+.cm-s-room .cm-meta { color: var(--cm-com, #6e7781) }
+.cm-s-room .cm-qualifier { color: var(--cm-tag, #116329) }
+.cm-s-room .cm-builtin { color: var(--cm-def, #8250df) }
+.cm-s-room .cm-bracket { color: var(--ws-ink, #24292f) }
+.cm-s-room .cm-tag { color: var(--cm-tag, #116329) }
+.cm-s-room .cm-attribute { color: var(--cm-num, #0550ae) }
+.cm-s-room .cm-link { color: var(--ws-link, #0969da); text-decoration: underline }
+.cm-s-room .cm-error { color: var(--ws-bad, #cf222e) }
+.cm-s-room .cm-header { color: var(--cm-def, #0550ae); font-weight: 600 }
+.cm-s-room .cm-quote { color: var(--cm-tag, #116329) }
+.cm-s-room .cm-hr { color: var(--ws-dim, #8c959f) }

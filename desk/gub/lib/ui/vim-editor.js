@@ -59,9 +59,14 @@
   }
 
   // the palette, for the editor and the read views alike. cm.css carries
-  // this one and CodeMirror's own 'default'; a new one is a block in
-  // /lib/cm and a line in the cm.css weld.
-  var theme = 'github-light';
+  // this one, 'github-light', and CodeMirror's own 'default'; a new one is
+  // a block in /lib/cm and a line in the cm.css weld.
+  //
+  // 'room' has no colours of its own -- it takes the ones the host sets, so
+  // an editor in a dark room is dark. It is the default because the editor
+  // is the one pane that is nearly all colour, and a fixed palette in it
+  // was a lit window in an unlit wall.
+  var theme = 'room';
 
   function applyConfig() {
     var Vim = CodeMirror.Vim;

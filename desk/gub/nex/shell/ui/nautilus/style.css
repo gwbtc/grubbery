@@ -1476,6 +1476,36 @@ dialog h2 { padding-right: 30px; }
 }
 #note-list .head .scope:hover { color: var(--ws-ink); border-color: var(--ws-mid); }
 
+/* A sticky top: 0 pins to the PADDING box, so the card's own 4px leaves a
+   band above the head that rows scroll through in plain view -- the head is
+   pinned, just not to the top of the thing it is pinned in. It owns the top
+   edge instead. The notifications list is the one with a pinned head on a
+   pointer; on a phone every list has one, and :root.phone says the same
+   there. */
+#note-list { padding-top: 0; }
+
+/* the dot beside an unread note: the state and the way to change it are the
+   same mark, the way a checkbox is. It sits with the cross rather than in
+   the row, because neither is the note -- one says you have read it and the
+   other says you are done with it. */
+.noteRow .markRead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  align-self: stretch;
+  padding: 0;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--ws-link);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.noteRow .markRead:hover { color: var(--ws-ink); }
+:root.phone .noteRow .markRead { width: 34px; font-size: 11px; }
+
 
 #ways .none,
 #floor-rooms .none,
@@ -1527,6 +1557,17 @@ dialog h2 { padding-right: 30px; }
   text-transform: uppercase;
   color: var(--ws-dim);
   border-bottom: 1px solid var(--ws-line);
+}
+
+/* ...and the pinned one keeps none of that bottom margin: in flow it is
+   2px of space, stuck it is 2px of gap with the rows going by behind it.
+   After the rule above, because it is the same weight and would otherwise
+   lose to whichever came last. */
+#note-list .head {
+  margin-bottom: 0;
+  /* a list hundreds long outruns a repaint on a fast scroll, and what shows
+     for those frames is the rows themselves. Its own layer keeps it drawn. */
+  will-change: transform;
 }
 #bar .spacer { flex: 1; }
 #bar > button,

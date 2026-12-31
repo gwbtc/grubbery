@@ -97,6 +97,26 @@
     ;<  ~  bind:m
       (write-inbox (put:on-inbox:nib ib key.u.hit n.u.hit(mack `now)))
     $
+  ::  every unacked note, acked at one time. The page can ask for a hundred
+  ::  of these at once -- marking a long list read is one gesture -- and a
+  ::  hundred pokes is a hundred requests against an origin a browser gives
+  ::  six connections. One poke, one read, one write.
+  ::
+  ?:  =('ack-all' act)
+    ;<  now=@da  bind:m  get-time:io
+    ;<  ib=inbox:nib  bind:m  read-inbox
+    ::  rebuilt rather than put to a key at a time: it is one write either
+    ::  way, and a put apiece is a rebalance apiece for a tree about to be
+    ::  written whole
+    =/  ib=inbox:nib
+      %+  gas:on-inbox:nib  *inbox:nib
+      %+  turn  (tap:on-inbox:nib ib)
+      |=  [key=@da n=notification:nib]
+      ^-  [@da notification:nib]
+      ?^  mack.n  [key n]
+      [key n(mack `now)]
+    ;<  ~  bind:m  (write-inbox ib)
+    $
   ?:  =('clear' act)
     =/  id=(unit @uv)  (slaw %uv (gs jon 'id'))
     ?~  id  $

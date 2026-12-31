@@ -131,6 +131,9 @@
       ::  whole ship.
       [%note moment=@t rooms=(list @ta) title=@t body=@t]
       [%seen id=@t]
+      ::  every unread note at once: one poke, because a list long enough
+      ::  to want this is long enough for one-per-note to be a flood
+      [%seen-all ~]
       [%forget id=@t]
   ==
 ::  +parse-command: the command a poke asks for
@@ -171,6 +174,8 @@
     ==
       %seen
     [%seen (text jon 'id')]
+      %seen-all
+    [%seen-all ~]
       %forget
     [%forget (text jon 'id')]
       %stow
@@ -515,6 +520,12 @@
         %+  poke-soft:io  inbox-sig
         :-  [/ %json]
         (pairs:enjs:format ~[['action' s+'ack'] ['id' s+id.command]])
+      (pure:m ~)
+        %seen-all
+      ;<  *  bind:m
+        %+  poke-soft:io  inbox-sig
+        :-  [/ %json]
+        (pairs:enjs:format ~[['action' s+'ack-all']])
       (pure:m ~)
         %forget
       ;<  *  bind:m
