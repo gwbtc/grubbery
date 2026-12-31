@@ -97,6 +97,11 @@
     //  looking at.
     const root = q.get('psroot') || '';
     q.delete('psroot');
+    //  m=1 / m=0 is the host saying which client it is, forced. It is read
+    //  off the address by the detection in browse.js, so nothing is needed
+    //  here but keeping it OUT of the moment: where you are is not which
+    //  client is looking at it.
+    q.delete('m');
     if (root && typeof window.PsRoot === 'function') window.PsRoot(root);
     //  a host frames this page and owns the chrome; a bare tab is on its own
     //  and keeps it. Either way the view below renders the same.

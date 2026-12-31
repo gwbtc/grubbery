@@ -2377,3 +2377,49 @@ dialog h2 { padding-right: 30px; }
      drawn while the rest scrolls. */
   will-change: transform;
 }
+
+/* ---- the room's dialogs are sheets on a phone ----------------------------
+
+   The same move the bar's lists made, for the same reason: a card in the
+   middle of the screen is a pointer's shape. A thumb reaches the bottom,
+   and a phone's keyboard comes up from there -- which is where #doorway
+   lands, since naming a door is typing.
+
+   A height and a scroll, always. A dialog with neither is the shape #guide
+   was in: content taller than the screen with no way down it.
+
+   The close button stays anchored, because position is overridden here but
+   the dialogs keep their own stacking (see the `position: relative` above
+   it, which is what .shutDialog hangs off). */
+:root.phone dialog#guide[open],
+:root.phone dialog#doorway[open],
+:root.phone dialog#mover[open],
+:root.phone dialog#confirm[open] {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: auto;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  max-height: 85vh;
+  max-height: 85dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-width: 1px 0 0 0;
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5);
+  /* the home indicator is not somewhere to put a button */
+  padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+/* a footer's buttons are a thumb's targets, and there is room for them to
+   say so once the sheet is the width of the screen */
+:root.phone dialog#doorway[open] footer button,
+:root.phone dialog#mover[open] footer button,
+:root.phone dialog#confirm[open] footer button {
+  min-height: 40px;
+  padding-left: 14px;
+  padding-right: 14px;
+}

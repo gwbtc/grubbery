@@ -1264,18 +1264,32 @@ function setup(root, opts) {
   const psLinkLanes = (name) => {
     let p = psLanes.get(name);
     if (!p) {
+      // Long enough to be a verdict rather than a complaint about traffic.
+      // Every pane fetches the whole explorer and none of it is cacheable,
+      // so a workspace opening several at once can hold the connections for
+      // a while; ten seconds called that a dead ship and said so in red on
+      // a read that was merely waiting its turn. Twice, and only then is it
+      // dead -- the first go is also the one that warms the cache.
       p = (async () => {
-        const ac = new AbortController();
-        const bell = setTimeout(() => ac.abort(), 10000);
-        try {
-          const r = await fetch(PREFIX + psLinkRoad(name), { cache: 'no-store', signal: ac.signal });
-          const a = r.ok ? await r.json() : [];
-          return Array.isArray(a) ? a.filter((s) => typeof s === 'string') : [];
-        } catch (e) {
+        const ask = async (ms) => {
+          const ac = new AbortController();
+          const bell = setTimeout(() => ac.abort(), ms);
+          try {
+            const r = await fetch(PREFIX + psLinkRoad(name), { cache: 'no-store', signal: ac.signal });
+            const got = r.ok ? await r.json() : [];
+            return Array.isArray(got) ? got.filter((x) => typeof x === 'string') : [];
+          } finally { clearTimeout(bell); }
+        };
+        try { return await ask(30000); }
+        catch (e) {
+          if (!e || e.name !== 'AbortError') throw new Error((e && e.message) || String(e));
+        }
+        try { return await ask(30000); }
+        catch (e) {
           throw new Error(e && e.name === 'AbortError'
             ? 'the ship did not say who claims ' + name
             : ((e && e.message) || String(e)));
-        } finally { clearTimeout(bell); }
+        }
       })();
       p.catch(() => psLanes.delete(name));
       psLanes.set(name, p);
@@ -3758,6 +3772,15 @@ function setup(root, opts) {
       //  its own -- so a pane handed room:/states/ to resolve for itself
       //  answered that it was not in a room at all.
       if (ROOTED) to += (to.indexOf('?') > -1 ? '&' : '?') + 'psroot=' + encodeURIComponent(ROOTED);
+      //  and which client is framing it, when that was FORCED rather than
+      //  worked out. A page in a frame reads the pointer and the screen for
+      //  itself and gets the right answer on a real phone -- but ?m=1 on a
+      //  desktop puts the host in the phone's client and leaves every page
+      //  it frames reading a pointer. An app's narrow layout then never
+      //  showed in the one place anyone tries it, which reads as the app
+      //  not having one.
+      const made = /[?&]m=([01])/.exec(location.search);
+      if (made) to += (to.indexOf('?') > -1 ? '&' : '?') + 'm=' + made[1];
       //  `says` is what a reader is waiting for. The frame's url is the
       //  machinery that renders it -- /grubbery/explorer/p/... is this
       //  workspace's own plumbing and means nothing to anyone watching a
