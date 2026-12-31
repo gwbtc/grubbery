@@ -93,6 +93,17 @@ const DEFAULT_GLYPHS = {
   sig: '✳️', csv: '\u{1F4CA}', pdf: '\u{1F4D5}',
 };
 
+// Whether a thumb is doing the pointing. The explorer settles this once and
+// says so (window.PsMobile), which also honours the ?m=1 that lets either
+// client be looked at from the other; without it, ask the device directly.
+// One answer, so a kit component and the client framing it cannot disagree.
+const byThumb = () => {
+  try {
+    if (typeof window.PsMobile === 'boolean') return window.PsMobile;
+    return window.matchMedia('(pointer: coarse)').matches;
+  } catch (_) { return false; }
+};
+
 class FileGrid extends HTMLElement {
   #items = [];
   #actionsFn = null;
@@ -373,7 +384,16 @@ class FileGrid extends HTMLElement {
 
   #wireClick(el, item) {
     if (!this.#isFree()) {
-      el.addEventListener('click', () => {
+      el.addEventListener('click', (e) => {
+        // A tap OPENS. Select-then-open is a pointer's idiom: it wants a
+        // hover to show what is under you and a second click landing in the
+        // same place. A touch screen has neither, and a double tap is the
+        // browser's zoom as often as it is yours -- so where there is no
+        // pointer, the first tap is the open.
+        if (byThumb()) {
+          this.#open(el, item, { meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey });
+          return;
+        }
         this.#grid.querySelectorAll('.icon.sel').forEach(x => x.classList.remove('sel'));
         el.classList.add('sel');
       });

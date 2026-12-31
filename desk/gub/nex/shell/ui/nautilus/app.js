@@ -876,6 +876,43 @@ function faced(name, on) {
 // has never been arranged should still look arranged.
 const STEP = { x: 132, y: 136, edge: 18 };
 
+// +trayOf: the order a room's tray is kept in, which is the phone's own and
+// not the desktop's. A desktop says where a thing STANDS and a tray says
+// what comes after what; neither can hold the other, so the room keeps both
+// and each client writes only its own. Absent until something sets it --
+// until then the tray is read off the places (+trayOrder).
+function trayOf(room) {
+  const at = room === null ? null : room.tray;
+  return Array.isArray(at) ? at.filter((n) => typeof n === 'string') : null;
+}
+
+// +trayOrder: what order the tray flows in.
+//
+// The room's own order first, for the names it still names. Then everything
+// it does not: a desktop arrangement read as a list -- down the rows, left to
+// right within one, the way it reads -- so a file made since the order was
+// kept lands where it was dealt rather than at the end for no reason. The row
+// is the placed y taken to the nearest step, so two icons a few pixels out of
+// line share a line instead of making two.
+//
+// A name the order keeps that the room no longer holds is simply not here to
+// sort, so a deleted file leaves no gap and no stale entry to clean up.
+function trayOrder(items, stood, kept) {
+  const here = new Set(items.map((i) => i.name));
+  const rank = new Map();
+  (kept || []).forEach((n) => { if (here.has(n) && !rank.has(n)) rank.set(n, rank.size); });
+  const row = (p) => (p && typeof p.y === 'number') ? Math.round((p.y - STEP.edge) / STEP.y) : Infinity;
+  const col = (p) => (p && typeof p.x === 'number') ? p.x : Infinity;
+  return items.slice().sort((a, b) => {
+    const ka = rank.has(a.name), kb = rank.has(b.name);
+    if (ka && kb) return rank.get(a.name) - rank.get(b.name);
+    if (ka !== kb) return ka ? -1 : 1;
+    const pa = stood[a.name], pb = stood[b.name];
+    return (row(pa) - row(pb)) || (col(pa) - col(pb)) || (a.name < b.name ? -1 : 1);
+  });
+}
+
+
 // +spread: every icon with somewhere to be -- what the room remembers, and a
 // slot for everything it does not. An icon keeps its slot whether or not its
 // neighbours have been moved, so dragging one thing never shuffles the rest.
@@ -944,7 +981,13 @@ async function deskGrid() {
   await customElements.whenDefined('file-grid');
   if (desk.grid !== null) return desk.grid;      // two turns raced to it
   const fg = document.createElement('file-grid');
-  fg.setAttribute('layout', 'free');
+  // A desktop is a place you PUT things; a tray is a list of what is there.
+  // Free placement is a pointer's idea -- it wants a surface big enough to
+  // arrange and a hand precise enough to arrange it, and a phone has
+  // neither: icons placed on a wide screen fall outside a narrow one, and
+  // what you can reach is whatever happened to land in view. So the phone
+  // gets the flowing grid, and the arrangement survives as ORDER (+trayOrder).
+  if (!narrow()) fg.setAttribute('layout', 'free');
   // The grid keeps where its icons are and tells us each time one lands; what
   // goes to the ship is the whole of that, not the one that moved. Reading
   // the room back instead would lose every drop but the last: the write
@@ -1029,8 +1072,21 @@ async function deskGrid() {
 //
 // The trailing slash is the declaration: a directory opened without one is a
 // file, and the pane resolves everything beside it against the wrong parent.
+// +opener: the workspace a moment opens in.
+//
+// The tiled client IS a gmux-host and sits in the stage, so +gmux finds it
+// by looking. The phone's is not: its model is headless and parked off the
+// page, and what draws is a client around it. A room looking for a host
+// element found nothing there, so every icon on a phone's desktop did
+// nothing when tapped. Both clients say which they are instead.
+function opener() {
+  const said = window.PsWorkspace;
+  if (said && (typeof said.newTab === 'function' || typeof said.opened === 'function')) return said;
+  return gmux();
+}
+
 function openAt(said) {
-  const ps = gmux();
+  const ps = opener();
   if (ps === null) return;
   // a moment may be said relatively: room:/states/ is the states in the
   // room doing the reading, which is what a note poked from inside one
@@ -1054,6 +1110,10 @@ function openAt(said) {
   // The outermost pane wears its id, which is the only way to name it from
   // outside: leafIds answers with LEAVES, and the first of those is whatever
   // small pane the layout happens to start with -- a sidebar, usually.
+  // A phone has no panes to name: one moment fills the seat and the stack
+  // is how you move between them, so it opens by saying the moment and
+  // nothing else. The tiled client takes the outermost pane.
+  if (typeof ps.newTab !== 'function') { ps.opened(path); return; }
   const root = ps.querySelector(':scope > .ps-pane');
   ps.newTab(root === null ? ps.activeId : root.dataset.paneId, path);
 }
@@ -1127,8 +1187,15 @@ async function drawDesk() {
     fg.baseHref = atRoom(want).replace(/\/$/, '');
     const items = Array.isArray(body.children) ? body.children : [];
     // places before items: the grid reads where things go as it draws them
-    fg.places = spread(items, iconsOf(roomNamed(want)));
-    fg.items = items;
+    const stood = spread(items, iconsOf(roomNamed(want)));
+    if (narrow()) {
+      // no places: the grid flows them. What the room was arranged into is
+      // not thrown away though -- it decides the order they flow in.
+      fg.items = trayOrder(items, stood, trayOf(roomNamed(want)));
+    } else {
+      fg.places = stood;
+      fg.items = items;
+    }
   } catch (err) {
     if (laid === want) fail(err);
   } finally {

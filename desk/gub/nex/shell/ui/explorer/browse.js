@@ -5472,6 +5472,13 @@ function setup(root, opts) {
       // the frames.
       poolHost: root,
       cursor: null, redrawBars() {}, refresh() { schedule(); }, focusContent() {},
+      //  +opened: open a moment in this workspace, wherever the seat is.
+      //  A host outside the explorer -- a room, with a desktop of its own --
+      //  has no panes to name and no way to find this client: the phone's
+      //  model is headless and parked off the page, so looking for a
+      //  gmux-host in the stage the way a room does finds nothing. This is
+      //  the thing it can reach. See window.PsWorkspace below.
+      opened(p) { routeOpen(seat, p); },
       pathOf() { return null; },
       viewOf(addr) { const n = find(tree, addr); return (n && n.spec && n.spec.view) || null; },
       back() {}, layoutSources() { return []; },
@@ -5485,6 +5492,12 @@ function setup(root, opts) {
       // the same as it would on a desktop; the aperture stays where it is
       replaceWithLayout(addr, spec, src) { if (model.cursorToAddr(addr)) { model.replaceWithLayout(model.cursor.id, spec, src); redraw(); } },
     });
+    // What a host AROUND this client opens a moment through. The tiled
+    // client is a gmux-host sitting in the stage and a room finds it by
+    // looking; this one is a facade over a headless model parked off the
+    // page, and looking finds nothing -- which is why a phone's desktop had
+    // icons that did nothing at all when tapped.
+    try { window.PsWorkspace = host; } catch (_) {}
 
     // ---- the tree: ONE node per pane in the spec, addressed as gmux
     // addresses it. A pane's active tab holds one entry, and that entry is
@@ -6560,6 +6573,9 @@ function setup(root, opts) {
     };
     if (sessionName && MOBILE) { mobileWorkspace(root, sessionName, opts); return; }
     const ps = document.createElement('gmux-host');
+    // the same handle the phone client publishes: a host opens through this
+    // rather than finding a host element for itself
+    try { window.PsWorkspace = ps; } catch (_) {}
     // the pane gmux seeds before the workspace has restored is not empty, it
     // is waiting: until the session is in,
     // a pane with nothing in it shows the same ring every fetching pane
