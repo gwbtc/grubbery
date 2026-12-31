@@ -796,7 +796,12 @@ dialog#doorway .sealDoor:focus-visible,
 
 /* the title holds its place and the sections move under it, so you always
    know what you are reading */
-dialog#guide {
+/* [open], because `display` on a bare dialog beats the one the browser uses
+   to keep a closed one out of the page. Laid out shut, this stood 879px tall
+   below the fold: nothing you could see, but enough to make the document
+   scrollable -- and a document that can scroll is one a stray focus can
+   scroll, which is what carried the room's bar off the top of the screen. */
+dialog#guide[open] {
   display: flex;
   flex-direction: column;
   width: min(720px, calc(100vw - 24px));
@@ -2258,6 +2263,13 @@ dialog h2 { padding-right: 30px; }
   align-items: center;
   gap: 2px;
   padding: 2px 4px 2px 10px;
+  /* the sheet scrolls under this, not past it: the tabs are how you change
+     what you are scrolling, so they cannot be the first thing to leave */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  background: var(--ws-raise);
 }
 /* the name of the live list, which is where the floor's own name lands */
 :root.phone #ways .head.tabs .says {
@@ -2298,8 +2310,70 @@ dialog h2 { padding-right: 30px; }
 
 /* the lists hang off the bar, not off the mark, and span it */
 :root.phone #bar .pop { position: static; }
+/* ---- the room's bar is the top of the page on a phone --------------------
+
+   Two bars wanted the bottom edge and gmux's is the one you steer with, so
+   the room's goes up. What is on it is where you ARE -- the room's name, and
+   what has happened in it -- which is status, and status read at a glance
+   belongs at the top; what you drive belongs under your thumb. The bands
+   stop competing: the top says where, the bottom says how.
+
+   The marks on it stay reachable because their lists do not hang off them
+   any more -- see the sheet below. */
+:root.phone #bar {
+  order: 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--ws-line);
+}
+/* what the bar used to leave at the foot of the room it now leaves at its
+   head: the desktop and the plan are laid out against it either way */
+:root.phone #ship,
+:root.phone #desktop {
+  top: var(--bar-h);
+  bottom: 0;
+}
+
+/* ---- its lists come up from the bottom -----------------------------------
+
+   A list hung under a mark at the top of the screen is two reaches away from
+   a thumb, and walking through a door is the most-pressed thing in the room.
+   So the mark stays where it is and the list rises from the edge the thumb
+   is already at. The mark that opened it is still lit, which is what says
+   which list this is. */
 :root.phone #bar .pop > nav {
+  position: fixed;
   left: 0;
   right: 0;
+  bottom: 0;
+  top: auto;
   min-width: 0;
+  /* A HEIGHT, not a maximum. The three lists behind the tabs are five doors,
+     two starred and fourteen on the floor, and a sheet that fitted each of
+     them moved the tabs -- and the row under your thumb -- every time you
+     changed tab. Half the screen holds the short ones without looking empty
+     and scrolls the long one, and the tabs stay where you last touched them.
+     dvh, because a phone's viewport is not a fixed thing: vh counts chrome
+     that is not there and the sheet stands taller than the screen. */
+  height: 50vh;
+  height: 50dvh;
+  max-height: calc(100vh - var(--bar-h) - 24px);
+  max-height: calc(100dvh - var(--bar-h) - 24px);
+  border-width: 1px 0 0 0;
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5);
+  /* no padding over the head. A sticky top: 0 sticks to the PADDING box, so
+     the card's own 4px left a band above the head that rows scrolled through
+     in plain view -- the head was pinned, just not to the top of the thing
+     it was pinned in. The head owns the top edge instead, and the rounded
+     corners clip it. */
+  padding-top: 0;
+}
+:root.phone #bar .pop > nav > .head {
+  /* and nothing between it and what passes under it: the 2px it carried in
+     flow is 2px of gap once it is stuck */
+  margin-bottom: 0;
+  /* a list this long outruns a repaint on a fast flick, and what shows
+     through for those frames is the rows going by. Its own layer keeps it
+     drawn while the rest scrolls. */
+  will-change: transform;
 }
