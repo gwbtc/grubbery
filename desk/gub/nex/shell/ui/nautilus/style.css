@@ -2429,3 +2429,52 @@ dialog h2 { padding-right: 30px; }
   padding-left: 14px;
   padding-right: 14px;
 }
+
+/* ---- what a room says about itself is a SCREEN on a phone ----------------
+
+   A card floating in the middle is a pointer's shape: it wants a desktop
+   behind it to still be visible, because the thing you were looking at is
+   the context for the small thing you opened over it. A phone has no behind
+   -- the card would cover nearly all of it anyway -- so it stops pretending
+   and takes the page.
+
+   It starts under the bar rather than over it: the bar says which room this
+   is, and that is exactly what you are editing. Its close is the way back,
+   where a card's close was a dismissal.
+
+   This is the config and the description both: a column of dials and a
+   paragraph of prose, neither of which fits a 460px card on a 390px screen
+   without becoming a scroll inside a scroll. */
+:root.phone #roomcard {
+  left: 0;
+  right: 0;
+  top: var(--bar-h);
+  bottom: 0;
+  transform: none;
+  width: auto;
+  max-width: none;
+  min-height: 0;
+  max-height: none;
+  padding: 0 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* the title and the way out stay put while the dials scroll under them */
+:root.phone #roomcard > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ws-raise);
+}
+/* a screen's worth of width: the rows were sized for a card */
+:root.phone #roomcard label { width: 100%; }
+:root.phone #roomcard input[type="text"],
+:root.phone #roomcard select,
+:root.phone #roomcard textarea { min-width: 0; }
+/* a thumb's targets, as everywhere else on the phone */
+:root.phone #roomcard .tab { padding-top: 10px; padding-bottom: 10px; }
+:root.phone #roomcard .acts button,
+:root.phone #roomcard .row button { min-height: 40px; }

@@ -2093,44 +2093,42 @@ function showWays(on = els.ways.hidden) {
 // every room shows it.
 const noteButton = document.getElementById('barNotes');
 
-// +mine: the notifications this room should show.
-//
-// A room-scoped notification whose rooms have all gone becomes a global one
-// rather than disappearing with them. Rooms are renamed and demolished, and
-// losing word of something because the room it named was renamed is worse
-// than hearing it everywhere.
-function noteFor(n, where) {
-  const want = Array.isArray(n.rooms) ? n.rooms : [];
-  if (want.length === 0) return true;
-  if (want.includes(where)) return true;
-  return !want.some((r) => roomNamed(r) !== null);
-}
-
-function noted(where = here) {
-  if (where === null) return [];
-  return notes.filter((n) => noteFor(n, where));
-}
-
-function unseen(where = here) {
-  return noted(where).filter((n) => n.seen !== true);
-}
-
-// Whether the drop-up is showing every note the ship holds or only the ones
+// Whether the bell is reading every note the ship holds or only the ones
 // about this room. Two readings of one list; the toggle fetches nothing.
 //
-// "This room" means notes that NAME this room, not the ones a room happens
-// to show. A note naming no rooms is for the ship and so appears in every
-// room -- counting those as this room's made the two readings identical
-// wherever no other room had anything, which is to say nearly always.
+// THIS ROOM is the default. You are standing somewhere, and what happened
+// here is what the bell over that room's name is offering to tell you; the
+// ship's own is a word away and says so. Everywhere was the default when
+// the bell was the only one there was, and it made a room's mark report
+// the whole ship -- a number you could not act on from where you stood.
 //
-// Everywhere is the default because it hides nothing: narrowing is a thing
-// you ask for.
-let notesEverywhere = true;
+// "This room" means notes that NAME this room, not the ones a room happens
+// to show. A note naming no rooms is for the ship and so reaches every
+// room: counting those here made the two readings identical wherever no
+// other room had anything, which is to say nearly always.
+let notesEverywhere = false;
+
+// +inScope: the notes the bell counts AND the list shows. One reading, so
+// the number on the mark and the rows under it cannot disagree -- they did:
+// the list asked which notes name this room and the count asked which ones
+// reach it, which is every ship-wide note as well. A room with nothing of
+// its own wore the ship's number and then opened on nothing.
+function inScope() {
+  if (notesEverywhere) return notes.slice();
+  if (here === null) return [];
+  // Named for this room, and nothing else. Not the ship's notes, which
+  // reach every room and belong to none; not a note whose own rooms have
+  // since gone, which is no longer named for anywhere. Both are still
+  // there under Everywhere -- which is what Everywhere is for.
+  return notes.filter((n) => (Array.isArray(n.rooms) ? n.rooms : []).includes(here));
+}
+
+function unseen() {
+  return inScope().filter((n) => n.seen !== true);
+}
 
 function paintNotes() {
-  const out = notesEverywhere
-    ? notes.slice()
-    : notes.filter((n) => (Array.isArray(n.rooms) ? n.rooms : []).includes(here));
+  const out = inScope();
   if (out.length === 0) {
     els.notes.replaceChildren(notesHead(), Object.assign(
       document.createElement('p'),
