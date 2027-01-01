@@ -39,9 +39,9 @@ TPL.innerHTML = `
       display: inline-flex; align-items: center; gap: 7px;
       padding: 5px 10px; border-radius: 8px;
       font: 600 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: #24292f; user-select: none;
+      color: var(--ws-ink, #24292f); user-select: none;
     }
-    #trigger:hover, :host([open]) #trigger { background: #eaeef2; }
+    #trigger:hover, :host([open]) #trigger { background: var(--ws-hover, #eaeef2); }
     #glyph { font-size: 14px; line-height: 1; }
     #label:empty { display: none; }
 

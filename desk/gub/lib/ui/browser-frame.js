@@ -14,22 +14,22 @@ const STYLE = `
   :host { display: flex; flex-direction: column; height: 100%; }
   .nav { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid #e2e7ee; }
   .nav input {
-    flex: 1; padding: 6px 11px; border: 1px solid #d0d7de; border-radius: 8px;
-    font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; outline: none; color: #24292f;
+    flex: 1; padding: 6px 11px; border: 1px solid var(--ws-line, #d0d7de); border-radius: 8px;
+    font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; outline: none; color: var(--ws-ink, #24292f);
   }
-  .nav input:focus { border-color: #0969da; }
+  .nav input:focus { border-color: var(--ws-link, #0969da); }
   .nav button {
     all: unset; cursor: pointer; padding: 4px 10px; border-radius: 7px;
-    font-size: 13px; color: #57606a;
+    font-size: 13px; color: var(--ws-mid, #57606a);
   }
-  .nav button:hover { background: #eaeef2; color: #24292f; }
+  .nav button:hover { background: var(--ws-hover, #eaeef2); color: var(--ws-ink, #24292f); }
   .nav button:disabled { opacity: .3; cursor: default; }
-  .nav button:disabled:hover { background: none; color: #57606a; }
+  .nav button:disabled:hover { background: none; color: var(--ws-mid, #57606a); }
   .nav .wrap { position: relative; }
   .hist-drop {
     display: none; position: absolute; top: 100%; left: 0; margin-top: 4px;
     min-width: 220px; max-height: 300px; overflow-y: auto;
-    background: #fff; border: 1px solid #d0d7de; border-radius: 8px;
+    background: var(--ws-ground, #fff); border: 1px solid var(--ws-line, #d0d7de); border-radius: 8px;
     box-shadow: 0 8px 24px rgba(31,35,40,.12); z-index: 20;
     padding: 4px 0;
   }
@@ -37,13 +37,13 @@ const STYLE = `
   .hist-drop button {
     all: unset; display: block; width: 100%; padding: 5px 12px; font-size: 12px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #24292f; cursor: pointer; box-sizing: border-box;
+    color: var(--ws-ink, #24292f); cursor: pointer; box-sizing: border-box;
   }
-  .hist-drop button:hover { background: #f6f8fa; }
-  .hist-drop button.current { font-weight: 700; color: #0969da; }
+  .hist-drop button:hover { background: var(--ws-raise, #f6f8fa); }
+  .hist-drop button.current { font-weight: 700; color: var(--ws-link, #0969da); }
   tab-group { flex: 1; min-height: 0; padding: 0 8px; }
   .page { height: 100%; }
-  iframe { display: block; width: 100%; height: 100%; border: none; background: #fff; }
+  iframe { display: block; width: 100%; height: 100%; border: none; background: var(--ws-ground, #fff); }
 `;
 
 const TPL = document.createElement('template');

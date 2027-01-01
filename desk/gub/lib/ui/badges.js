@@ -62,7 +62,7 @@
           '#fff1d6', '#9a6700', '#f0d9a8', function () { opts.onWeir(item, row); }));
       if (item.neck && opts.onNeck)
         badges.appendChild(chip(item.neck, item.neck,
-          '#eef1f4', '#57606a', '#dfe3e8', function () { opts.onNeck(item, row); }));
+          '#eef1f4', 'var(--ws-mid, #57606a)', '#dfe3e8', function () { opts.onNeck(item, row); }));
     } else if (item.kind === 'file' && item.blot && opts.onBlot) {
       badges.appendChild(chip(item.blot, item.blot,
         '#f3eefc', '#8250df', '#e4d8f7', function () { opts.onBlot(item, row); }));

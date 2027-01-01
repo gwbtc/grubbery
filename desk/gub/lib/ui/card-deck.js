@@ -30,7 +30,7 @@
 //     --cd-peek-scale   neighbor scale (default .88)
 //     --cd-peek-opacity neighbor opacity (default .45)
 //     --cd-duration     transition time (default .28s)
-//     --cd-accent       active dot / arrow hover (default #1f2328)
+//     --cd-accent       active dot / arrow hover (default var(--ws-ink, #1f2328))
 //     --cd-muted        idle dot, arrow border (default #d6dae0)
 //   events (state out), bubbling + composed:
 //     cd-change  detail: { index, item } — after a move (not on every drag frame)
@@ -52,8 +52,8 @@ TPL.innerHTML = `
     #wrap { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
     .arrow {
       width: 36px; height: 36px; margin: auto; border-radius: 50%;
-      border: 1px solid var(--cd-muted, #d6dae0); background: #fff;
-      color: #57606a; font-size: 22px; line-height: 1; cursor: pointer;
+      border: 1px solid var(--cd-muted, #d6dae0); background: var(--ws-ground, #fff);
+      color: var(--ws-mid, #57606a); font-size: 22px; line-height: 1; cursor: pointer;
       user-select: none; -webkit-tap-highlight-color: transparent;
     }
     .arrow:hover { color: var(--cd-accent, #1f2328); background: #f6f7f9; }

@@ -26,7 +26,7 @@
 //     default   the modal body. Any element with a [data-close] attribute
 //               closes the dialog on click (wire your own cancel/close button).
 //   css vars (theme in), house-light defaults:
-//     --md-bg        card background (default #fff)
+//     --md-bg        card background (default var(--ws-ground, #fff))
 //     --md-border    card border (default none — set e.g. "1px solid #bbb")
 //     --md-width     max card width (default 440px)
 //     --md-radius    card corner radius (default 14px)
@@ -63,9 +63,9 @@ TPL.innerHTML = `
       position: absolute; top: 10px; right: 10px;
       width: 24px; height: 24px;
       display: grid; place-items: center;
-      border-radius: 7px; color: #8b949e; font-size: 15px; line-height: 1;
+      border-radius: 7px; color: var(--ws-dim, #8b949e); font-size: 15px; line-height: 1;
     }
-    #x:hover { background: #eaeef2; color: #24292f; }
+    #x:hover { background: var(--ws-hover, #eaeef2); color: var(--ws-ink, #24292f); }
     :host([no-x]) #x { display: none; }
     /* fade/scale in */
     dialog[open] { animation: md-in .14s ease-out; }

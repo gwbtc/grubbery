@@ -32,13 +32,13 @@
     '.attach .attach-cell { position: relative; overflow: hidden; }\n' +
     '.attach .attach-cell.clickable { cursor: pointer; }\n' +
     '.attach img, .attach video { display: block; }\n' +
-    '.attach .vid-badge { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; border-radius: 50%; background: rgba(15,15,22,0.72); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; pointer-events: none; z-index: 1; }\n' +
+    '.attach .vid-badge { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; border-radius: 50%; background: rgba(15,15,22,0.72); color: var(--ws-ground, #fff); display: flex; align-items: center; justify-content: center; font-size: 13px; pointer-events: none; z-index: 1; }\n' +
     '.attach.thumb { display: flex; flex-direction: column; gap: 8px; }\n' +
     '.attach.thumb .attach-cell { margin: 0 auto; max-width: 100%; width: fit-content; max-height: 190px; overflow: hidden; border-radius: 12px; box-shadow: 0 2px 12px rgba(20,18,40,0.12); }\n' +
     '.attach.thumb img, .attach.thumb video { display: block; max-width: 100%; width: auto; height: auto; border-radius: 12px; }\n' +
     '.attach.thumb video { max-height: 190px; }\n' +
     '.attach.thumb .attach-cell.cut::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 44px; pointer-events: none; background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0.92)); }\n' +
-    '.attach.thumb .attach-cell.cut::before { content: "\\2922"; position: absolute; right: 7px; bottom: 6px; z-index: 1; width: 22px; height: 22px; border-radius: 7px; background: rgba(31,35,40,0.72); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; pointer-events: none; }\n' +
+    '.attach.thumb .attach-cell.cut::before { content: "\\2922"; position: absolute; right: 7px; bottom: 6px; z-index: 1; width: 22px; height: 22px; border-radius: 7px; background: rgba(31,35,40,0.72); color: var(--ws-ground, #fff); display: flex; align-items: center; justify-content: center; font-size: 12px; pointer-events: none; }\n' +
     '.attach.full { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }\n' +
     '.attach.full .attach-cell { border-radius: 12px; margin: 0 auto; max-width: 100%; width: fit-content; }\n' +
     '.attach.full img, .attach.full video { max-width: 100%; max-height: 440px; width: auto; height: auto; border-radius: 12px; }\n' +

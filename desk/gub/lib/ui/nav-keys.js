@@ -39,8 +39,8 @@
       // outline with, so the same blue meant two different selections at
       // two different scales. Blue belongs to the pane; the row inside it
       // gets grey. --ps-cursor themes it if an app wants its own.
-      '[data-nk] [role=option][aria-selected=true]{box-shadow:inset 3px 0 0 var(--ps-cursor,#8c959f);background:#f6f8fa}' +
-      '[data-nk]:focus [role=option][aria-selected=true]{background:#eaeef2}';
+      '[data-nk] [role=option][aria-selected=true]{box-shadow:inset 3px 0 0 var(--ps-cursor,#8c959f);background:var(--ws-raise, #f6f8fa)}' +
+      '[data-nk]:focus [role=option][aria-selected=true]{background:var(--ws-hover, #eaeef2)}';
     document.head.appendChild(s);
   }
   function isEditable(el) { if (!el) return false; var t = el.tagName; return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || !!el.isContentEditable; }

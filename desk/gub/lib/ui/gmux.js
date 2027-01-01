@@ -69,7 +69,7 @@ const CSS = `
   }
   .ps-pane-body { flex:1 1 auto; min-height:0; overflow:auto; position:relative; isolation:isolate; }
   .ps-pane-body > split-view { position:absolute; inset:0; }
-  .ps-empty { height:100%; display:flex; align-items:center; justify-content:center; color:#8b949e; font:16px -apple-system,sans-serif; }
+  .ps-empty { height:100%; display:flex; align-items:center; justify-content:center; color:var(--ws-dim, #8b949e); font:16px -apple-system,sans-serif; }
   .ps-pane::after {
     content:""; position:absolute; inset:0; pointer-events:none; z-index:4;
     outline:1px solid transparent; outline-offset:-1px; transition:outline-color .1s;
@@ -84,7 +84,7 @@ const CSS = `
   .ps-pane.ps-dim { opacity:.4; transition:opacity .1s; }
   /* uniform per-pane topbar: committed on/off; the hover toggle (bar ▾) flips it;
      a global switch (ps-no-hovertoggle) hides every toggle so bars are locked. */
-  .ps-bar { flex:0 0 auto; display:none; flex-direction:column; align-items:stretch; gap:3px; padding:3px 4px; box-sizing:border-box; background:#f6f8fa; border-bottom:1px solid #e2e7ee; font:14px -apple-system,BlinkMacSystemFont,sans-serif; color:#57606a; }
+  .ps-bar { flex:0 0 auto; display:none; flex-direction:column; align-items:stretch; gap:3px; padding:3px 4px; box-sizing:border-box; background:var(--ws-raise, #f6f8fa); border-bottom:1px solid #e2e7ee; font:14px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ws-mid, #57606a); }
   .ps-pane.ps-bar-on > .ps-bar { display:flex; }
   /* ≡ toggles the bar between full (tabs, icons, navbar) and tabs only (≡ and the
      tab chips, nothing else); the quickbar still brings the structure icons on hover */
@@ -94,9 +94,9 @@ const CSS = `
   .ps-bar-row { display:flex; align-items:center; gap:2px; min-width:0; }
   /* one fixed height for every bar control (buttons, tab chips, the quickbar's) so the bar's
      first row and the quickbar come out the same height by construction, not by font math */
-  .ps-bar-btn { all:unset; cursor:pointer; padding:0 6px; height:22px; box-sizing:border-box; display:inline-flex; align-items:center; border-radius:4px; color:#57606a; font-size:14px; line-height:1; }
-  .ps-bar-btn:hover { background:#eaeef2; color:#24292f; }
-  .ps-bar-shut:hover { background:#ffebe9; color:#cf222e; }
+  .ps-bar-btn { all:unset; cursor:pointer; padding:0 6px; height:22px; box-sizing:border-box; display:inline-flex; align-items:center; border-radius:4px; color:var(--ws-mid, #57606a); font-size:14px; line-height:1; }
+  .ps-bar-btn:hover { background:var(--ws-hover, #eaeef2); color:var(--ws-ink, #24292f); }
+  .ps-bar-shut:hover { background:#ffebe9; color:var(--ws-bad, #cf222e); }
   .ps-bar-btn[disabled] { opacity:.3; cursor:default; }
   .ps-bar-tabs { display:flex; align-items:center; gap:2px; flex:0 1 auto; min-width:0; overflow-x:auto; scrollbar-width:none; }
   .ps-bar-tabs::-webkit-scrollbar { display:none; }
@@ -104,15 +104,15 @@ const CSS = `
      tabs stay fit-content so + sits right after the last one, Chrome-style,
      and this spacer absorbs the rest of the row's width instead */
   .ps-bar-spacer { flex:1 1 auto; min-width:4px; }
-  .ps-tab { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:0 8px; height:22px; box-sizing:border-box; border-radius:6px 6px 0 0; font:600 13px ui-monospace,Menlo,monospace; color:#57606a; white-space:nowrap; border:1px solid transparent; }
-  .ps-tab:hover { background:#eaeef2; }
-  .ps-tab.on { background:#fff; color:#1f2328; border-color:#e2e7ee; }
+  .ps-tab { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:0 8px; height:22px; box-sizing:border-box; border-radius:6px 6px 0 0; font:600 13px ui-monospace,Menlo,monospace; color:var(--ws-mid, #57606a); white-space:nowrap; border:1px solid transparent; }
+  .ps-tab:hover { background:var(--ws-hover, #eaeef2); }
+  .ps-tab.on { background:var(--ws-ground, #fff); color:var(--ws-ink, #1f2328); border-color:#e2e7ee; }
   .ps-tab.named { font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
-  .ps-tab.dead .ps-tab-t { text-decoration:line-through; color:#cf222e; opacity:.75; }
-  .ps-tab.dead .ps-tab-ic { color:#cf222e; }
+  .ps-tab.dead .ps-tab-t { text-decoration:line-through; color:var(--ws-bad, #cf222e); opacity:.75; }
+  .ps-tab.dead .ps-tab-ic { color:var(--ws-bad, #cf222e); }
   .ps-tab-t { overflow:hidden; text-overflow:ellipsis; max-width:220px; }
-  .ps-tab-edit { all:unset; box-sizing:border-box; height:18px; padding:0 4px; border:1px solid #0969da; border-radius:4px; background:#fff; color:#1f2328; font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; box-shadow:0 0 0 2px rgba(9,105,218,.15); }
-  .ps-tab-edit::placeholder { color:#8b949e; font-weight:400; }
+  .ps-tab-edit { all:unset; box-sizing:border-box; height:18px; padding:0 4px; border:1px solid var(--ws-link, #0969da); border-radius:4px; background:var(--ws-ground, #fff); color:var(--ws-ink, #1f2328); font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; box-shadow:0 0 0 2px rgba(9,105,218,.15); }
+  .ps-tab-edit::placeholder { color:var(--ws-dim, #8b949e); font-weight:400; }
   .ps-tab.editing { cursor:text; }
   .ps-tab-ic { font-weight:400; opacity:.85; }
   /* the app's declared mark: sized to the text beside it, never taller than
@@ -121,15 +121,15 @@ const CSS = `
   .ps-tab.dead .ps-tab-img { opacity:.45; filter:grayscale(1); }
   .ps-tab-x { opacity:.5; padding:0 2px; border-radius:3px; font-weight:400; }
   .ps-tab-x:hover { opacity:1; background:#d7dde3; }
-  .ps-nav { flex:1 1 auto; min-width:40px; display:flex; align-items:center; border:1px solid #e2e7ee; background:#fff; border-radius:6px; }
-  .ps-nav input { width:100%; box-sizing:border-box; border:0; background:transparent; border-radius:6px; padding:3px 8px; font:13px ui-monospace,Menlo,monospace; color:#1f2328; outline:none; }
+  .ps-nav { flex:1 1 auto; min-width:40px; display:flex; align-items:center; border:1px solid #e2e7ee; background:var(--ws-ground, #fff); border-radius:6px; }
+  .ps-nav input { width:100%; box-sizing:border-box; border:0; background:transparent; border-radius:6px; padding:3px 8px; font:13px ui-monospace,Menlo,monospace; color:var(--ws-ink, #1f2328); outline:none; }
   .ps-nav:focus-within { border-color:var(--ps-accent,#0969da); box-shadow:0 0 0 2px rgba(9,105,218,.15); }
   /* copy sits INSIDE the field, and stays put: .ps-chipped scrolls
      sideways under a long path, and a plain flex child would scroll out
      of reach with it. Sticky pins it to the left edge of the scroller. */
-  .ps-nav .ps-nav-copy { position:sticky; left:0; z-index:1; flex:none; background:#fff; padding:0 4px 0 5px; font-size:13px; border-radius:5px 0 0 5px; }
-  .ps-nav .ps-nav-copy:hover { background:#eaeef2; }
-  .ps-nav input::placeholder { color:#8b949e; }
+  .ps-nav .ps-nav-copy { position:sticky; left:0; z-index:1; flex:none; background:var(--ws-ground, #fff); padding:0 4px 0 5px; font-size:13px; border-radius:5px 0 0 5px; }
+  .ps-nav .ps-nav-copy:hover { background:var(--ws-hover, #eaeef2); }
+  .ps-nav input::placeholder { color:var(--ws-dim, #8b949e); }
   /* an @name prefix shown as a chip: the field's border moves to the wrapper so
      the chip and the rest of the path read as one box */
   .ps-chip { display:none; flex:0 0 auto; white-space:nowrap; font:12px ui-monospace,Menlo,monospace; line-height:1; padding:4px 6px; margin:0; border:0; border-radius:4px; background:#dde7f5; color:#0a4ea8; cursor:pointer; }
@@ -140,29 +140,29 @@ const CSS = `
   .ps-chipped > .ps-chip { display:block; }
   .ps-nav.ps-chipped input { border:0; border-radius:0; box-shadow:none; padding-left:2px; }
   .ps-nav.ps-chipped input:focus { border:0; box-shadow:none; }
-  .ps-histmenu { position:absolute; z-index:30; display:none; flex-direction:column; min-width:160px; max-width:320px; max-height:50%; overflow-y:auto; background:#fff; border:1px solid #d0d7de; border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,.14); padding:4px; }
+  .ps-histmenu { position:absolute; z-index:30; display:none; flex-direction:column; min-width:160px; max-width:320px; max-height:50%; overflow-y:auto; background:var(--ws-ground, #fff); border:1px solid var(--ws-line, #d0d7de); border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,.14); padding:4px; }
   .ps-histmenu.on { display:flex; }
-  .ps-hm-row { all:unset; cursor:pointer; display:flex; align-items:center; gap:6px; padding:5px 9px; border-radius:6px; font:13px -apple-system,BlinkMacSystemFont,sans-serif; color:#24292f; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ps-hm-row { all:unset; cursor:pointer; display:flex; align-items:center; gap:6px; padding:5px 9px; border-radius:6px; font:13px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ws-ink, #24292f); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* forget-this-step: present but quiet, so a history row still reads as one
      thing to click; it only asserts itself under the cursor */
-  .ps-hm-x { margin-left:auto; padding:0 3px; border-radius:4px; color:#8b949e; opacity:0; }
+  .ps-hm-x { margin-left:auto; padding:0 3px; border-radius:4px; color:var(--ws-dim, #8b949e); opacity:0; }
   .ps-hm-row:hover .ps-hm-x { opacity:1; }
-  .ps-hm-x:hover { background:#d7dde3; color:#cf222e; }
-  .ps-hm-row:hover { background:#eaeef2; }
-  .ps-hm-row.on { background:#ddf4ff; color:#0969da; font-weight:600; }
+  .ps-hm-x:hover { background:#d7dde3; color:var(--ws-bad, #cf222e); }
+  .ps-hm-row:hover { background:var(--ws-hover, #eaeef2); }
+  .ps-hm-row.on { background:var(--ws-sel, #ddf4ff); color:var(--ws-link, #0969da); font-weight:600; }
   /* every structure action in one menu: a glyph column, then what it does.
      Host-level like .ps-histmenu, so a pane's overflow:hidden cannot clip it. */
-  .ps-panemenu { position:absolute; z-index:31; display:none; flex-direction:column; min-width:238px; overflow-y:auto; background:#fff; border:1px solid #d0d7de; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.15); padding:4px; }
+  .ps-panemenu { position:absolute; z-index:31; display:none; flex-direction:column; min-width:238px; overflow-y:auto; background:var(--ws-ground, #fff); border:1px solid var(--ws-line, #d0d7de); border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.15); padding:4px; }
   .ps-panemenu.on { display:flex; }
-  .ps-mi { all:unset; cursor:pointer; display:grid; grid-template-columns:18px 1fr auto; align-items:center; gap:9px; padding:7px 10px; border-radius:6px; font:13px -apple-system,BlinkMacSystemFont,sans-serif; color:#24292f; white-space:nowrap; }
+  .ps-mi { all:unset; cursor:pointer; display:grid; grid-template-columns:18px 1fr auto; align-items:center; gap:9px; padding:7px 10px; border-radius:6px; font:13px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ws-ink, #24292f); white-space:nowrap; }
   .ps-mi:hover { background:#f2f4f7; }
-  .ps-mi-ic { color:#8b949e; text-align:center; font-size:13px; line-height:1; }
-  .ps-mi:hover .ps-mi-ic { color:#24292f; }
-  .ps-mi-key { color:#8b949e; font:12px ui-monospace,SFMono-Regular,Menlo,monospace; text-align:right; padding-left:14px; }
-  .ps-mi:hover .ps-mi-key { color:#57606a; }
-  .ps-mfoot { padding:6px 10px 2px; color:#8b949e; font:11px -apple-system,BlinkMacSystemFont,sans-serif; border-top:1px solid #eaeef2; margin-top:4px; }
-  .ps-mi.ps-danger:hover, .ps-mi.ps-danger:hover .ps-mi-ic { background:#ffebe9; color:#cf222e; }
-  .ps-mlbl { padding:8px 10px 3px; font:10px -apple-system,BlinkMacSystemFont,sans-serif; letter-spacing:.06em; text-transform:uppercase; color:#8b949e; }
+  .ps-mi-ic { color:var(--ws-dim, #8b949e); text-align:center; font-size:13px; line-height:1; }
+  .ps-mi:hover .ps-mi-ic { color:var(--ws-ink, #24292f); }
+  .ps-mi-key { color:var(--ws-dim, #8b949e); font:12px ui-monospace,SFMono-Regular,Menlo,monospace; text-align:right; padding-left:14px; }
+  .ps-mi:hover .ps-mi-key { color:var(--ws-mid, #57606a); }
+  .ps-mfoot { padding:6px 10px 2px; color:var(--ws-dim, #8b949e); font:11px -apple-system,BlinkMacSystemFont,sans-serif; border-top:1px solid var(--ws-hover, #eaeef2); margin-top:4px; }
+  .ps-mi.ps-danger:hover, .ps-mi.ps-danger:hover .ps-mi-ic { background:#ffebe9; color:var(--ws-bad, #cf222e); }
+  .ps-mlbl { padding:8px 10px 3px; font:10px -apple-system,BlinkMacSystemFont,sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--ws-dim, #8b949e); }
   .ps-msep { height:1px; margin:4px 8px; background:#e2e7ee; }
   .ps-hm-ic { opacity:.85; }
   /* one pill, anchored top-left of the SELECTED pane; materializes ITS bar */
@@ -172,15 +172,15 @@ const CSS = `
      on top-edge hover; a grace timer keeps it a few seconds. Not persisted. */
   /* sized to the pane it drops over; what does not fit is clipped at its right edge, never spilled */
   /* the same metrics and look as the bar's first row (.ps-bar / .ps-bar-btn), so the drop reads as the bar without its navbar */
-  .ps-quickbar { position:absolute; z-index:27; display:none; align-items:center; gap:2px; box-sizing:border-box; padding:3px 4px; background:#f6f8fa; border-bottom:1px solid #e2e7ee; font:14px -apple-system,BlinkMacSystemFont,sans-serif; color:#57606a; user-select:none; white-space:nowrap; overflow:hidden; min-width:0; }
+  .ps-quickbar { position:absolute; z-index:27; display:none; align-items:center; gap:2px; box-sizing:border-box; padding:3px 4px; background:var(--ws-raise, #f6f8fa); border-bottom:1px solid #e2e7ee; font:14px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ws-mid, #57606a); user-select:none; white-space:nowrap; overflow:hidden; min-width:0; }
   .ps-quickbar > * { flex:none; }
   .ps-quickbar.on { display:flex; animation:ps-qb-drop .13s ease-out; }
   @keyframes ps-qb-drop { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; } }
-  .ps-qb-btn { all:unset; cursor:pointer; padding:0 6px; height:22px; box-sizing:border-box; display:inline-flex; align-items:center; border-radius:4px; color:#57606a; font-size:14px; line-height:1; }
-  .ps-qb-btn:hover { background:#eaeef2; color:#24292f; }
-  .ps-qb-count { margin-left:auto; padding:0 4px 0 8px; height:22px; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:flex-end; color:#8b949e; font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace; min-width:20px; }
+  .ps-qb-btn { all:unset; cursor:pointer; padding:0 6px; height:22px; box-sizing:border-box; display:inline-flex; align-items:center; border-radius:4px; color:var(--ws-mid, #57606a); font-size:14px; line-height:1; }
+  .ps-qb-btn:hover { background:var(--ws-hover, #eaeef2); color:var(--ws-ink, #24292f); }
+  .ps-qb-count { margin-left:auto; padding:0 4px 0 8px; height:22px; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:flex-end; color:var(--ws-dim, #8b949e); font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace; min-width:20px; }
   gmux-host.ps-no-hovertoggle .ps-quickbar { display:none !important; }
-  .ps-hint { position:absolute; left:8px; bottom:8px; z-index:10; background:#1f2328; color:#fff; font:12px ui-monospace,Menlo,monospace; padding:4px 9px; border-radius:6px; opacity:0; transition:opacity .1s; pointer-events:none; }
+  .ps-hint { position:absolute; left:8px; bottom:8px; z-index:10; background:var(--ws-ink, #1f2328); color:var(--ws-ground, #fff); font:12px ui-monospace,Menlo,monospace; padding:4px 9px; border-radius:6px; opacity:0; transition:opacity .1s; pointer-events:none; }
   .ps-hint.on { opacity:.92; }
 `;
 
