@@ -976,6 +976,199 @@ function landed(name, where) {
 // class arrives is a plain element, and a property set on one of those is an
 // own property that shadows the accessor the upgrade installs -- the items
 // would be set and never drawn.
+// ---- the tray: a room's files on a phone -----------------------------------
+//
+// Not the grid in another layout -- a different client over the same things,
+// the way the phone's workspace is a different client over the same gmux
+// model. It draws with +faceOf, so an icon here is the icon there and not a
+// second opinion about it, and it owns the one gesture a desktop has no use
+// for: press and drag to reorder. Where a thing STANDS is the desktop's
+// answer and a tray cannot hold it, so the tray keeps an order instead, in
+// the room, beside the places and never on top of them.
+const tray = { el: null, items: null, href: '' };
+
+// +faceOf: file-grid's icon drawing, reached the only way it can be. The
+// kit is welded into one file and each part keeps its own scope, so the
+// class is not a name here -- but the element is registered, and the
+// registry hands back the constructor the static hangs off.
+function faceOf(item, glyphs, iconFn) {
+  const Grid = customElements.get('file-grid');
+  return Grid.faceOf(item, glyphs, iconFn);
+}
+
+function trayEl() {
+  if (tray.el !== null) return tray.el;
+  const el = document.createElement('div');
+  el.id = 'tray';
+  desk.layer.appendChild(el);
+  tray.el = el;
+  trayGestures(el);
+  return el;
+}
+
+function trayClear() {
+  if (tray.el !== null) tray.el.replaceChildren();
+}
+
+function trayPaint(items, href) {
+  const el = trayEl();
+  tray.items = items; tray.href = href;       // for +drawFaces, which redraws
+
+  el.replaceChildren(...items.map((it) => {
+    const cell = document.createElement('div');
+    cell.className = 'tray-cell';
+    cell.__item = it;
+    cell.appendChild(faceOf(it, DESK_GLYPHS, (x) => deskIcon(x, href)));
+    const nm = document.createElement('div');
+    nm.className = 'tray-name';
+    nm.textContent = it.name;
+    cell.appendChild(nm);
+    return cell;
+  }));
+}
+
+// +trayGestures: a tap opens, a press and a drag reorders.
+//
+// The press is what tells them apart, and it has to: the same finger
+// scrolls the tray, so a drag that begins before the press has been held is
+// a scroll and must be left alone. Once held, the cell is lifted and the
+// pointer is captured -- from then on the gesture is ours and the tray does
+// not scroll under it.
+function trayGestures(el) {
+  const HOLD = 420, SLIP = 10;
+  let timer = null, from = null, lift = null, id = null;
+
+  const give = () => {
+    clearTimeout(timer); timer = null; from = null;
+    if (lift !== null) { lift.classList.remove('lifting'); lift = null; }
+    if (id !== null) { try { el.releasePointerCapture(id); } catch (_) {} id = null; }
+  };
+
+  el.addEventListener('pointerdown', (ev) => {
+    const cell = ev.target.closest ? ev.target.closest('.tray-cell') : null;
+    if (cell === null) return;
+    from = { x: ev.clientX, y: ev.clientY, cell };
+    timer = setTimeout(() => {
+      timer = null;
+      lift = cell;
+      cell.classList.add('lifting');
+      id = ev.pointerId;
+      try { el.setPointerCapture(id); } catch (_) {}
+    }, HOLD);
+  });
+
+  el.addEventListener('pointermove', (ev) => {
+    if (from === null) return;
+    if (lift === null) {
+      // still deciding: travel means this was a scroll, not a press
+      if (Math.abs(ev.clientX - from.x) > SLIP || Math.abs(ev.clientY - from.y) > SLIP) give();
+      return;
+    }
+    ev.preventDefault();
+    const over = document.elementFromPoint(ev.clientX, ev.clientY);
+    const cell = over && over.closest ? over.closest('.tray-cell') : null;
+    if (cell === null || cell === lift || cell.parentNode !== el) return;
+    // before or after, by which half of it the finger is over: dropping on
+    // the near edge should not jump the cell past the one it is beside
+    const box = cell.getBoundingClientRect();
+    const after = (ev.clientX - box.left) > box.width / 2;
+    el.insertBefore(lift, after ? cell.nextSibling : cell);
+  });
+
+  const done = (ev) => {
+    if (from === null) return;
+    const moved = Math.abs(ev.clientX - from.x) > SLIP || Math.abs(ev.clientY - from.y) > SLIP;
+    const cell = from.cell, held = lift !== null;
+    give();
+    if (held) { trayKeep(); return; }           // a reorder, whether or not it moved
+    if (moved) return;                          // a scroll
+    if (cell.__item) opening(cell.__item);      // a tap
+  };
+  el.addEventListener('pointerup', done);
+  el.addEventListener('pointercancel', give);
+}
+
+// +trayKeep: the order as it now stands, written to the room. The desktop's
+// places are untouched -- the two arrangements are kept apart on purpose, so
+// arranging on one client never rearranges the other.
+let traying = null;
+
+function trayKeep() {
+  if (tray.el === null || laid === null) return;
+  const order = [...tray.el.children].map((c) => c.__item && c.__item.name).filter(Boolean);
+  const name = laid;
+  clearTimeout(traying);
+  traying = setTimeout(() => {
+    const room = roomNamed(name);
+    if (room === null) return;
+    command({ do: 'decorate', name, decor: asDecor(room, { tray: order }) }).catch(fail);
+  }, 400);
+}
+
+// A nexus says what it looks like in its own view.json, which is a read --
+// so the first draw cannot have it. The answer is remembered and whoever is
+// drawing is asked to draw again when it lands.
+//
+// Module scope, with +deskIcon: it was inside +deskGrid, which is the one
+// thing that no longer calls it -- a phone never makes a grid.
+const faces = new Map();
+
+function nexusFace(dir) {
+  if (faces.has(dir)) return faces.get(dir);
+  faces.set(dir, null);                      // in flight: ask once
+  fetch(`${BALL}${dir}view.json`, { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => {
+      if (!j || typeof j !== 'object') return;
+      const src = typeof j.icon === 'string' && j.icon
+        ? `${BALL}${dir}${j.icon.replace(/^\.\//, '')}` : null;
+      const color = typeof j.color === 'string' ? j.color : null;
+      if (!src && !color) return;
+      faces.set(dir, { src, color });
+      drawFaces();
+    })
+    .catch(() => {});
+  return null;
+}
+
+// +drawFaces: a face arrived, so whatever is showing these draws again.
+// Either client, because either may be the one up.
+function drawFaces() {
+  if (desk.grid !== null) { desk.grid.items = desk.grid.items; return; }
+  if (tray.el !== null && tray.items !== null) trayPaint(tray.items, tray.href);
+}
+
+// +deskIcon: what a room's file wears, asked of whoever is drawing it.
+//
+// Shared, because two things draw these now: the grid on a pointer and the
+// tray on a phone. A second copy would be a second answer to "what does
+// this look like" the next time either is touched.
+function deskIcon(it, href) {
+  if (!it || !it.name) return null;
+  const base = String(href || '').replace(/\/$/, '');
+  if (!base) return null;
+  // a picture is its own icon: what it looks like says more than a mark
+  // meaning "a picture" does. Drawn from the file itself, so there is
+  // nothing to keep in step with it.
+  if (it.kind === 'file' && /^image\//.test(String(it.mime || ''))) {
+    // baseHref is where the file IS, not a url it can be fetched from:
+    // the ball serves the bytes, and asking it by peek saves the redirect
+    // it would answer with on every draw
+    return { src: `/grubbery/api/peek${base}/${it.name}`, fit: 'cover' };
+  }
+  if (!it.neck || it.kind !== 'dir') return null;
+  return nexusFace(`${base}/${it.name}/`);
+}
+
+const DESK_GLYPHS = {
+  dir: '\u{1F4C1}', 'dir-app': '\u{1F4C1}', badge: '\u2699\uFE0F',
+  file: '\u{1F4C4}', md: '\u{1F4DD}', txt: '\u{1F4C4}',
+  json: '\u{1F527}', hoon: '\u{1F300}', js: '\u{1F4DC}',
+  html: '\u{1F310}', css: '\u{1F3A8}', svg: '\u{1F5BC}\uFE0F',
+  png: '\u{1F5BC}\uFE0F', jpg: '\u{1F5BC}\uFE0F', gif: '\u{1F5BC}\uFE0F',
+  sig: '\u2733\uFE0F', csv: '\u{1F4CA}', pdf: '\u{1F4D5}',
+};
+
 async function deskGrid() {
   if (desk.grid !== null) return desk.grid;
   await customElements.whenDefined('file-grid');
@@ -1008,53 +1201,12 @@ async function deskGrid() {
   // an app; a nexus that declares neither keeps the marked folder.
   //
   // Read once per nexus and remembered: a desktop redraws on every drag.
-  const faces = new Map();
-  function nexusFace(dir) {
-    if (faces.has(dir)) return faces.get(dir);
-    faces.set(dir, null);                      // in flight: ask once
-    fetch(`${BALL}${dir}view.json`, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (!j || typeof j !== 'object') return;
-        const src = typeof j.icon === 'string' && j.icon
-          ? `${BALL}${dir}${j.icon.replace(/^\.\//, '')}` : null;
-        const color = typeof j.color === 'string' ? j.color : null;
-        if (!src && !color) return;
-        faces.set(dir, { src, color });
-        // setting items redraws; the face is in hand now
-        if (desk.grid) desk.grid.items = desk.grid.items;
-      })
-      .catch(() => {});
-    return null;
-  }
-  fg.icon = (it) => {
-    if (!it || !it.name) return null;
-    const base = String(fg.baseHref || '').replace(/\/$/, '');
-    if (!base) return null;
-    // a picture is its own icon: what it looks like says more than a mark
-    // meaning "a picture" does. Drawn from the file itself, so there is
-    // nothing to keep in step with it.
-    if (it.kind === 'file' && /^image\//.test(String(it.mime || ''))) {
-      // baseHref is where the file IS, not a url it can be fetched from:
-      // the ball serves the bytes, and asking it by peek saves the redirect
-      // it would answer with on every draw
-      return { src: `/grubbery/api/peek${base}/${it.name}`, fit: 'cover' };
-    }
-    if (!it.neck || it.kind !== 'dir') return null;
-    return nexusFace(`${base}/${it.name}/`);
-  };
+  fg.icon = (it) => deskIcon(it, String(fg.baseHref || ''));
   // The badge says what a marked folder IS. In the explorer it means an
   // installed app; on a desktop it means a nexus, so it wears a gear
   // rather than the launcher's sun. The setter replaces the map whole,
   // so the rest are file-grid's defaults restated.
-  fg.glyphs = {
-    dir: '\u{1F4C1}', 'dir-app': '\u{1F4C1}', badge: '\u2699\uFE0F',
-    file: '\u{1F4C4}', md: '\u{1F4DD}', txt: '\u{1F4C4}',
-    json: '\u{1F527}', hoon: '\u{1F300}', js: '\u{1F4DC}',
-    html: '\u{1F310}', css: '\u{1F3A8}', svg: '\u{1F5BC}\uFE0F',
-    png: '\u{1F5BC}\uFE0F', jpg: '\u{1F5BC}\uFE0F', gif: '\u{1F5BC}\uFE0F',
-    sig: '\u2733\uFE0F', csv: '\u{1F4CA}', pdf: '\u{1F4D5}',
-  };
+  fg.glyphs = DESK_GLYPHS;
   fg.setAttribute('desk', '');
   desk.layer.appendChild(fg);
   themeShadow(fg);
@@ -1162,7 +1314,10 @@ async function drawDesk() {
   const room = here === null ? null : roomNamed(here);
   if (room === null) return;
   const want = room.name;
-  const fg = await deskGrid();
+  // the phone has a tray of its own and never makes the grid: two clients
+  // over one room's files, not one client in two layouts
+  const phone = narrow();
+  const fg = phone ? null : await deskGrid();
   if (here !== want) return;                    // walked on while it arrived
   // only when there is nothing yet to look at: a room you are already
   // standing in should not blink every time its listing is read again
@@ -1171,28 +1326,29 @@ async function drawDesk() {
     // shown under the new room's name until the listing lands -- and two
     // rooms holding files of the same name are indistinguishable, so the
     // desktop looks ready while the ring says it is still reading.
-    fg.items = [];
+    if (phone) trayClear(); else fg.items = [];
     if (typeof window.PsWait === 'function') window.PsWait(desk.reading, 'reading the room');
     desk.reading.hidden = false;
   }
   laid = want;
   // its own copy: the grid writes into this as icons land, and that is the
   // desktop's business until it goes to the ship
-  fg.places = { ...iconsOf(room) };
+  if (!phone) fg.places = { ...iconsOf(room) };
   try {
     const res = await fetch(`${BALL}${atRoom(want)}?list=1`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`could not read this room's directory (${res.status})`);
     const body = await res.json();
     if (laid !== want) return;                  // turned away while it came
-    fg.baseHref = atRoom(want).replace(/\/$/, '');
+    const href = atRoom(want).replace(/\/$/, '');
     const items = Array.isArray(body.children) ? body.children : [];
-    // places before items: the grid reads where things go as it draws them
     const stood = spread(items, iconsOf(roomNamed(want)));
-    if (narrow()) {
-      // no places: the grid flows them. What the room was arranged into is
-      // not thrown away though -- it decides the order they flow in.
-      fg.items = trayOrder(items, stood, trayOf(roomNamed(want)));
+    if (phone) {
+      // the room's own order first, and what it does not name read off the
+      // places -- so a file made since lands where it was dealt
+      trayPaint(trayOrder(items, stood, trayOf(roomNamed(want))), href);
     } else {
+      fg.baseHref = href;
+      // places before items: the grid reads where things go as it draws them
       fg.places = stood;
       fg.items = items;
     }

@@ -2512,3 +2512,78 @@ dialog h2 { padding-right: 30px; }
 :root.phone #roomcard .tab { padding-top: 10px; padding-bottom: 10px; }
 :root.phone #roomcard .acts button,
 :root.phone #roomcard .row button { min-height: 40px; }
+
+/* ---- the tray ------------------------------------------------------------
+
+   A room's files on a phone. It flows, it scrolls, and it is the whole of
+   the desktop layer -- there is no free placement to leave room for. */
+#tray {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  align-content: start;
+  gap: 4px;
+  padding: 14px 10px calc(14px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* the press-and-drag is ours once it is held; until then this scrolls */
+  touch-action: pan-y;
+}
+#tray .tray-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  /* the thing under the finger should not be the thing the browser offers
+     to select or to open in its own menu */
+  -webkit-touch-callout: none;
+}
+#tray .tray-cell .gl {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  font-size: 34px;
+  line-height: 1;
+}
+#tray .tray-cell .gl img {
+  width: 48px;
+  height: 48px;
+  border-radius: 11px;
+  object-fit: contain;
+}
+#tray .tray-cell .gl img.shot { object-fit: cover; }
+#tray .tray-cell .gl .badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  font-size: 15px;
+  line-height: 1;
+}
+#tray .tray-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11.5px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ws-ink);
+  /* a name over a wallpaper, which can be anything */
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+/* held, and now being moved: lifted off the tray so it is plainly the one
+   travelling, and see-through so what is under it is what you are aiming at */
+#tray .tray-cell.lifting {
+  opacity: 0.6;
+  transform: scale(1.12);
+  background: var(--ws-hover);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
