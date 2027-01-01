@@ -212,55 +212,7 @@ class FileGrid extends HTMLElement {
       el.className = 'icon';
       el.__item = item;
 
-      const gl = document.createElement('div');
-      gl.className = 'gl';
-      // the hook may answer with a url, or with {src, color}: a picture
-      // and the ground to draw it on
-      const asked = this.#iconFn ? this.#iconFn(item) : null;
-      const customIcon = (asked && typeof asked === 'object') ? asked.src : asked;
-      const iconColor = (asked && typeof asked === 'object') ? asked.color : null;
-      const iconFit = (asked && typeof asked === 'object') ? asked.fit : null;
-      if (customIcon) {
-        const img = document.createElement('img');
-        if (iconColor) { gl.classList.add('tile'); img.style.background = iconColor; }
-        if (iconFit === 'cover') img.classList.add('shot');
-        // a nexus that ships no icon.svg is the ordinary case, and a
-        // broken image says less than the folder it replaced. Swap back
-        // to the glyph, keeping the badge that marks what it is.
-        img.addEventListener('error', () => {
-          img.remove();
-          if (item.kind !== 'dir') {
-            const ext = item.name.includes('.') ? item.name.split('.').pop().toLowerCase() : '';
-            gl.textContent = this.#glyphs[ext] || this.#glyphs.file || '\u{1F4C4}';
-            return;
-          }
-          gl.textContent = this.#glyphs.dir || '\u{1F4C1}';
-          const b = document.createElement('span');
-          b.className = 'badge';
-          b.textContent = this.#glyphs.badge || '\u2600\uFE0F';
-          gl.appendChild(b);
-        });
-        img.src = customIcon;
-        gl.appendChild(img);
-      } else {
-        const g = this.#glyphs;
-        // a neck is a directory that is a NEXUS: something the room
-        // runs. It earns the marked folder for the same reason an app
-        // dir does -- opening it is not opening a folder.
-        const isApp = item.kind === 'dir' && (item.icon || item.tile || item.neck);
-        if (item.kind === 'dir') {
-          gl.textContent = isApp ? (g['dir-app'] || g.dir) : (g.dir || '\u{1F4C1}');
-          if (isApp) {
-            const b = document.createElement('span');
-            b.className = 'badge';
-            b.textContent = g.badge || '☀️';
-            gl.appendChild(b);
-          }
-        } else {
-          const ext = item.name.includes('.') ? item.name.split('.').pop().toLowerCase() : '';
-          gl.textContent = g[ext] || g.file || '\u{1F4C4}';
-        }
-      }
+      const gl = FileGrid.faceOf(item, this.#glyphs, this.#iconFn);
 
       const lb = document.createElement('div');
       lb.className = 'lb';
@@ -403,5 +355,64 @@ class FileGrid extends HTMLElement {
     });
   }
 }
+
+// +faceOf: the mark for one item -- the .gl block, whatever that turns out
+// to be: a picture the host named, a glyph for the extension, a marked
+// folder for a nexus.
+//
+// A static rather than a private method, because the grid is not the only
+// thing that draws these. A phone shows a room's files as a tray, which is
+// a different arrangement of the same icons, and a tray that drew its own
+// would be a second drawing of the same thing -- which is to say one that
+// stops matching the first the next time either is touched. One drawing,
+// two layouts over it.
+FileGrid.faceOf = function faceOf(item, glyphs, iconFn) {
+  const g = glyphs || DEFAULT_GLYPHS;
+  const gl = document.createElement('div');
+  gl.className = 'gl';
+  // the hook may answer with a url, or with {src, color}: a picture
+  // and the ground to draw it on
+  const asked = iconFn ? iconFn(item) : null;
+  const customIcon = (asked && typeof asked === 'object') ? asked.src : asked;
+  const iconColor = (asked && typeof asked === 'object') ? asked.color : null;
+  const iconFit = (asked && typeof asked === 'object') ? asked.fit : null;
+  const extOf = () => (item.name.includes('.') ? item.name.split('.').pop().toLowerCase() : '');
+  if (customIcon) {
+    const img = document.createElement('img');
+    if (iconColor) { gl.classList.add('tile'); img.style.background = iconColor; }
+    if (iconFit === 'cover') img.classList.add('shot');
+    // a nexus that ships no icon.svg is the ordinary case, and a broken
+    // image says less than the folder it replaced. Swap back to the
+    // glyph, keeping the badge that marks what it is.
+    img.addEventListener('error', () => {
+      img.remove();
+      if (item.kind !== 'dir') { gl.textContent = g[extOf()] || g.file || '\u{1F4C4}'; return; }
+      gl.textContent = g.dir || '\u{1F4C1}';
+      const b = document.createElement('span');
+      b.className = 'badge';
+      b.textContent = g.badge || '\u2600\uFE0F';
+      gl.appendChild(b);
+    });
+    img.src = customIcon;
+    gl.appendChild(img);
+    return gl;
+  }
+  // a neck is a directory that is a NEXUS: something the room runs. It
+  // earns the marked folder for the same reason an app dir does --
+  // opening it is not opening a folder.
+  const isApp = item.kind === 'dir' && (item.icon || item.tile || item.neck);
+  if (item.kind === 'dir') {
+    gl.textContent = isApp ? (g['dir-app'] || g.dir) : (g.dir || '\u{1F4C1}');
+    if (isApp) {
+      const b = document.createElement('span');
+      b.className = 'badge';
+      b.textContent = g.badge || '\u2600\uFE0F';
+      gl.appendChild(b);
+    }
+  } else {
+    gl.textContent = g[extOf()] || g.file || '\u{1F4C4}';
+  }
+  return gl;
+};
 
 customElements.define('file-grid', FileGrid);
