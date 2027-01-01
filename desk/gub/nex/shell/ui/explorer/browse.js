@@ -5487,6 +5487,23 @@ function setup(root, opts) {
       // the frames.
       poolHost: root,
       cursor: null, redrawBars() {}, refresh() { schedule(); }, focusContent() {},
+      //  +reveal: the pane ALREADY showing this moment, sat on.
+      //
+      //  The model is a whole gmux and knows how to find one (it walks
+      //  every pane and every tab, and turns each tab on the way). What it
+      //  cannot do is SIT somewhere -- that is this client's idea, one
+      //  moment filling the screen -- so the model is asked where it landed
+      //  and the seat is moved there.
+      //
+      //  Without this a host fell through to +opened and a phone opened a
+      //  second copy of whatever was already on screen, while a pointer
+      //  went to the one that was there.
+      reveal(p) {
+        if (!model.reveal(p)) return false;
+        const at = typeof model.cursorAddr === 'function' ? model.cursorAddr() : null;
+        if (at) goTo(at); else redraw();
+        return true;
+      },
       //  +opened: open a moment in this workspace, wherever the seat is.
       //  A host outside the explorer -- a room, with a desktop of its own --
       //  has no panes to name and no way to find this client: the phone's
