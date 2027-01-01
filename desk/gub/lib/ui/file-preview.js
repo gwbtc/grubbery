@@ -10,7 +10,7 @@
 // where its container sits (position/size) and its own Source|Preview chrome.
 (function () {
   var CHECKER =
-    'background-color:#eef0f2;' +
+    'background-color:var(--ws-raise, #eef0f2);' +
     'background-image:' +
       'linear-gradient(45deg,#d7dbe0 25%,transparent 25%),' +
       'linear-gradient(-45deg,#d7dbe0 25%,transparent 25%),' +
@@ -126,8 +126,8 @@
     var s = document.createElement('style');
     s.textContent =
       '.fp-md{max-width:74ch;padding:24px 32px;line-height:1.65}' +
-      '.fp-md h1,.fp-md h2,.fp-md h3{border-bottom:1px solid #e2e7ee;padding-bottom:.3em}' +
-      '.fp-md code{background:#f2f4f7;padding:1px 5px;border-radius:5px;font:12px ui-monospace,monospace}' +
+      '.fp-md h1,.fp-md h2,.fp-md h3{border-bottom:1px solid var(--ws-line, #e2e7ee);padding-bottom:.3em}' +
+      '.fp-md code{background:var(--ws-raise, #f2f4f7);padding:1px 5px;border-radius:5px;font:12px ui-monospace,monospace}' +
       '.fp-md pre{background:var(--ws-raise, #f6f8fa);border-radius:8px;padding:12px 14px;overflow:auto}' +
       '.fp-md pre code{background:none;padding:0}' +
       '.fp-md a{color:var(--ws-link, #0969da)}' +

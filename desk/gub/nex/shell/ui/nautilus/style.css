@@ -1985,13 +1985,6 @@ dialog h2 { padding-right: 30px; }
   color: var(--ws-ink);
   border-color: var(--ws-link);
 }
-/* a past version is a WARNING and keeps its amber, but on the room's ground
-   rather than a fixed cream that only works on white */
-#viewer .ps-past {
-  background: color-mix(in srgb, #d4a72c 18%, var(--ws-raise));
-  border-color: color-mix(in srgb, #d4a72c 45%, var(--ws-line));
-  color: var(--ws-ink);
-}
 #viewer .ps-chip { background: var(--ws-hover); color: var(--ws-ink); }
 #viewer .ps-chip:hover { background: var(--ws-sel); }
 

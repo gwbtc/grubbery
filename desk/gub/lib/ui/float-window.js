@@ -124,7 +124,7 @@ TPL.innerHTML = `
       all: unset; cursor: pointer; width: 22px; height: 22px; flex: none;
       display: grid; place-items: center; border-radius: 6px; color: var(--ws-mid, #57606a);
     }
-    #head button:hover { background: #e2e7ee; color: var(--ws-ink, #24292f); }
+    #head button:hover { background: var(--ws-raise, #e2e7ee); color: var(--ws-ink, #24292f); }
     #head svg { width: 13px; height: 13px; }
     :host([no-close]) #close { display: none; }
 

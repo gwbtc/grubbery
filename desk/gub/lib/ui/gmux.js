@@ -84,7 +84,7 @@ const CSS = `
   .ps-pane.ps-dim { opacity:.4; transition:opacity .1s; }
   /* uniform per-pane topbar: committed on/off; the hover toggle (bar ▾) flips it;
      a global switch (ps-no-hovertoggle) hides every toggle so bars are locked. */
-  .ps-bar { flex:0 0 auto; display:none; flex-direction:column; align-items:stretch; gap:3px; padding:3px 4px; box-sizing:border-box; background:var(--ws-raise, #f6f8fa); border-bottom:1px solid #e2e7ee; font:14px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ws-mid, #57606a); }
+  .ps-bar { flex:0 0 auto; display:none; flex-direction:column; align-items:stretch; gap:3px; padding:3px 4px; box-sizing:border-box; background:var(--ws-raise, #f6f8fa); border-bottom:1px solid var(--ws-line, #e2e7ee); font:14px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ws-mid, #57606a); }
   .ps-pane.ps-bar-on > .ps-bar { display:flex; }
   /* ≡ toggles the bar between full (tabs, icons, navbar) and tabs only (≡ and the
      tab chips, nothing else); the quickbar still brings the structure icons on hover */
@@ -106,7 +106,7 @@ const CSS = `
   .ps-bar-spacer { flex:1 1 auto; min-width:4px; }
   .ps-tab { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:0 8px; height:22px; box-sizing:border-box; border-radius:6px 6px 0 0; font:600 13px ui-monospace,Menlo,monospace; color:var(--ws-mid, #57606a); white-space:nowrap; border:1px solid transparent; }
   .ps-tab:hover { background:var(--ws-hover, #eaeef2); }
-  .ps-tab.on { background:var(--ws-ground, #fff); color:var(--ws-ink, #1f2328); border-color:#e2e7ee; }
+  .ps-tab.on { background:var(--ws-ground, #fff); color:var(--ws-ink, #1f2328); border-color:var(--ws-line, #e2e7ee); }
   .ps-tab.named { font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
   .ps-tab.dead .ps-tab-t { text-decoration:line-through; color:var(--ws-bad, #cf222e); opacity:.75; }
   .ps-tab.dead .ps-tab-ic { color:var(--ws-bad, #cf222e); }
@@ -120,8 +120,8 @@ const CSS = `
   .ps-tab-img { width:13px; height:13px; object-fit:contain; flex:none; display:block; border-radius:2px; }
   .ps-tab.dead .ps-tab-img { opacity:.45; filter:grayscale(1); }
   .ps-tab-x { opacity:.5; padding:0 2px; border-radius:3px; font-weight:400; }
-  .ps-tab-x:hover { opacity:1; background:#d7dde3; }
-  .ps-nav { flex:1 1 auto; min-width:40px; display:flex; align-items:center; border:1px solid #e2e7ee; background:var(--ws-ground, #fff); border-radius:6px; }
+  .ps-tab-x:hover { opacity:1; background:var(--ws-raise, #d7dde3); }
+  .ps-nav { flex:1 1 auto; min-width:40px; display:flex; align-items:center; border:1px solid var(--ws-line, #e2e7ee); background:var(--ws-ground, #fff); border-radius:6px; }
   .ps-nav input { width:100%; box-sizing:border-box; border:0; background:transparent; border-radius:6px; padding:3px 8px; font:13px ui-monospace,Menlo,monospace; color:var(--ws-ink, #1f2328); outline:none; }
   .ps-nav:focus-within { border-color:var(--ps-accent,#0969da); box-shadow:0 0 0 2px rgba(9,105,218,.15); }
   /* copy sits INSIDE the field, and stays put: .ps-chipped scrolls
@@ -147,7 +147,7 @@ const CSS = `
      thing to click; it only asserts itself under the cursor */
   .ps-hm-x { margin-left:auto; padding:0 3px; border-radius:4px; color:var(--ws-dim, #8b949e); opacity:0; }
   .ps-hm-row:hover .ps-hm-x { opacity:1; }
-  .ps-hm-x:hover { background:#d7dde3; color:var(--ws-bad, #cf222e); }
+  .ps-hm-x:hover { background:var(--ws-raise, #d7dde3); color:var(--ws-bad, #cf222e); }
   .ps-hm-row:hover { background:var(--ws-hover, #eaeef2); }
   .ps-hm-row.on { background:var(--ws-sel, #ddf4ff); color:var(--ws-link, #0969da); font-weight:600; }
   /* every structure action in one menu: a glyph column, then what it does.
@@ -155,7 +155,7 @@ const CSS = `
   .ps-panemenu { position:absolute; z-index:31; display:none; flex-direction:column; min-width:238px; overflow-y:auto; background:var(--ws-ground, #fff); border:1px solid var(--ws-line, #d0d7de); border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.15); padding:4px; }
   .ps-panemenu.on { display:flex; }
   .ps-mi { all:unset; cursor:pointer; display:grid; grid-template-columns:18px 1fr auto; align-items:center; gap:9px; padding:7px 10px; border-radius:6px; font:13px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ws-ink, #24292f); white-space:nowrap; }
-  .ps-mi:hover { background:#f2f4f7; }
+  .ps-mi:hover { background:var(--ws-raise, #f2f4f7); }
   .ps-mi-ic { color:var(--ws-dim, #8b949e); text-align:center; font-size:13px; line-height:1; }
   .ps-mi:hover .ps-mi-ic { color:var(--ws-ink, #24292f); }
   .ps-mi-key { color:var(--ws-dim, #8b949e); font:12px ui-monospace,SFMono-Regular,Menlo,monospace; text-align:right; padding-left:14px; }
@@ -163,7 +163,7 @@ const CSS = `
   .ps-mfoot { padding:6px 10px 2px; color:var(--ws-dim, #8b949e); font:11px -apple-system,BlinkMacSystemFont,sans-serif; border-top:1px solid var(--ws-hover, #eaeef2); margin-top:4px; }
   .ps-mi.ps-danger:hover, .ps-mi.ps-danger:hover .ps-mi-ic { background:#ffebe9; color:var(--ws-bad, #cf222e); }
   .ps-mlbl { padding:8px 10px 3px; font:10px -apple-system,BlinkMacSystemFont,sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--ws-dim, #8b949e); }
-  .ps-msep { height:1px; margin:4px 8px; background:#e2e7ee; }
+  .ps-msep { height:1px; margin:4px 8px; background:var(--ws-raise, #e2e7ee); }
   .ps-hm-ic { opacity:.85; }
   /* one pill, anchored top-left of the SELECTED pane; materializes ITS bar */
   /* thin quick-action dropdown: ONE host-level element (like the old pill, so it
@@ -172,7 +172,7 @@ const CSS = `
      on top-edge hover; a grace timer keeps it a few seconds. Not persisted. */
   /* sized to the pane it drops over; what does not fit is clipped at its right edge, never spilled */
   /* the same metrics and look as the bar's first row (.ps-bar / .ps-bar-btn), so the drop reads as the bar without its navbar */
-  .ps-quickbar { position:absolute; z-index:27; display:none; align-items:center; gap:2px; box-sizing:border-box; padding:3px 4px; background:var(--ws-raise, #f6f8fa); border-bottom:1px solid #e2e7ee; font:14px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ws-mid, #57606a); user-select:none; white-space:nowrap; overflow:hidden; min-width:0; }
+  .ps-quickbar { position:absolute; z-index:27; display:none; align-items:center; gap:2px; box-sizing:border-box; padding:3px 4px; background:var(--ws-raise, #f6f8fa); border-bottom:1px solid var(--ws-line, #e2e7ee); font:14px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--ws-mid, #57606a); user-select:none; white-space:nowrap; overflow:hidden; min-width:0; }
   .ps-quickbar > * { flex:none; }
   .ps-quickbar.on { display:flex; animation:ps-qb-drop .13s ease-out; }
   @keyframes ps-qb-drop { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; } }

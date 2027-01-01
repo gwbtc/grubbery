@@ -107,7 +107,7 @@ TPL.innerHTML = `
     }
     button.tab .ico { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
     button.tab .ico svg { width: 100%; height: 100%; display: block; }
-    button.tab .x:hover { opacity: 1; background: #e2e7ee; }
+    button.tab .x:hover { opacity: 1; background: var(--ws-raise, #e2e7ee); }
     #panels { flex: 1 1 auto; min-height: 0; }
     ::slotted([tab-label]) { height: 100%; }
     ::slotted([hidden]) { display: none !important; }

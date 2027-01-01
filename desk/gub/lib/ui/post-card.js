@@ -73,7 +73,7 @@ TPL.innerHTML = `
     :host([target]) { background: #f8f5ff; }
     :host([hidden]) { display: none; }
     :host([compact]) { cursor: pointer; }
-    :host([compact]) #box { padding: 6px 10px 7px; margin-top: 6px; border: 1px solid #e4e7eb; border-radius: 10px; background: var(--ws-ground, #fff); line-height: 1.4; }
+    :host([compact]) #box { padding: 6px 10px 7px; margin-top: 6px; border: 1px solid var(--ws-line, #e4e7eb); border-radius: 10px; background: var(--ws-ground, #fff); line-height: 1.4; }
     :host([compact]:hover) #box { border-color: #c9b8f2; }
     :host([compact]) #head { margin-bottom: 2px; }
     :host([compact]) ::slotted([slot="content"]) { line-height: 1.45; }
@@ -83,7 +83,7 @@ TPL.innerHTML = `
     #who { font-weight: 650; font-size: 13.5px; cursor: pointer; }
     #who.pk { font-family: "SF Mono", Menlo, monospace; font-weight: 500; color: var(--pc-muted, #57606a); }
     #who:hover { text-decoration: underline; }
-    #age { margin-left: auto; font-size: 12px; color: #9aa0a8; }
+    #age { margin-left: auto; font-size: 12px; color: var(--ws-dim, #9aa0a8); }
     #ctx { font-size: 11.5px; color: var(--pc-accent, #6b3fd6); margin: -2px 0 6px; }
     #ctx[hidden] { display: none; }
     #rep { font-size: 11.5px; color: var(--pc-muted, #57606a); margin: 0 0 7px; display: flex; align-items: center; gap: 6px; }
@@ -101,22 +101,22 @@ TPL.innerHTML = `
     button.stat:hover { background: #ebedf0; color: var(--ws-ink, #1f2328); }
     button.act {
       padding: 5px 12px; border-radius: 8px; font-size: 12px;
-      border: 1px solid #d6dae0; background: var(--ws-ground, #fff); color: var(--ws-ink, #1f2328);
+      border: 1px solid var(--ws-line, #d6dae0); background: var(--ws-ground, #fff); color: var(--ws-ink, #1f2328);
     }
-    button.act:hover { background: #f0f2f4; }
+    button.act:hover { background: var(--ws-raise, #f0f2f4); }
     button.stat.emoji { font-size: 13px; }
     button.stat.mine { background: #f1ecfb; border-color: #c9b8f2; color: #4b2ca8; }
     button.stat.mine:hover { background: #e6dcfa; }
     button.busy { position: relative; color: transparent; pointer-events: none; }
     button.busy::after {
       content: ''; position: absolute; inset: 0; margin: auto; width: 12px; height: 12px;
-      border: 2px solid #e4e7eb; border-top-color: var(--pc-accent, #6b3fd6); border-radius: 50%;
+      border: 2px solid var(--ws-line, #e4e7eb); border-top-color: var(--pc-accent, #6b3fd6); border-radius: 50%;
       animation: spin .8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     #whoslot { display: block; }
     ::slotted([slot="who"]) { margin-top: 6px; }
-    #id { margin-top: 6px; font-family: "SF Mono", Menlo, monospace; font-size: 10.5px; color: #c4c8cd; }
+    #id { margin-top: 6px; font-family: "SF Mono", Menlo, monospace; font-size: 10.5px; color: var(--ws-dim, #c4c8cd); }
     #id[hidden] { display: none; }
     #id a { color: inherit; text-decoration: none; }
     #id a:hover { color: var(--pc-accent, #6b3fd6); }
@@ -254,7 +254,7 @@ function confirmModal(text, okLabel) {
     st.textContent = '.pc-confirm { --md-width: 360px; --md-pad: 18px 20px; --md-radius: 14px; }' +
       '.pc-confirm .msg { font-size: 14px; color: var(--ws-ink, #1f2328); margin: 0 24px 14px 0; line-height: 1.5; }' +
       '.pc-confirm .btns { display: flex; justify-content: flex-end; gap: 8px; }' +
-      '.pc-confirm button { padding: 6px 14px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; border: 1px solid #d6dae0; background: var(--ws-ground, #fff); color: var(--ws-ink, #1f2328); }' +
+      '.pc-confirm button { padding: 6px 14px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; border: 1px solid var(--ws-line, #d6dae0); background: var(--ws-ground, #fff); color: var(--ws-ink, #1f2328); }' +
       '.pc-confirm button.ok { background: #6b3fd6; border-color: #6b3fd6; color: var(--ws-ground, #fff); }' +
       '.pc-confirm button.ok:focus { outline: 2px solid #c9b8f2; outline-offset: 2px; }';
     document.head.appendChild(st);

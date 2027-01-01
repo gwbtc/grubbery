@@ -352,7 +352,7 @@ function setup(root, opts) {
           if (v.fail) {
             const bad = document.createElement('span');
             bad.textContent = '✗ ' + v.fail;
-            bad.style.color = '#cf222e'; bad.style.fontWeight = '700';
+            bad.style.color = 'var(--ws-bad, #cf222e)'; bad.style.fontWeight = '700';
             cell.appendChild(bad);
             cell.appendChild(document.createTextNode(' · '));
             cell.title = v.fail + ' build error' + (v.fail === 1 ? '' : 's') + ' below — open the directory to find them';
@@ -367,7 +367,7 @@ function setup(root, opts) {
         }
         if (v === 'vase') { cell.style.color = '#116329'; }
         else if (v === 'tang') {
-          cell.style.color = '#cf222e'; cell.style.fontWeight = '700';
+          cell.style.color = 'var(--ws-bad, #cf222e)'; cell.style.fontWeight = '700';
           cell.title = 'build error — open the file for the tang';
         }
       },
@@ -391,7 +391,7 @@ function setup(root, opts) {
       decorate: (cell, item) => {
         const text = item.kind === 'boom' ? item.boom : item.bang;
         if (!text) return;
-        cell.style.color = '#cf222e';
+        cell.style.color = 'var(--ws-bad, #cf222e)';
         cell.style.fontWeight = '700';
         cell.style.cursor = 'pointer';
         cell.title = item.kind === 'dir'
@@ -648,14 +648,14 @@ function setup(root, opts) {
     // a disabled mode button is a declared pane that may not run here:
     // muted, crossed, its title says why (set where the viewer was asked)
     if (btn.disabled) {
-      btn.style.background = '#f6f8fa'; btn.style.borderColor = '#d0d7de';
-      btn.style.color = '#8b949e'; btn.style.fontWeight = '400'; btn.style.cursor = 'not-allowed';
+      btn.style.background = 'var(--ws-raise, #f6f8fa)'; btn.style.borderColor = 'var(--ws-line, #d0d7de)';
+      btn.style.color = 'var(--ws-dim, #8b949e)'; btn.style.fontWeight = '400'; btn.style.cursor = 'not-allowed';
       return;
     }
     btn.style.cursor = '';
-    btn.style.background = active ? '#ddf4ff' : '#fff';
-    btn.style.borderColor = active ? '#54aeff' : '#d0d7de';
-    btn.style.color = active ? '#0969da' : '#24292f';
+    btn.style.background = active ? 'var(--ws-sel, #ddf4ff)' : 'var(--ws-ground, #fff)';
+    btn.style.borderColor = active ? '#54aeff' : 'var(--ws-line, #d0d7de)';
+    btn.style.color = active ? 'var(--ws-link, #0969da)' : 'var(--ws-ink, #24292f)';
     btn.style.fontWeight = active ? '600' : '400';
   }
   // clickable path breadcrumbs for a dir tab — each segment navigates THIS tab
@@ -666,8 +666,8 @@ function setup(root, opts) {
     const mk = (label, p) => {
       const a = document.createElement('a');
       a.textContent = label; a.href = p;
-      a.style.cssText = 'color:#57606a;text-decoration:none;padding:1px 3px;border-radius:4px;white-space:nowrap';
-      a.addEventListener('mouseenter', () => { a.style.background = '#eaeef2'; });
+      a.style.cssText = 'color:var(--ws-mid, #57606a);text-decoration:none;padding:1px 3px;border-radius:4px;white-space:nowrap';
+      a.addEventListener('mouseenter', () => { a.style.background = 'var(--ws-hover, #eaeef2)'; });
       a.addEventListener('mouseleave', () => { a.style.background = ''; });
       a.addEventListener('click', (e) => { e.preventDefault(); navigateTab(panel, p, 'dir'); });
       return a;
@@ -766,7 +766,7 @@ function setup(root, opts) {
       panel._crumbs.textContent = '';
       const n = document.createElement('span');
       n.textContent = path.slice(path.lastIndexOf('/') + 1);
-      n.style.cssText = 'color:#8b949e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 3px';
+      n.style.cssText = 'color:var(--ws-dim, #8b949e);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 3px';
       panel._crumbs.appendChild(n);
       panel._modeWrap.style.display = 'none';
       // under a scope the header crumb starts at the scope's root, like the tree
@@ -781,7 +781,7 @@ function setup(root, opts) {
       // declaration is visible even though the pane is not
       if (viewer && viewer.blocked) {
         const note = document.createElement('div');
-        note.style.cssText = 'margin:0 0 8px;padding:6px 10px;border:1px solid #e0d4f7;background:#f6f3fc;border-radius:7px;font:12px/1.5 -apple-system,sans-serif;color:#57606a';
+        note.style.cssText = 'margin:0 0 8px;padding:6px 10px;border:1px solid #e0d4f7;background:#f6f3fc;border-radius:7px;font:12px/1.5 -apple-system,sans-serif;color:var(--ws-mid, #57606a)';
         note.innerHTML = '<b style="color:#8250df">' + viewer.label + ' ⊘</b> a pane is declared for this file but not allowed here: ' + viewer.blocked;
         panel._body.insertBefore(note, panel._body.firstChild);
       }
@@ -1064,8 +1064,8 @@ function setup(root, opts) {
     panel.setAttribute('tab-title', rel(path));
     panel.style.cssText = 'height:100%;display:flex;flex-direction:column;min-height:0';
     const bar = document.createElement('div');
-    bar.style.cssText = 'flex:none;display:flex;align-items:center;gap:2px;padding:3px 8px;border-bottom:1px solid #eaeef2;background:#fafbfc';
-    const mkbtn = (t) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'all:unset;cursor:pointer;padding:1px 7px;border-radius:5px;color:#57606a;font-size:12px'; return b; };
+    bar.style.cssText = 'flex:none;display:flex;align-items:center;gap:2px;padding:3px 8px;border-bottom:1px solid var(--ws-hover, #eaeef2);background:#fafbfc';
+    const mkbtn = (t) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'all:unset;cursor:pointer;padding:1px 7px;border-radius:5px;color:var(--ws-mid, #57606a);font-size:12px'; return b; };
     const back = mkbtn('◀'); back.title = 'back';
     const fwd = mkbtn('▶'); fwd.title = 'forward';
     const crumbs = document.createElement('div');
@@ -1077,7 +1077,7 @@ function setup(root, opts) {
     const viewBtn = (glyph, title) => {
       const b = document.createElement('button');
       b.textContent = glyph; b.title = title;
-      b.style.cssText = 'all:unset;cursor:pointer;padding:3px 11px;border-radius:6px;font-size:12px;border:1px solid #d0d7de;background:#fff;color:#24292f;line-height:1.4';
+      b.style.cssText = 'all:unset;cursor:pointer;padding:3px 11px;border-radius:6px;font-size:12px;border:1px solid var(--ws-line, #d0d7de);background:var(--ws-ground, #fff);color:var(--ws-ink, #24292f);line-height:1.4';
       return b;
     };
     const modeRows = viewBtn('☰', 'row view');
@@ -2128,10 +2128,10 @@ function setup(root, opts) {
         '.ps-wait-text{letter-spacing:.01em}.ps-wait-sub{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ws-dim,#8b949e);max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
         '.ps-wait.fail .ps-wait-ring{animation:none;border-color:color-mix(in srgb, var(--ws-bad,#cf222e) 35%, var(--ws-line,#ffcecb));border-top-color:var(--ws-bad,#cf222e)}.ps-wait.fail .ps-wait-text{color:var(--ws-bad,#cf222e)}' +
         '@keyframes ps-spin{to{transform:rotate(360deg)}}' +
-        '.ps-form-wrap{min-height:100%;box-sizing:border-box;padding:min(48px,6vh) 24px 24px;display:flex;justify-content:center;align-items:flex-start;background:#f6f8fa;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#24292f;container-type:inline-size}' +
+        '.ps-form-wrap{min-height:100%;box-sizing:border-box;padding:min(48px,6vh) 24px 24px;display:flex;justify-content:center;align-items:flex-start;background:var(--ws-raise, #f6f8fa);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ws-ink, #24292f);container-type:inline-size}' +
         /* a floor: below 260px the pane scrolls the card sideways instead of crushing it;
            every text run inside is one line, clipped with an ellipsis, full value on hover */
-        '.ps-form{width:100%;max-width:520px;min-width:260px;background:#fff;border:1px solid #d0d7de;border-radius:10px;box-shadow:0 1px 3px rgba(31,35,40,.06)}' +
+        '.ps-form{width:100%;max-width:520px;min-width:260px;background:var(--ws-ground, #fff);border:1px solid var(--ws-line, #d0d7de);border-radius:10px;box-shadow:0 1px 3px rgba(31,35,40,.06)}' +
         '.ps-form-wrap{overflow-x:auto}' +
         '.ps-form-verb,.ps-form-path,.ps-form label span,.ps-weir-k,.ps-file > span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}' +
         '.ps-form-path{word-break:normal}' +
@@ -2140,37 +2140,43 @@ function setup(root, opts) {
         '.ps-drop{overflow:hidden}.ps-drop > span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
         '@container (max-width:440px){.ps-form-wrap{padding:10px 8px}.ps-form-head{padding:12px 14px 10px}.ps-form-body{padding:12px 14px;gap:10px}.ps-form-foot{padding:10px 14px}.ps-form-foot button{flex:1 1 auto}' +
         '.ps-weir-cat{grid-template-columns:1fr;gap:4px}.ps-weir-k{padding-top:0}.ps-weir-roads input{width:100%}.ps-drop{padding:16px 10px}.ps-drop-acts{flex-wrap:wrap}.ps-drop-acts button{flex:1 1 auto}.ps-form button.ghost-danger{margin-right:0}}' +
-        '.ps-form-head{padding:16px 20px 14px;border-bottom:1px solid #eaeef2}.ps-form-verb{font-weight:600;font-size:15px;line-height:1.3}.ps-form-path{margin-top:4px;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#57606a;word-break:break-all}' +
-        '.ps-form-body{padding:16px 20px;display:flex;flex-direction:column;gap:14px}.ps-form-note{color:#57606a;line-height:1.5}' +
-        '.ps-noversion{padding:40px 32px;color:#57606a;font:13px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;user-select:text;-webkit-user-select:text;cursor:text}' +
-        '.ps-noversion .hd{font-size:18px;color:#1f2328;margin-bottom:8px}' +
+        '.ps-form-head{padding:16px 20px 14px;border-bottom:1px solid var(--ws-hover, #eaeef2)}.ps-form-verb{font-weight:600;font-size:15px;line-height:1.3}.ps-form-path{margin-top:4px;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ws-mid, #57606a);word-break:break-all}' +
+        '.ps-form-body{padding:16px 20px;display:flex;flex-direction:column;gap:14px}.ps-form-note{color:var(--ws-mid, #57606a);line-height:1.5}' +
+        '.ps-noversion{padding:40px 32px;color:var(--ws-mid, #57606a);font:13px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;user-select:text;-webkit-user-select:text;cursor:text}' +
+        '.ps-noversion .hd{font-size:18px;color:var(--ws-ink, #1f2328);margin-bottom:8px}' +
         '.ps-noversion .wy{max-width:68ch;white-space:pre-wrap}' +
-        '.ps-past{display:flex;align-items:center;gap:10px;padding:5px 10px;background:#fff8c5;border-bottom:1px solid #d4a72c;font:12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#7d4e00}' +
+                /* A version bar is a WARNING (you are reading the past) or a
+           reassurance (you are at now), and both were a fixed wash that
+           only works on white -- a cream band across a dark pane. The hue
+           is the meaning and is kept; the ground it sits on is the room's.
+           Mixed here rather than in nautilus, which had it for #viewer and
+           so not for a pane page standing on its own. */
+        '.ps-past{display:flex;align-items:center;gap:10px;padding:5px 10px;background:color-mix(in srgb, #d4a72c 18%, var(--ws-raise, #fff8c5));border-bottom:1px solid color-mix(in srgb, #d4a72c 45%, var(--ws-line, #d4a72c));font:12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ws-ink, #7d4e00)}' +
         '.ps-past .what{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
         // the two steps sit together as one control, browser-style
         // the label editor: the set sits in its own row ABOVE the input and
         // is only redrawn when it changes, so typing never moves it
         '.ps-tags{display:flex;flex-direction:column;align-items:flex-start;gap:9px;min-width:0}' +
         '.ps-tags .row{display:flex;flex-wrap:wrap;gap:6px}' +
-        '.ps-tags .none{font:11px -apple-system,BlinkMacSystemFont,sans-serif;color:#8b949e}' +
+        '.ps-tags .none{font:11px -apple-system,BlinkMacSystemFont,sans-serif;color:var(--ws-dim, #8b949e)}' +
         // NO fixed height and NO line-height tied to it: a mono face with
         // zero slack would not centre. Padding sizes the pill, line-height
         // is 1, and flex does the centring.
         '.ps-tags .tag{display:inline-flex;align-items:center;gap:5px;box-sizing:border-box;' +
-          'background:#f6f8fa;border:1px solid #d0d7de;border-radius:999px;padding:4px 5px 4px 11px;' +
-          'font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#24292f}' +
+          'background:var(--ws-raise, #f6f8fa);border:1px solid var(--ws-line, #d0d7de);border-radius:999px;padding:4px 5px 4px 11px;' +
+          'font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ws-ink, #24292f)}' +
         '.ps-tags .tag.dup{border-color:#d4a72c;background:#fff8c5}' +
         '.ps-tags .tag .n{display:block;line-height:1;max-width:28ch;overflow:hidden;' +
           'text-overflow:ellipsis;white-space:nowrap}' +
-        '.ps-tags .tag button{all:unset;cursor:pointer;color:#8b949e;flex:none;' +
+        '.ps-tags .tag button{all:unset;cursor:pointer;color:var(--ws-dim, #8b949e);flex:none;' +
           'width:15px;height:15px;display:flex;align-items:center;justify-content:center;' +
           'border-radius:999px;font:13px/1 -apple-system,BlinkMacSystemFont,sans-serif}' +
         '.ps-tags .tag button:hover{background:#e2e7ee}' +
         '.ps-tags .warn{font:11px -apple-system,BlinkMacSystemFont,sans-serif;color:#9a6700}' +
         '.ps-tags input.add{all:unset;box-sizing:border-box;width:280px;max-width:100%;' +
-          'border:1px solid #d0d7de;border-radius:7px;padding:5px 9px;background:#fff;' +
-          'font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:#24292f}' +
-        '.ps-tags input.add:focus{border-color:#0969da}' +
+          'border:1px solid var(--ws-line, #d0d7de);border-radius:7px;padding:5px 9px;background:var(--ws-ground, #fff);' +
+          'font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ws-ink, #24292f)}' +
+        '.ps-tags input.add:focus{border-color:var(--ws-link, #0969da)}' +
         '.ps-past .step{display:inline-flex;gap:0}' +
         // a section of its own: fixed width, ruled off, scrolls sideways.
         // Never grows, never shrinks, never reflows the steps.
@@ -2184,58 +2190,58 @@ function setup(root, opts) {
         '.ps-past.now .tagbox{border-left-color:rgba(61,90,69,.35)}' +
         '.ps-past.now .tagbox .scroll::-webkit-scrollbar-thumb{background:rgba(61,90,69,.3)}' +
         '.ps-past button+button{margin-left:-1px}' +
-        '.ps-past button{all:unset;cursor:pointer;padding:2px 8px;border:1px solid #d4a72c;border-radius:5px;background:#fff;color:#7d4e00;font:inherit}' +
+        '.ps-past button{all:unset;cursor:pointer;padding:2px 8px;border:1px solid #d4a72c;border-radius:5px;background:var(--ws-ground, #fff);color:#7d4e00;font:inherit}' +
         '.ps-past button:hover{background:#fffbe6}' +
-        '.ps-past button:disabled,.ps-past button:disabled:hover{opacity:.35;cursor:default;background:#fff}' +
+        '.ps-past button:disabled,.ps-past button:disabled:hover{opacity:.35;cursor:default;background:var(--ws-ground, #fff)}' +
         // at now: the same bar, saying this path HAS a past, without
         // claiming you are standing in it
         // the pane's command line: `:` on any pane's content opens it
         // the pane's foot: the answer, then the prompt under it. The prompt
         // holds the floor; the answer grows upward off it and scrolls itself
         '.ps-foot{position:absolute;left:0;right:0;bottom:0;z-index:6;display:flex;flex-direction:column;min-height:0}' +
-        '.ps-cmdline{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:center;gap:4px;padding:3px 12px;border-top:1px solid #d0d7de;background:#fff;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#24292f}' +
+        '.ps-cmdline{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:center;gap:4px;padding:3px 12px;border-top:1px solid var(--ws-line, #d0d7de);background:var(--ws-ground, #fff);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ws-ink, #24292f)}' +
         '.ps-foot>.ps-cmdline{position:static;flex:none}' +
         '.ps-cmdline[hidden]{display:none}' +
         '.ps-cmdline input{flex:1;border:none;outline:none;background:transparent;font:inherit;color:inherit;padding:0}' +
         // what Tab could complete to: a quiet row of names after the input
-        '.ps-cmdline .hint{flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8b949e;font-size:11px}' +
+        '.ps-cmdline .hint{flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ws-dim, #8b949e);font-size:11px}' +
         // what a verb answered: the pane's foot, dark, and as tall as it
         // needs up to half the pane. It scrolls; the pane behind it does not.
         '.ps-out{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;max-height:min(60vh,420px);background:#0d1117;color:#c9d1d9;border-top:1px solid #30363d;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;outline:none}' +
         '.ps-out[hidden]{display:none}' +
-        '.ps-out .oh{flex:none;display:flex;align-items:center;gap:8px;padding:4px 12px;border-bottom:1px solid #21262d;color:#8b949e}' +
+        '.ps-out .oh{flex:none;display:flex;align-items:center;gap:8px;padding:4px 12px;border-bottom:1px solid #21262d;color:var(--ws-dim, #8b949e)}' +
         '.ps-out .oh .cmd{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#58a6ff}' +
-        '.ps-out .oh button{flex:none;border:none;background:transparent;color:#8b949e;font:inherit;font-size:14px;line-height:1;cursor:pointer;padding:0 2px}' +
+        '.ps-out .oh button{flex:none;border:none;background:transparent;color:var(--ws-dim, #8b949e);font:inherit;font-size:14px;line-height:1;cursor:pointer;padding:0 2px}' +
         '.ps-out .oh button:hover{color:#c9d1d9}' +
         '.ps-out .ob{flex:1;min-height:0;margin:0;padding:8px 12px;overflow:auto;white-space:pre;color:inherit}' +
         '.ps-out.err .ob{color:#ff7b72}' +
-        '.ps-past.now{background:#f2f8f3;border-bottom-color:#b7cfbc;color:#3d5a45}' +
+        '.ps-past.now{background:color-mix(in srgb, #3d8a55 16%, var(--ws-raise, #f2f8f3));border-bottom-color:color-mix(in srgb, #3d8a55 40%, var(--ws-line, #b7cfbc));color:var(--ws-ink, #3d5a45)}' +
         '.ps-past.now button{border-color:#b7cfbc;color:#3d5a45}' +
         '.ps-past.now button:hover{background:#eaf3ec}' +
 
-        '.ps-tang{margin:0;padding:10px 12px;background:#f6f8fa;border:1px solid #eaeef2;border-radius:6px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cf222e;white-space:pre;overflow:auto;max-height:min(60vh,520px)}' +
-        '.ps-form label{display:block}.ps-form label span{display:block;font-size:12px;font-weight:600;color:#57606a;margin-bottom:5px}' +
-        '.ps-form input,.ps-form select{width:100%;box-sizing:border-box;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;padding:7px 10px;border:1px solid #d0d7de;border-radius:6px;background:#fff;color:#24292f}' +
-        '.ps-form input:focus,.ps-form select:focus{outline:none;border-color:#0969da;box-shadow:0 0 0 3px rgba(9,105,218,.15)}.ps-form input::placeholder{color:#8b949e}' +
-        '.ps-form-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid #eaeef2;background:#f6f8fa;border-radius:0 0 10px 10px}' +
-        '.ps-form button{font:inherit;font-weight:500;padding:6px 14px;border:1px solid #d0d7de;border-radius:6px;background:#fff;color:#24292f;cursor:pointer;line-height:1.3}.ps-form button:hover{background:#f3f4f6}' +
-        '.ps-form button.go{background:#0969da;color:#fff;border-color:#0969da}.ps-form button.go:hover{background:#0860ca}.ps-form button.danger{background:#cf222e;color:#fff;border-color:#cf222e}.ps-form button.danger:hover{background:#a40e26}.ps-form button:disabled{opacity:.5;cursor:default}' +
+        '.ps-tang{margin:0;padding:10px 12px;background:var(--ws-raise, #f6f8fa);border:1px solid var(--ws-hover, #eaeef2);border-radius:6px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ws-bad, #cf222e);white-space:pre;overflow:auto;max-height:min(60vh,520px)}' +
+        '.ps-form label{display:block}.ps-form label span{display:block;font-size:12px;font-weight:600;color:var(--ws-mid, #57606a);margin-bottom:5px}' +
+        '.ps-form input,.ps-form select{width:100%;box-sizing:border-box;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;padding:7px 10px;border:1px solid var(--ws-line, #d0d7de);border-radius:6px;background:var(--ws-ground, #fff);color:var(--ws-ink, #24292f)}' +
+        '.ps-form input:focus,.ps-form select:focus{outline:none;border-color:var(--ws-link, #0969da);box-shadow:0 0 0 3px rgba(9,105,218,.15)}.ps-form input::placeholder{color:var(--ws-dim, #8b949e)}' +
+        '.ps-form-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--ws-hover, #eaeef2);background:var(--ws-raise, #f6f8fa);border-radius:0 0 10px 10px}' +
+        '.ps-form button{font:inherit;font-weight:500;padding:6px 14px;border:1px solid var(--ws-line, #d0d7de);border-radius:6px;background:var(--ws-ground, #fff);color:var(--ws-ink, #24292f);cursor:pointer;line-height:1.3}.ps-form button:hover{background:#f3f4f6}' +
+        '.ps-form button.go{background:var(--ws-link, #0969da);color:var(--ws-ground, #fff);border-color:var(--ws-link, #0969da)}.ps-form button.go:hover{background:#0860ca}.ps-form button.danger{background:var(--ws-bad, #cf222e);color:var(--ws-ground, #fff);border-color:var(--ws-bad, #cf222e)}.ps-form button.danger:hover{background:#a40e26}.ps-form button:disabled{opacity:.5;cursor:default}' +
         /* a destructive action that is not the card\'s point (clear weir): quiet, left, red on hover */
-        '.ps-form button.ghost-danger{color:#cf222e;background:#fff;margin-right:auto}.ps-form button.ghost-danger:hover{background:#ffebe9;border-color:#cf222e}' +
-        '.ps-weir-cat{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:start}.ps-weir-k{font-weight:600;font-size:12px;color:#57606a;padding-top:6px;text-transform:uppercase;letter-spacing:.04em}.ps-weir-roads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}' +
-        '.ps-weir-road{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 9px;border:1px solid #d0d7de;border-radius:12px;background:#f6f8fa;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}.ps-weir-road button{all:unset;cursor:pointer;color:#8b949e;padding:0 4px;border-radius:8px;line-height:1}.ps-weir-road button:hover{color:#cf222e;background:#fff}' +
+        '.ps-form button.ghost-danger{color:var(--ws-bad, #cf222e);background:var(--ws-ground, #fff);margin-right:auto}.ps-form button.ghost-danger:hover{background:#ffebe9;border-color:var(--ws-bad, #cf222e)}' +
+        '.ps-weir-cat{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:start}.ps-weir-k{font-weight:600;font-size:12px;color:var(--ws-mid, #57606a);padding-top:6px;text-transform:uppercase;letter-spacing:.04em}.ps-weir-roads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}' +
+        '.ps-weir-road{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 9px;border:1px solid var(--ws-line, #d0d7de);border-radius:12px;background:var(--ws-raise, #f6f8fa);font:12px ui-monospace,SFMono-Regular,Menlo,monospace}.ps-weir-road button{all:unset;cursor:pointer;color:var(--ws-dim, #8b949e);padding:0 4px;border-radius:8px;line-height:1}.ps-weir-road button:hover{color:var(--ws-bad, #cf222e);background:var(--ws-ground, #fff)}' +
         '.ps-weir-roads input{width:180px;padding:4px 8px;font-size:12px}' +
         /* upload: a drop zone, the chosen files, a progress bar */
-        '.ps-drop{border:2px dashed #d0d7de;border-radius:8px;padding:26px 16px;text-align:center;color:#57606a;background:#f6f8fa;transition:border-color .12s,background .12s}.ps-drop.over{border-color:#0969da;background:#ddf4ff;color:#0969da}' +
+        '.ps-drop{border:2px dashed var(--ws-line, #d0d7de);border-radius:8px;padding:26px 16px;text-align:center;color:var(--ws-mid, #57606a);background:var(--ws-raise, #f6f8fa);transition:border-color .12s,background .12s}.ps-drop.over{border-color:var(--ws-link, #0969da);background:var(--ws-sel, #ddf4ff);color:var(--ws-link, #0969da)}' +
         '.ps-drop-acts{display:flex;justify-content:center;gap:8px;margin-top:10px}' +
-        '.ps-files{max-height:min(220px,40vh);overflow:auto;border:1px solid #eaeef2;border-radius:6px}.ps-file{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:5px 10px;border-bottom:1px solid #eaeef2;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}.ps-file:last-child{border-bottom:0}.ps-file > span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-        '.ps-file .size{color:#8b949e}.ps-file button{all:unset;cursor:pointer;color:#8b949e;padding:0 4px}.ps-file button:hover{color:#cf222e}' +
+        '.ps-files{max-height:min(220px,40vh);overflow:auto;border:1px solid var(--ws-hover, #eaeef2);border-radius:6px}.ps-file{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--ws-hover, #eaeef2);font:12px ui-monospace,SFMono-Regular,Menlo,monospace}.ps-file:last-child{border-bottom:0}.ps-file > span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+        '.ps-file .size{color:var(--ws-dim, #8b949e)}.ps-file button{all:unset;cursor:pointer;color:var(--ws-dim, #8b949e);padding:0 4px}.ps-file button:hover{color:var(--ws-bad, #cf222e)}' +
         // a moment row IS the link to that version: the whole row takes the click
-        '.ps-file.ps-moment{cursor:pointer}.ps-file.ps-moment:hover{background:#f6f8fa}' +
-        '.ps-file.ps-moment.gone{color:#8b949e}' +
-        '.ps-file.ps-moment.broke{color:#cf222e}' +
-        '.ps-prog{height:6px;border-radius:3px;background:#eaeef2;overflow:hidden}.ps-prog > div{height:100%;width:0;background:#0969da;transition:width .15s}' +
-        '.ps-menu .mi{display:block;width:100%;text-align:left;font:13px -apple-system,BlinkMacSystemFont,sans-serif;padding:5px 12px;border:0;background:none;cursor:pointer;white-space:nowrap}.ps-menu .mi:hover{background:#eaeef2}.ps-menu .mi.danger{color:#cf222e}';
+        '.ps-file.ps-moment{cursor:pointer}.ps-file.ps-moment:hover{background:var(--ws-raise, #f6f8fa)}' +
+        '.ps-file.ps-moment.gone{color:var(--ws-dim, #8b949e)}' +
+        '.ps-file.ps-moment.broke{color:var(--ws-bad, #cf222e)}' +
+        '.ps-prog{height:6px;border-radius:3px;background:var(--ws-hover, #eaeef2);overflow:hidden}.ps-prog > div{height:100%;width:0;background:var(--ws-link, #0969da);transition:width .15s}' +
+        '.ps-menu .mi{display:block;width:100%;text-align:left;font:13px -apple-system,BlinkMacSystemFont,sans-serif;padding:5px 12px;border:0;background:none;cursor:pointer;white-space:nowrap}.ps-menu .mi:hover{background:var(--ws-hover, #eaeef2)}.ps-menu .mi.danger{color:var(--ws-bad, #cf222e)}';
       document.head.appendChild(s);
     }
     if (!psCtx) {
@@ -3468,7 +3474,7 @@ function setup(root, opts) {
     // through the veil for the whole wait, so a loading pane was a white
     // rectangle whatever the room's opacity said.
     f.style.cssText = 'display:block;width:100%;height:100%;border:0;background:transparent';
-    if (!ours) f.addEventListener('load', () => { f.style.background = '#fff'; }, { once: true });
+    if (!ours) f.addEventListener('load', () => { f.style.background = 'var(--ws-ground, #fff)'; }, { once: true });
     if (ours) f.setAttribute('allowtransparency', 'true');
     box.appendChild(f);
     // A frame was the one pane that showed NOTHING while it worked: a blank
@@ -4041,7 +4047,7 @@ function setup(root, opts) {
           // the weir tag opens that dir's weir view where links open
           : c.key === 'weir' ? Object.assign({}, c, { decorate: (cell, item) => { if (item.kind !== 'dir') return; cell.style.cursor = 'pointer'; cell.style.color = item.weir ? '#9a6700' : '#1a7f37'; cell.title = "this directory's weir"; cell.addEventListener('click', (e) => { e.stopPropagation(); route(ns.replace(/\/$/, '') + '/' + item.name + '?view=weir', 'dir', null); }); } })
           // same reason as weir: this pane's ns and route, not the page's
-          : c.key === 'bang' ? Object.assign({}, c, { decorate: (cell, item) => { const text = item.kind === 'boom' ? item.boom : item.bang; if (!text) return; cell.style.color = '#cf222e'; cell.style.fontWeight = '700'; cell.style.cursor = 'pointer'; cell.title = item.kind === 'dir' ? 'something below here is banged — open to drill down' : 'the crash, in full'; cell.addEventListener('click', (e) => { e.stopPropagation(); route(ns.replace(/\/$/, '') + '/' + item.name + '?view=run', item.kind === 'dir' ? 'dir' : 'file', null); }); } })
+          : c.key === 'bang' ? Object.assign({}, c, { decorate: (cell, item) => { const text = item.kind === 'boom' ? item.boom : item.bang; if (!text) return; cell.style.color = 'var(--ws-bad, #cf222e)'; cell.style.fontWeight = '700'; cell.style.cursor = 'pointer'; cell.title = item.kind === 'dir' ? 'something below here is banged — open to drill down' : 'the crash, in full'; cell.addEventListener('click', (e) => { e.stopPropagation(); route(ns.replace(/\/$/, '') + '/' + item.name + '?view=run', item.kind === 'dir' ? 'dir' : 'file', null); }); } })
           : c);
       }
       t.addEventListener('ft-navigate', (e) => { const { item, href, mods } = e.detail; route(href, item ? item.kind : 'dir', mods); });
@@ -4891,7 +4897,7 @@ function setup(root, opts) {
         const pane = psPaneShowing(ps, moment);
         const target = pane || ps;
         const w = target.getBoundingClientRect().width || 1;
-        const canvas = await render(target, { useCORS: true, logging: false, backgroundColor: '#ffffff', scale: Math.min(1, 1600 / w) });
+        const canvas = await render(target, { useCORS: true, logging: false, backgroundColor: 'var(--ws-ground, #ffffff)', scale: Math.min(1, 1600 / w) });
         const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
         const answer = { session, client, wanted: moment, found: !!pane, pictured: pane ? moment : 'workspace', width: canvas.width, height: canvas.height };
         await upload(id + '.answer.json', new Blob([JSON.stringify(answer)], { type: 'application/json' }));
@@ -4949,7 +4955,7 @@ function setup(root, opts) {
     return (fn) => { subs.add(fn); connect(); return () => subs.delete(fn); };
   })();
   // a styled run's css, from the dill-blit mark's stye {deco, back, fore}
-  const TINT = { k: '#1f2328', r: '#cf222e', g: '#1a7f37', y: '#9a6700', b: '#0969da', m: '#8250df', c: '#1b7c83', w: '#6e7781' };
+  const TINT = { k: 'var(--ws-ink, #1f2328)', r: 'var(--ws-bad, #cf222e)', g: '#1a7f37', y: '#9a6700', b: 'var(--ws-link, #0969da)', m: '#8250df', c: '#1b7c83', w: '#6e7781' };
   const tintCss = (t) => t == null ? null : typeof t === 'string' ? (TINT[t] || null) : 'rgb(' + ((t.r || 0) % 256) + ',' + ((t.g || 0) % 256) + ',' + ((t.b || 0) % 256) + ')';
   function styleOf(s) {
     if (!s) return '';
@@ -5056,10 +5062,10 @@ function setup(root, opts) {
     if (termCss) return; termCss = true;
     const s = document.createElement('style');
     s.textContent =
-      '.tm-doc{min-height:100%;box-sizing:border-box;padding:6px 10px 8px;display:flex;flex-direction:column;justify-content:flex-end;background:#fff;color:#1f2328;font:13px/1.4 "SF Mono",Menlo,Consolas,"Roboto Mono","Courier New",monospace;cursor:text}' +
+      '.tm-doc{min-height:100%;box-sizing:border-box;padding:6px 10px 8px;display:flex;flex-direction:column;justify-content:flex-end;background:var(--ws-ground, #fff);color:var(--ws-ink, #1f2328);font:13px/1.4 "SF Mono",Menlo,Consolas,"Roboto Mono","Courier New",monospace;cursor:text}' +
       '.tm-line{white-space:pre-wrap;word-break:break-all;min-height:1.4em}' +
-      '.tm-cursor{background:#1f2328;color:#fff;border-radius:1px}' +
-      '.tm-cursor.tm-blur{background:transparent;color:inherit;box-shadow:inset 0 0 0 1px #8c959f}' +
+      '.tm-cursor{background:var(--ws-ink, #1f2328);color:var(--ws-ground, #fff);border-radius:1px}' +
+      '.tm-cursor.tm-blur{background:transparent;color:inherit;box-shadow:inset 0 0 0 1px var(--ws-dim, #8c959f)}' +
       '.tm-input{position:absolute;width:1px;height:1px;opacity:0;border:0;padding:0;margin:0;resize:none;overflow:hidden}';
     document.head.appendChild(s);
   }
@@ -5203,7 +5209,7 @@ function setup(root, opts) {
     const banner = document.createElement('div');
     banner.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:50;background:#fff8c5;color:#4d2d00;border:1px solid #d4a72c;border-radius:8px;padding:8px 14px;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.12);display:none;gap:12px;align-items:center';
     root.appendChild(banner);
-    const say = (text, action, run) => { banner.textContent = ''; banner.style.display = 'flex'; banner.appendChild(document.createTextNode(text)); if (action) { const b = document.createElement('button'); b.textContent = action; b.style.cssText = 'font:inherit;font-weight:600;padding:3px 10px;border-radius:6px;border:1px solid #b08800;background:#fff;cursor:pointer'; b.addEventListener('click', run); banner.appendChild(b); } const x = document.createElement('button'); x.textContent = '×'; x.title = 'dismiss'; x.style.cssText = 'font:inherit;border:0;background:none;cursor:pointer;color:inherit'; x.addEventListener('click', () => { banner.style.display = 'none'; }); banner.appendChild(x); };
+    const say = (text, action, run) => { banner.textContent = ''; banner.style.display = 'flex'; banner.appendChild(document.createTextNode(text)); if (action) { const b = document.createElement('button'); b.textContent = action; b.style.cssText = 'font:inherit;font-weight:600;padding:3px 10px;border-radius:6px;border:1px solid #b08800;background:var(--ws-ground, #fff);cursor:pointer'; b.addEventListener('click', run); banner.appendChild(b); } const x = document.createElement('button'); x.textContent = '×'; x.title = 'dismiss'; x.style.cssText = 'font:inherit;border:0;background:none;cursor:pointer;color:inherit'; x.addEventListener('click', () => { banner.style.display = 'none'; }); banner.appendChild(x); };
     const doOp = (op) => {
       const t = op && op.type;
       if (t === 'open' && typeof op.path === 'string') { if (op.where === 'here') ps.navigate(null, op.path); else ps.open(op.path, 'beside'); }
@@ -5422,12 +5428,12 @@ function setup(root, opts) {
       '.mb-card .cap .cap-edit{flex:1;min-width:0;font:inherit;padding:2px 6px;border:1px solid var(--ws-link, #0969da);border-radius:6px;background:var(--ws-ground, #fff);color:var(--ws-ink, #1f2328);outline:none}' +
       '.mb-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;align-content:start}' +
       '.mb-card{position:relative;display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:var(--ws-ground, #fff);border:1px solid var(--ws-line, #cdd5dd)}' +
-      '.mb-card.on{box-shadow:0 0 0 2px #0969da}' +
+      '.mb-card.on{box-shadow:0 0 0 2px var(--ws-link, #0969da)}' +
       '.mb-card .shot{height:150px;position:relative;overflow:hidden;pointer-events:none}' +
       '.mb-card .cap{display:flex;align-items:center;gap:6px;padding:7px 8px;border-top:1px solid var(--ws-line, #eaeef2);font:600 11px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
       '.mb-n.named,.mb-tab.named,.mb-card .cap .t.named{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
       '.mb-card .cap .t{cursor:text;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-      '.mb-card .x{position:absolute;top:6px;right:6px;z-index:2;width:23px;height:23px;padding:0;border:0;border-radius:50%;background:rgba(31,35,40,.5);color:#fff;font-size:13px;line-height:1}' +
+      '.mb-card .x{position:absolute;top:6px;right:6px;z-index:2;width:23px;height:23px;padding:0;border:0;border-radius:50%;background:rgba(31,35,40,.5);color:var(--ws-ground, #fff);font-size:13px;line-height:1}' +
       '.mb-confirm{display:flex;align-items:center;gap:8px;padding:9px 10px;background:#fff8c5;border-top:1px solid #d4a72c;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
       '.mb-confirm .t{flex:1;color:#4d2d00}' +
       '.mb-confirm button{font:inherit;font-weight:600;padding:7px 12px;border:1px solid var(--ws-line, #d0d7de);border-radius:8px;background:var(--ws-ground, #fff);color:var(--ws-ink, #1f2328)}' +
@@ -7085,15 +7091,15 @@ function prefsModal(host, verbs, cfg, url, vimFor, vimUrl) {
 
 function sessionsPage(root, api, wait, waitFail) {
   const css = document.createElement('style');
-  css.textContent = '.ss-wrap{max-width:720px;margin:0 auto;padding:40px 24px 24px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1f2328}' +
-    '.ss-wrap h1{font-size:20px;font-weight:600;margin:0 0 4px}.ss-sub{color:#57606a;margin:0 0 24px}' +
-    '.ss-list{border:1px solid #d0d7de;border-radius:8px;overflow:auto;margin-bottom:28px;flex:0 1 auto;min-height:0}.ss-list.loading{border-color:transparent;min-height:96px}.ss-row,.ss-row:hover,.ss-row *{text-decoration:none}.ss-row{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid #d0d7de;color:inherit}.ss-row:first-child{border-top:0}.ss-row:hover{background:#f6f8fa}' +
-    '.ss-name{font:600 14px ui-monospace,Menlo,monospace;min-width:140px;overflow-wrap:anywhere}.ss-meta{color:#57606a;flex:1;min-width:0}.ss-held{color:#9a6700}.ss-free{color:#1a7f37}.ss-del{border:0;background:none;color:#8c959f;cursor:pointer;font-size:16px;padding:0 4px}.ss-del:hover{color:#cf222e}' +
-    '.ss-empty{padding:20px 16px;color:#57606a}' +
-    '.ss-gear{margin-left:auto;background:none;border:1px solid transparent;border-radius:8px;color:#8c959f;cursor:pointer;padding:5px;line-height:0;display:inline-flex}' +
-    '.ss-gear:hover{color:#24292f;background:#f6f8fa;border-color:#d0d7de}' +
-    '.ss-new{border:1px solid #d0d7de;border-radius:8px;padding:16px;flex:0 0 auto}.ss-hint{color:#57606a;font-size:13px;margin:0 0 10px}.ss-hint code{font:12px ui-monospace,Menlo,monospace;background:#f6f8fa;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}.ss-new h2{font-size:14px;font-weight:600;margin:0 0 12px}.ss-new label{display:flex;gap:10px;align-items:center;margin:10px 0 2px}.ss-new label span{min-width:90px;color:#57606a}.ss-new input[type=text]{flex:1;font:13px ui-monospace,Menlo,monospace;padding:6px 8px;border:1px solid #d0d7de;border-radius:6px}.ss-help{margin:0 0 6px 100px;color:#57606a;font-size:12px}' +
-    '.ss-new button{font:inherit;font-weight:600;padding:6px 14px;border-radius:6px;border:1px solid #1f883d;background:#2da44e;color:#fff;cursor:pointer;margin-top:12px}.ss-err{color:#cf222e;margin-top:8px}' +
+  css.textContent = '.ss-wrap{max-width:720px;margin:0 auto;padding:40px 24px 24px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ws-ink, #1f2328)}' +
+    '.ss-wrap h1{font-size:20px;font-weight:600;margin:0 0 4px}.ss-sub{color:var(--ws-mid, #57606a);margin:0 0 24px}' +
+    '.ss-list{border:1px solid var(--ws-line, #d0d7de);border-radius:8px;overflow:auto;margin-bottom:28px;flex:0 1 auto;min-height:0}.ss-list.loading{border-color:transparent;min-height:96px}.ss-row,.ss-row:hover,.ss-row *{text-decoration:none}.ss-row{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid var(--ws-line, #d0d7de);color:inherit}.ss-row:first-child{border-top:0}.ss-row:hover{background:var(--ws-raise, #f6f8fa)}' +
+    '.ss-name{font:600 14px ui-monospace,Menlo,monospace;min-width:140px;overflow-wrap:anywhere}.ss-meta{color:var(--ws-mid, #57606a);flex:1;min-width:0}.ss-held{color:#9a6700}.ss-free{color:#1a7f37}.ss-del{border:0;background:none;color:var(--ws-dim, #8c959f);cursor:pointer;font-size:16px;padding:0 4px}.ss-del:hover{color:var(--ws-bad, #cf222e)}' +
+    '.ss-empty{padding:20px 16px;color:var(--ws-mid, #57606a)}' +
+    '.ss-gear{margin-left:auto;background:none;border:1px solid transparent;border-radius:8px;color:var(--ws-dim, #8c959f);cursor:pointer;padding:5px;line-height:0;display:inline-flex}' +
+    '.ss-gear:hover{color:var(--ws-ink, #24292f);background:var(--ws-raise, #f6f8fa);border-color:var(--ws-line, #d0d7de)}' +
+    '.ss-new{border:1px solid var(--ws-line, #d0d7de);border-radius:8px;padding:16px;flex:0 0 auto}.ss-hint{color:var(--ws-mid, #57606a);font-size:13px;margin:0 0 10px}.ss-hint code{font:12px ui-monospace,Menlo,monospace;background:var(--ws-raise, #f6f8fa);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}.ss-new h2{font-size:14px;font-weight:600;margin:0 0 12px}.ss-new label{display:flex;gap:10px;align-items:center;margin:10px 0 2px}.ss-new label span{min-width:90px;color:var(--ws-mid, #57606a)}.ss-new input[type=text]{flex:1;font:13px ui-monospace,Menlo,monospace;padding:6px 8px;border:1px solid var(--ws-line, #d0d7de);border-radius:6px}.ss-help{margin:0 0 6px 100px;color:var(--ws-mid, #57606a);font-size:12px}' +
+    '.ss-new button{font:inherit;font-weight:600;padding:6px 14px;border-radius:6px;border:1px solid #1f883d;background:#2da44e;color:var(--ws-ground, #fff);cursor:pointer;margin-top:12px}.ss-err{color:var(--ws-bad, #cf222e);margin-top:8px}' +
     // a phone: the page is the same page, with the room it actually has. The
     // label column and the indent under it are desktop furniture, so a field
     // becomes a label above its input, and everything a finger hits grows.
@@ -7112,7 +7118,7 @@ function sessionsPage(root, api, wait, waitFail) {
       '.ss-new button{width:100%;padding:11px 14px;font-size:15px}' +
     '}';
   document.head.appendChild(css);
-  root.style.cssText = 'display:block;height:100vh;height:100dvh;overflow:hidden;background:#fff';
+  root.style.cssText = 'display:block;height:100vh;height:100dvh;overflow:hidden;background:var(--ws-ground, #fff)';
   const wrap = document.createElement('div'); wrap.className = 'ss-wrap'; root.appendChild(wrap);
   const h1 = document.createElement('h1'); h1.textContent = 'gmux sessions'; wrap.appendChild(h1);
   const sub = document.createElement('p'); sub.className = 'ss-sub'; sub.textContent = 'A workspace the ship keeps. One tab holds a session at a time; opening it here takes it over.'; wrap.appendChild(sub);
@@ -7231,7 +7237,7 @@ namespace-explorer #chips { display: inline-flex; align-items: center; gap: 7px;
   font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ws-dim, #57606a); background: var(--ws-raise, #f6f8fa); }
 .ps-seg button + button { border-left: 1px solid var(--ws-line, #d0d7de); }
 .ps-seg button:hover { background: var(--ws-hover, #eaeef2); color: var(--ws-ink, #24292f); }
-.ps-seg button.on { background: var(--ws-link, #0969da); color: #fff; font-weight: 600; }
+.ps-seg button.on { background: var(--ws-link, #0969da); color: var(--ws-ground, #fff); font-weight: 600; }
 .ps-seg-why { font: 12px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--ws-dim, #57606a); margin: 8px 2px 2px; }
 .ps-chips .ps-chip-acts { margin-left: auto; display: flex; gap: 6px; align-items: center; }
@@ -7262,7 +7268,7 @@ namespace-explorer #bang { margin: 12px 20px; padding: 10px 14px; background: #f
 namespace-explorer #bang:hover { background: #ffebe9; }
 namespace-explorer .dload { display: inline-block; animation: dpulse 1.1s ease-in-out infinite; }
 @keyframes dpulse { 50% { opacity: .2; } }
-namespace-explorer > #status { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: var(--ws-ink, #24292f); color: #fff; font-size: 12px; padding: 7px 16px; border-radius: 8px; box-shadow: 0 8px 24px rgba(31,35,40,.25); display: none; max-width: 70vw; white-space: pre-wrap; z-index: 50; cursor: pointer; }
+namespace-explorer > #status { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: var(--ws-ink, #24292f); color: var(--ws-ground, #fff); font-size: 12px; padding: 7px 16px; border-radius: 8px; box-shadow: 0 8px 24px rgba(31,35,40,.25); display: none; max-width: 70vw; white-space: pre-wrap; z-index: 50; cursor: pointer; }
 namespace-explorer > #status.err { background: var(--ws-bad, #cf222e); }
 
 namespace-explorer file-table { margin: 0 20px; --ft-header-top: auto; }
@@ -7358,7 +7364,7 @@ namespace-explorer .m-row select { font-size: 12px; padding: 4px 6px; border: 1p
 namespace-explorer .m-row button, namespace-explorer .m-actions button { all: unset; cursor: pointer; padding: 4px 12px; border-radius: 7px; font-size: 12px; border: 1px solid var(--ws-line, #d0d7de); color: var(--ws-ink, #24292f); }
 namespace-explorer .m-row button:hover, namespace-explorer .m-actions button:hover { background: var(--ws-raise, #f6f8fa); }
 namespace-explorer .m-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-namespace-explorer .m-actions button.primary { background: var(--ws-link, #0969da); border-color: var(--ws-link, #0969da); color: #fff; }
+namespace-explorer .m-actions button.primary { background: var(--ws-link, #0969da); border-color: var(--ws-link, #0969da); color: var(--ws-ground, #fff); }
 namespace-explorer .m-actions button.primary:hover { background: #0857b8; }
 namespace-explorer #m-weir-roads { display: flex; flex-direction: column; gap: 9px; margin: 6px 0 16px; }
 namespace-explorer .w-cat { display: flex; align-items: flex-start; gap: 12px; }
@@ -7477,7 +7483,7 @@ const EXPLORER_HTML = (K) => `  <div id="bar">
   </modal-dialog>
 
   <modal-dialog id="weir-modal" style="--md-width: 480px">
-    <h3 class="m-title">sandbox <span id="w-path" style="font: 600 13px ui-monospace, Menlo, monospace; color: #57606a"></span></h3>
+    <h3 class="m-title">sandbox <span id="w-path" style="font: 600 13px ui-monospace, Menlo, monospace; color: var(--ws-mid, #57606a)"></span></h3>
     <div id="m-weir-roads"></div>
     <div class="m-actions" style="justify-content: flex-start">
       <button id="m-weir-make" style="display:none">restrict this directory</button>
@@ -7494,7 +7500,7 @@ const EXPLORER_HTML = (K) => `  <div id="bar">
   </modal-dialog>
 
   <modal-dialog id="boom-modal" style="--md-width: 640px">
-    <h3 class="m-title" style="color:#cf222e">crash details</h3>
+    <h3 class="m-title" style="color:var(--ws-bad, #cf222e)">crash details</h3>
     <pre id="boom-text"></pre>
   </modal-dialog>`;
 class NamespaceExplorer extends HTMLElement {

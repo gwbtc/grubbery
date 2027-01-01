@@ -12,7 +12,7 @@
 
 const STYLE = `
   :host { display: flex; flex-direction: column; height: 100%; }
-  .nav { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid #e2e7ee; }
+  .nav { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--ws-line, #e2e7ee); }
   .nav input {
     flex: 1; padding: 6px 11px; border: 1px solid var(--ws-line, #d0d7de); border-radius: 8px;
     font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; outline: none; color: var(--ws-ink, #24292f);

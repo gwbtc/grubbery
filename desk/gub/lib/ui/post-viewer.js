@@ -20,14 +20,14 @@
 (function () {
   'use strict';
   var CSS = '.pv-modal { --md-width: 760px; --md-radius: 18px; --md-pad: 0; --md-shadow: 0 24px 80px rgba(20,18,40,0.4); --md-backdrop: rgba(18,16,30,0.5); }\n' +
-    '.pv-head { display: flex; align-items: center; gap: 13px; padding: 20px 24px 15px; border-bottom: 1px solid #eef0f3; min-width: 0; }\n' +
+    '.pv-head { display: flex; align-items: center; gap: 13px; padding: 20px 24px 15px; border-bottom: 1px solid var(--ws-line, #eef0f3); min-width: 0; }\n' +
     '.pv-head avatar-pic { --av-size: 44px; }\n' +
     '.pv-head .pv-who { min-width: 0; }\n' +
     '.pv-head .pv-name { font-size: 16px; font-weight: 650; color: var(--ws-ink, #1f2328); }\n' +
     '.pv-head .pv-name.pk { font-family: "SF Mono", Menlo, monospace; font-weight: 500; color: var(--ws-mid, #57606a); }\n' +
     '.pv-head .pv-name.clickable, .pv-head avatar-pic.clickable { cursor: pointer; }\n' +
     '.pv-head .pv-name.clickable:hover { text-decoration: underline; }\n' +
-    '.pv-head .pv-when { font-size: 12.5px; color: #9aa0a8; margin-top: 2px; }\n' +
+    '.pv-head .pv-when { font-size: 12.5px; color: var(--ws-dim, #9aa0a8); margin-top: 2px; }\n' +
     '.pv-body { padding: 20px 24px; font-size: 15px; line-height: 1.65; color: var(--ws-ink, #1f2328); white-space: pre-wrap; word-break: break-word; max-height: 58vh; overflow-y: auto; }\n' +
     '.pv-body a { color: #6b3fd6; text-decoration: none; }\n' +
     '.pv-body a:hover { text-decoration: underline; }\n' +
@@ -47,8 +47,8 @@
     '.pv-nav button { width: 38px; height: 38px; border: none; border-radius: 50%; background: var(--pv-accent, #3d3a52); color: var(--ws-ground, #fff); font-size: 19px; line-height: 1; cursor: pointer; transition: background .12s, transform .12s; }\n' +
     '.pv-nav button:hover:not(:disabled) { filter: brightness(1.15); transform: scale(1.06); }\n' +
     '.pv-nav button:disabled { opacity: .25; cursor: default; }\n' +
-    '.pv-count { font-size: 12.5px; color: #9aa0a8; min-width: 110px; text-align: center; letter-spacing: .01em; }\n' +
-    '.pv-id { padding: 0 24px 16px; font-family: ui-monospace, monospace; font-size: 11px; color: #c4c8cd; word-break: break-all; }\n';
+    '.pv-count { font-size: 12.5px; color: var(--ws-dim, #9aa0a8); min-width: 110px; text-align: center; letter-spacing: .01em; }\n' +
+    '.pv-id { padding: 0 24px 16px; font-family: ui-monospace, monospace; font-size: 11px; color: var(--ws-dim, #c4c8cd); word-break: break-all; }\n';
 
   var dlg = null, els = null, st = null, isOpen = false;
 

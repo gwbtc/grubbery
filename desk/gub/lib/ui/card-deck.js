@@ -56,7 +56,7 @@ TPL.innerHTML = `
       color: var(--ws-mid, #57606a); font-size: 22px; line-height: 1; cursor: pointer;
       user-select: none; -webkit-tap-highlight-color: transparent;
     }
-    .arrow:hover { color: var(--cd-accent, #1f2328); background: #f6f7f9; }
+    .arrow:hover { color: var(--cd-accent, #1f2328); background: var(--ws-raise, #f6f7f9); }
     .arrow:disabled { opacity: .3; cursor: default; }
     #stage {
       position: relative; width: 100%; min-width: 0; height: var(--cd-height, 240px); overflow: hidden;
@@ -80,7 +80,7 @@ TPL.innerHTML = `
     ::slotted([data-off]:not([data-off="0"])) { z-index: 1; cursor: pointer; }
     ::slotted([data-off]:not([data-off="0"]):hover) { opacity: .7; }
     ::slotted([data-far]) { opacity: 0 !important; pointer-events: none; }
-    #empty { color: #9aa0a8; font-size: 13.5px; line-height: 1.5; text-align: center; max-width: 420px; }
+    #empty { color: var(--ws-dim, #9aa0a8); font-size: 13.5px; line-height: 1.5; text-align: center; max-width: 420px; }
     #dots { display: flex; justify-content: center; gap: 6px; padding: 6px 0 2px; flex-wrap: wrap; }
     .dot {
       width: 7px; height: 7px; border-radius: 50%; border: none; padding: 0;
@@ -241,7 +241,7 @@ class CardDeck extends HTMLElement {
       }
     } else if (n > 40) {
       const t = document.createElement('span');
-      t.style.cssText = 'font-size:12px;color:#9aa0a8';
+      t.style.cssText = 'font-size:12px;color:var(--ws-dim, #9aa0a8)';
       t.textContent = (this.#index + 1) + ' / ' + n;
       this.#dots.appendChild(t);
     }
