@@ -25,6 +25,10 @@
        gets when this page is opened on its own, so a bare tab is a
        readable pane and not a white one. */
     :root {
+      /* the browser draws checkboxes, scrollbars and spinners itself, and
+         this is the only thing that tells it which way round the page is --
+         without it they come out light on a dark page */
+      color-scheme: dark;
       --ws-ink: #e8e8ea;
       --ws-dim: #7a7a84;
       --ws-mid: #4a4a56;
@@ -56,6 +60,7 @@
        a light desktop whatever the desktop said. */
     @media (prefers-color-scheme: light) {
       :root {
+        color-scheme: light;
         --ws-ink: #1f2328;
         --ws-dim: #8b949e;
         --ws-mid: #57606a;
