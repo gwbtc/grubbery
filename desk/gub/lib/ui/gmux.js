@@ -1232,6 +1232,7 @@ class Gmux extends HTMLElement {
       const i = p.tabs.findIndex((t) => at(t.entries[t.cursor]));
       if (i < 0) continue;
       this.selectTab(p.id, i);
+      this.#bring(p);                 // and every tab above it, or it is hidden
       this.#unfold(p);
       this.focusPane(p.id);
       this.focusContent(p.id);
@@ -2155,6 +2156,34 @@ class Gmux extends HTMLElement {
   // the pane one level up: the owner of the division this pane sits in, or
   // the host whose tab holds this pane (a pane moment)
   #ownerOf(pane) { const par = pane && pane.parent; return par ? (par.div ? par.div.owner : par.host) : null; }
+  // +bring: every tab between `pane` and the root selected, so the pane is
+  // actually on screen and not merely chosen.
+  //
+  // A pane lives in an ENTRY of a TAB of another pane, and that owner lives
+  // the same way above it. Selecting the tab inside the pane you found shows
+  // nothing if the tab HOLDING that pane is not the one its owner is on --
+  // the thing is selected, three levels down, behind two tabs nobody turned
+  // to. Unfolding is the same idea for divisions and was already here; this
+  // is the half that was missing.
+  //
+  // Only where the entry is the tab's CURRENT one: a moment further back in
+  // a tab's history is not a pane showing it, and winding a tab backwards to
+  // reach it would be rewriting where you had been, not going somewhere.
+  #bring(pane) {
+    let n = pane, owner = this.#ownerOf(n);
+    while (owner) {
+      const div = n.parent && n.parent.div ? n.parent.div : null;
+      const want = div || n;
+      const key = div ? 'div' : 'pane';
+      const i = owner.tabs.findIndex((t) => {
+        const e = t.entries[t.cursor];
+        return !!e && e[key] === want;
+      });
+      if (i >= 0 && i !== owner.activeTab) this.selectTab(owner.id, i);
+      n = owner;
+      owner = this.#ownerOf(n);
+    }
+  }
   // clear every fold that hides `pane`, from it up to the root
   #unfold(pane) {
     let n = pane, changed = false;
