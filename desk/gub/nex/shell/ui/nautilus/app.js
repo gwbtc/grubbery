@@ -987,11 +987,16 @@ function landed(name, where) {
 // the room, beside the places and never on top of them.
 const tray = { el: null, items: null, href: '' };
 
-// +faceOf: file-grid's icon drawing, reached the only way it can be. The
+// +itemFace: file-grid's icon drawing, reached the only way it can be. The
 // kit is welded into one file and each part keeps its own scope, so the
 // class is not a name here -- but the element is registered, and the
 // registry hands back the constructor the static hangs off.
-function faceOf(item, glyphs, iconFn) {
+//
+// Not faceOf: a room has a FACE too (+faceOf above, the desk or the
+// workspace), and two function declarations of one name at this scope do
+// not collide, they replace -- so the room's face became a <div> and every
+// room read as turned over.
+function itemFace(item, glyphs, iconFn) {
   const Grid = customElements.get('file-grid');
   return Grid.faceOf(item, glyphs, iconFn);
 }
@@ -1018,7 +1023,7 @@ function trayPaint(items, href) {
     const cell = document.createElement('div');
     cell.className = 'tray-cell';
     cell.__item = it;
-    cell.appendChild(faceOf(it, DESK_GLYPHS, (x) => deskIcon(x, href)));
+    cell.appendChild(itemFace(it, DESK_GLYPHS, (x) => deskIcon(x, href)));
     const nm = document.createElement('div');
     nm.className = 'tray-name';
     nm.textContent = it.name;
@@ -1237,6 +1242,38 @@ function opener() {
   return gmux();
 }
 
+// +spellings: one place, said every way a pane might be holding it.
+//
+// A moment in a room can be written outright (/…/at/<room>/states/) or
+// against the room (room:/states/, and the bang form room:!/states/), with
+// or without the ball in front of it, and a directory is spelled without
+// its slash until it has listed and gains one. A room's saved workspace
+// holds the relative form -- that is the point of it, so an arrangement
+// survives being renamed -- and the desktop hands over the absolute one,
+// so the two never matched and every icon opened a second copy.
+function spellings(path) {
+  const out = [];
+  const add = (p) => {
+    if (!p) return;
+    for (const q of [p, p.endsWith('/') ? p.slice(0, -1) : p + '/']) {
+      if (!out.includes(q)) out.push(q);
+    }
+  };
+  add(path);
+  const bare = path.startsWith(BALL) ? path.slice(BALL.length) : path;
+  add(bare);
+  if (here === null) return out;
+  const base = `${ROOM_AT}${here}/`;
+  if (bare.startsWith(base)) {
+    const rest = bare.slice(base.length);
+    add(`room:/${rest}`);
+    add(`room:!/${rest}`);
+  }
+  const said = /^room:!?\/(.*)$/.exec(path);
+  if (said !== null) { add(`${base}${said[1]}`); add(`${BALL}${base}${said[1]}`); }
+  return out;
+}
+
 function openAt(said) {
   const ps = opener();
   if (ps === null) return;
@@ -1251,13 +1288,11 @@ function openAt(said) {
   // not on screen. Going to a thing means going to the one that is there,
   // not making a second of it beside the first.
   //
-  // Both spellings are tried. A pane spells a directory with its slash once
-  // it has listed, and a moment is written by whoever poked it -- so the one
-  // we are handed and the one on screen can name the same place and not
-  // match. Without this, going to a place opens another of it every time.
+  // EVERY spelling is tried, because +reveal compares strings and one place
+  // has several names. Without this, going somewhere opens a second copy of
+  // what is already on screen.
   if (typeof ps.reveal === 'function') {
-    const other = path.endsWith('/') ? path.slice(0, -1) : path + '/';
-    if (ps.reveal(path) || ps.reveal(other)) return;
+    for (const said of spellings(path)) if (ps.reveal(said)) return;
   }
   // The outermost pane wears its id, which is the only way to name it from
   // outside: leafIds answers with LEAVES, and the first of those is whatever
