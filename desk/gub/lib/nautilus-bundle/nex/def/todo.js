@@ -34,12 +34,8 @@ export const panes = (function () {
         'border:1.5px solid var(--ws-mid,#4a4a56);display:flex;align-items:center;justify-content:center;' +
         'font-size:11px;line-height:1;color:var(--ws-ground,#15151a)}' +
       '.dt .row.done .bx{background:var(--ws-link,#6ea8fe);border-color:var(--ws-link,#6ea8fe)}' +
-      '.dt .row .sd{flex:1;min-width:0;word-break:break-word;cursor:pointer}' +
+      '.dt .row .sd{flex:1;min-width:0;word-break:break-word}' +
       '.dt .row.done .sd{color:var(--ws-dim,#7a7a84);text-decoration:line-through}' +
-      '.dt .hist{padding:0 14px 8px 40px;font-size:12px;color:var(--ws-dim,#7a7a84)}' +
-      '.dt .hist .e{display:flex;gap:8px;padding:1px 0}' +
-      '.dt .hist .e .w{flex:none;min-width:7.5em}' +
-      '.dt .hist .e .s{color:var(--ws-mid,#4a4a56)}' +
       '.dt .row .ag{flex:none;font-size:11px;line-height:1.7;color:var(--ws-dim,#7a7a84);' +
         'font-variant-numeric:tabular-nums;white-space:nowrap}' +
       '.dt .row .x{flex:none;opacity:0;border:none;background:none;cursor:pointer;' +
@@ -63,15 +59,13 @@ export const panes = (function () {
     var ns = ball.replace(/^\/grubbery\/ball/, '');
     var alive = true;
     var items = [];
-    // which rows are showing their history. Keyed by what the line IS,
-    // not by its index: a drop above it renumbers every row below, and
-    // an index would move the open panel to someone else's line.
-    var open = {};
-    function keyOf(it) { return (it.born == null ? '?' : it.born) + '|' + it.said; }
+    // the date in full, for the tooltip on the age. Nothing when the line
+    // does not know when it was written: "unknown" is not a date, and a row
+    // saying so is a row telling you about itself instead of about the job.
     function when(ms) {
-      if (ms == null) return 'unknown';
+      if (ms == null) return '';
       var d = new Date(ms);
-      return isNaN(d.getTime()) ? 'unknown' : d.toLocaleString();
+      return isNaN(d.getTime()) ? '' : d.toLocaleString();
     }
     // how long a line has been sitting there. Coarse on purpose: the
     // useful fact about a todo is that it is old, not that it is 3h12m
@@ -141,41 +135,23 @@ export const panes = (function () {
         var sd = document.createElement('div');
         sd.className = 'sd';
         sd.textContent = it.said;
-        var k = keyOf(it);
-        sd.title = 'Written ' + when(it.born);
-        sd.addEventListener('click', function () {
-          if (open[k]) delete open[k]; else open[k] = true;
-          draw();
-        });
+        // how old it is, and that is all. The whole record of a line -- when
+        // it was written and every flip since -- used to unfold under it on
+        // a click, which is a lot of apparatus for a question nobody asks of
+        // a todo. What you want to know is that it has been sitting there a
+        // week. The date in full is on the tooltip for the one time a year
+        // you want it, and there is no tooltip when the line does not know.
         var ag = document.createElement('span');
         ag.className = 'ag';
         ag.textContent = ago(it.born);
-        ag.title = 'Written ' + when(it.born);
+        var said = when(it.born);
+        if (said !== '') ag.title = 'Written ' + said;
         var x = document.createElement('button');
         x.className = 'x'; x.type = 'button'; x.textContent = '×';
         x.title = 'Remove';
         x.addEventListener('click', function () { poke({ cmd: 'drop', i: i }); });
         row.appendChild(bx); row.appendChild(sd); row.appendChild(ag); row.appendChild(x);
         list.appendChild(row);
-        if (!open[k]) return;
-        // the record of this line: when it was written, then every flip
-        // in the order it happened, each saying what it became
-        var h = document.createElement('div');
-        h.className = 'hist';
-        var past = Array.isArray(it.past) ? it.past : [];
-        [{ w: when(it.born), s: 'written' }].concat(past.map(function (c) {
-          return { w: when(c.when), s: c.done ? 'done' : 'not done' };
-        })).forEach(function (e) {
-          var r = document.createElement('div');
-          r.className = 'e';
-          var w = document.createElement('span');
-          w.className = 's'; w.textContent = e.s;
-          var t = document.createElement('span');
-          t.className = 'w'; t.textContent = e.w;
-          r.appendChild(t); r.appendChild(w);
-          h.appendChild(r);
-        });
-        list.appendChild(h);
       });
     }
 
