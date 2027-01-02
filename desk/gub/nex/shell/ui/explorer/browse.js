@@ -5505,6 +5505,41 @@ function setup(root, opts) {
         if (at) goTo(at); else redraw();
       },
       serialize() { return model.serialize(); },
+      //  +respell: the same moment, spelled properly.
+      //
+      //  A path is not known to be a directory until it LISTS -- the ship's
+      //  dest.lanes answers `@itinerary` with a bare path and says nothing
+      //  about its kind, and the resolver refuses to probe. So a pane learns
+      //  it from the listing and says so here, and the moment gains its
+      //  trailing slash (see +paneContentAt).
+      //
+      //  This client had no such arm, and the framed page's hook calls it
+      //  unguarded -- so the call THREW, inside the listing's own .then. The
+      //  catch that caught it reads any non-404 as "this path is a file, not
+      //  a listing" (it says so), and handed the directory to the file
+      //  viewer, which said "that is a directory". Typed bare, `@itinerary`
+      //  did that on a phone and not on a pointer.
+      //
+      //  The element on screen already IS this moment, so the pool entry
+      //  moves with the name rather than being abandoned under the old one:
+      //  re-keyed, +contentFor finds it again and nothing reloads.
+      respell(addr, p) {
+        const n = find(tree, addr);
+        const was = n ? poolKey(n) : null;
+        if (!model.cursorToAddr(addr)) return;
+        model.respell(model.cursor && model.cursor.id, p);
+        if (was !== null && pool.has(was)) {
+          //  the key is path + NUL + mode (see +poolKey): only the path part
+          //  changes, and the mode it was rendered for is kept
+          const now = p + '\u0000' + (was.split('\u0000')[1] || '');
+          if (now !== was) {
+            const list = pool.get(was);
+            pool.delete(was);
+            pool.set(now, (pool.get(now) || []).concat(list));
+          }
+        }
+        schedule();
+      },
       //  +reveal: the pane ALREADY showing this moment, sat on.
       //
       //  The model is a whole gmux and knows how to find one (it walks
