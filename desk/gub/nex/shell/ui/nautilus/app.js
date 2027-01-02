@@ -16,12 +16,6 @@ const BASE = '/grubbery/nautilus';
 
 // ---- a phone, or not -------------------------------------------------------
 
-// Asked and answered in the head, before the page drew: see phone.js, which
-// also puts the class this script's layout rules key on onto the root. Read
-// from there rather than worked out again, because two readings of the width
-// that could disagree is how a mobile workspace ends up under a pointer's bar.
-const onPhone = window.onPhone;
-
 // ---- where you are, as a url ----------------------------------------------
 
 // The url is the whole of where you are: a reload lands back in the same room,
@@ -626,7 +620,7 @@ function gmux() {
 // the arrangement moved: keep it, unless we are the ones moving it
 function moved() {
   if (laying || mounted === null) return;
-  const ps = gmux();
+  const ps = workspaceNow();
   if (ps !== null) stow(mounted, ps.serialize());
 }
 
@@ -640,7 +634,7 @@ function rooted(name) {
 
 // put a room's arrangement up, without rebuilding anything
 function restore(spec) {
-  const ps = gmux();
+  const ps = workspaceNow();
   if (ps === null) return;
   rooted(mounted);
   laying = true;
@@ -1229,14 +1223,19 @@ async function deskGrid() {
 //
 // The trailing slash is the declaration: a directory opened without one is a
 // file, and the pane resolves everything beside it against the wrong parent.
-// +opener: the workspace a moment opens in.
+// +workspaceNow: the workspace, whichever client is drawing it.
 //
 // The tiled client IS a gmux-host and sits in the stage, so +gmux finds it
 // by looking. The phone's is not: its model is headless and parked off the
-// page, and what draws is a client around it. A room looking for a host
-// element found nothing there, so every icon on a phone's desktop did
-// nothing when tapped. Both clients say which they are instead.
-function opener() {
+// page, and what draws is a client around it. Everything a room asks of its
+// workspace -- open this, put that arrangement up, hand me the one you have
+// -- went through +gmux and so went nowhere on a phone, silently: icons
+// that did nothing, a walk that kept the last room's panes, and an
+// arrangement that was never written down. Both clients say which they are.
+//
+// Not for the keyboard: +bindKeys wants the ELEMENT, its COMMANDS table and
+// its prefix state, and a phone has none of that. That still asks +gmux.
+function workspaceNow() {
   const said = window.PsWorkspace;
   if (said && (typeof said.newTab === 'function' || typeof said.opened === 'function')) return said;
   return gmux();
@@ -1275,7 +1274,7 @@ function spellings(path) {
 }
 
 function openAt(said) {
-  const ps = opener();
+  const ps = workspaceNow();
   if (ps === null) return;
   // a moment may be said relatively: room:/states/ is the states in the
   // room doing the reading, which is what a note poked from inside one
@@ -1305,9 +1304,16 @@ function openAt(said) {
   ps.newTab(root === null ? ps.activeId : root.dataset.paneId, path);
 }
 
+// and it goes in said AGAINST the room, not spelled out. The two name the
+// same file; only room:/notes.md still names it once the room is renamed,
+// which is the whole reason a room's arrangement is written that way (see
+// +toRoom and +spellings). The desktop handed over the absolute spelling, so
+// a pane opened from an icon held a name the room did not keep its own
+// arrangement under -- and what the pane showed in its chip was a path
+// rather than the room it is standing in.
 function opening(item) {
   if (laid === null) return;
-  openAt(atRoom(laid) + item.name + (item.kind === 'dir' ? '/' : ''));
+  openAt(toRoom(atRoom(laid) + item.name + (item.kind === 'dir' ? '/' : ''), laid));
 }
 
 // +deskMenu: the right button on the desktop.
@@ -1321,7 +1327,9 @@ function deskMenu(ev) {
   const menus = window.PsMenu;
   if (!menus || laid === null) return;
   const dirUrl = BALL + atRoom(laid).replace(/\/$/, '');
-  const route = (href) => openAt(href.replace(BALL, ''));
+  // the menu deals in urls; the workspace is handed the same moment an icon
+  // hands it, said against the room (see +opening)
+  const route = (href) => openAt(toRoom(href.replace(BALL, ''), laid));
   const on = ev.composedPath().find((n) => n && n.__item);
   const items = on
     ? menus.item(on.__item, dirUrl, route)
@@ -1520,15 +1528,15 @@ function roomKeys() {
   // Standing on the plan is not standing in a room, so the room's own
   return [
     { id: 'room-doors', key: 'g', group: 'Room', label: 'the doors out of this room',
-      run: () => onPhone() ? goKey('doors') : pickFrom(els.ways, showWays) },
+      run: () => narrow() ? goKey('doors') : pickFrom(els.ways, showWays) },
     // not n: that is gmux's nest, and the room answers its own prefix now,
     // so taking n would quietly take nesting away. u for unseen.
     { id: 'room-notes', key: 'u', group: 'Room', label: 'what has happened worth looking at',
       run: () => pickFrom(els.notes, showNotes) },
     { id: 'room-floor', key: 'l', group: 'Room', label: 'the rooms on this floor',
-      run: () => onPhone() ? goKey('floor') : pickFrom(els.floorRooms, showFloor) },
+      run: () => narrow() ? goKey('floor') : pickFrom(els.floorRooms, showFloor) },
     { id: 'room-pins', key: 's', group: 'Room', label: 'the rooms you keep to hand',
-      run: () => onPhone() ? goKey('pins') : pickFrom(els.pins, showPins) },
+      run: () => narrow() ? goKey('pins') : pickFrom(els.pins, showPins) },
     { id: 'room-work', key: 'w', group: 'Room', label: 'this room\'s workspace',
       run: () => surface('work') },
     { id: 'room-desk', key: 'd', group: 'Room', label: "this room's desktop",
@@ -1663,6 +1671,12 @@ function pickFrom(list, open, part) {
 let bound = false;
 
 function bindKeys() {
+  // A phone has no keyboard to bind and no host element to bind it to: its
+  // workspace is a client around a headless model, and +gmux looks for an
+  // element in the stage. Waiting a frame for one to appear waited every
+  // frame for the life of the page -- a rAF loop at sixty a second, doing
+  // nothing, for the one client that can least afford it.
+  if (narrow()) return;
   const ps = gmux();
   if (ps === null) { requestAnimationFrame(bindKeys); return; }
   if (bound) return;
@@ -2236,10 +2250,10 @@ function waysHead() {
   says.textContent = goSays(goTab);
   p.appendChild(says);
 
-  for (const [which, glyph] of [
-    ['doors', '#holds .swing'],
-    ['pins', '#barPins .star'],
-    ['floor', '#barFloor .storey'],
+  for (const [which, glyph, counted] of [
+    ['doors', '#holds .swing', 'holdsAt'],
+    ['pins', '#barPins .star', 'pinsAt'],
+    ['floor', '#barFloor .storey', 'floorAt'],
   ]) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -2247,9 +2261,23 @@ function waysHead() {
     b.title = goSays(which);
     b.setAttribute('aria-label', goSays(which));
     b.appendChild(tabGlyph(glyph));
+    // and the number, read off the very span the pointer's mark shows it in
+    // rather than counted again here -- for the reason +tabGlyph clones the
+    // path instead of holding its own copy: two tallies of one thing is two
+    // things to keep in step. +tally leaves it empty at nought, so nought
+    // puts no badge up, which is what the pointer's marks do too.
+    const at = document.getElementById(counted);
+    const says = at === null ? '' : at.textContent;
+    if (says !== '') {
+      const n = document.createElement('span');
+      n.className = 'at';
+      n.textContent = says;
+      b.appendChild(n);
+    }
     b.addEventListener('click', (ev) => { ev.stopPropagation(); goTab = which; paintWays(); });
     p.appendChild(b);
   }
+  shutInto(p, () => showWays(false));
   return p;
 }
 
@@ -2267,7 +2295,7 @@ function goPartNamed(which) {
 }
 
 function paintWays() {
-  if (!onPhone()) { els.ways.replaceChildren(doorPart()); return; }
+  if (!narrow()) { els.ways.replaceChildren(doorPart()); return; }
   const part = goPartNamed(goTab);
   const said = part.querySelector('.head');
   if (said !== null) said.remove();
@@ -2434,6 +2462,11 @@ function notesHead() {
   // theme); this says which you are LOOKING at, now, without changing what
   // the room is. Standing somewhere and glancing at the whole ship is a
   // thing you do often and a thing you mean once.
+  // It stands against the title rather than among the controls: it says what
+  // the heading means -- Notifications, of where -- and changing it changes
+  // nothing but what you are reading. The thing that ACTS keeps the far end
+  // of the line to itself. Two pills side by side read as a pair of settings,
+  // and one of them was not a setting.
   const wide = notesEverywhere();
   const t = document.createElement('button');
   t.type = 'button';
@@ -2451,20 +2484,44 @@ function notesHead() {
   // Only when there is something to do. A control that is always there and
   // usually does nothing teaches you to stop reading it.
   const fresh = unseen();
-  if (fresh.length === 0) return p;
+  if (fresh.length === 0) { shutInto(p, () => showNotes(false)); return p; }
   const all = document.createElement('button');
   all.type = 'button';
-  all.className = 'scope';
+  all.className = 'doAll';
   all.textContent = 'mark all read';
+  // and it says which notes it means, because the list it sits over is not
+  // always all of them: a reader standing in a room sees that room, and a
+  // button that marked the ship read from there would be marking things the
+  // reader cannot see.
   all.title = fresh.length === 1
     ? 'Mark the one unread note as read'
-    : `Mark all ${fresh.length} unread notes as read`;
+    : `Mark all ${fresh.length} unread notes ${wide ? 'on the ship' : 'in this room'} as read`;
   all.addEventListener('click', (ev) => {
     ev.stopPropagation();
     markSeen(fresh.map((n) => n.id));
   });
   p.appendChild(all);
+  shutInto(p, () => showNotes(false));
   return p;
+}
+
+// +shutInto: the way out of a list that has taken the screen.
+//
+// On a pointer a list is a card over the page and anywhere off it is the way
+// back (see the pointerdown above). A phone's list IS the page now, so there
+// is no off it -- the mark in the bar that opened it still closes it, and
+// this is the close the room card keeps, for the reader who does not know
+// that. Nothing on a pointer, which has its whole page to press.
+function shutInto(head, close) {
+  if (!narrow()) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'shutList';
+  b.title = 'Close';
+  b.setAttribute('aria-label', 'Close');
+  b.textContent = '×';
+  b.addEventListener('click', (ev) => { ev.stopPropagation(); close(); });
+  head.appendChild(b);
 }
 
 // +markSeen: notes you are done with, without going to look at them.
@@ -2751,10 +2808,15 @@ const shipView = document.getElementById('ship');
 // what is on top and never that you are somewhere else.
 let showing = urlRoom() === null ? 'ship' : 'room';
 
-// +narrow: whether this is the mobile interface. ONE flag decides, the
-// explorer's, published as window.PsMobile -- mobile and desktop are
-// separate interfaces and must not each invent a test. A width here and a
-// pointer there is how the two drift apart.
+// +narrow: whether this is the mobile interface. ONE flag decides, published
+// as window.PsMobile -- mobile and desktop are separate interfaces and must
+// not each invent a test. A width here and a pointer there is how the two
+// drift apart, and they did: a second reading that followed the width live
+// swapped this room's bar to the top of a workspace that was still tiled.
+//
+// It is settled in the head, before the first paint, because the class the
+// layout rules key on has to be on the root by then (see phone.js). The
+// explorer reads the same answer from the same place.
 function narrow() {
   return !!window.PsMobile;
 }

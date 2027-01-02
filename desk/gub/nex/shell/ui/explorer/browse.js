@@ -58,7 +58,14 @@ window.PsRoot = (at) => { ROOTED = at || null; };
 // Published, because nautilus is the same interface at another zoom and
 // must not invent a second test -- a width here and a pointer there is
 // how the two drift apart.
-const PS_MOBILE = (() => {
+//
+// A page that must have the answer before its first paint asks it in the
+// head and publishes it (nautilus/phone.js, which stamps :root.phone with
+// it). Where that has run, ITS answer stands: the alternative is this
+// module asking the same question a second time, later, and the two
+// disagreeing -- which is a mobile stylesheet over a desktop client. The
+// test below is for the pages that load this module alone.
+const PS_MOBILE = typeof window.PsMobile === 'boolean' ? window.PsMobile : (() => {
   const mq = (q) => { try { return window.matchMedia(q).matches; } catch (_) { return false; } };
   if (/[?&]m=1/.test(location.search)) return true;
   if (/[?&]m=0/.test(location.search)) return false;
@@ -5487,6 +5494,17 @@ function setup(root, opts) {
       // the frames.
       poolHost: root,
       cursor: null, redrawBars() {}, refresh() { schedule(); }, focusContent() {},
+      //  +restore / +serialize: the arrangement, read and written. A host
+      //  swaps these when you walk from one room to another -- the rooms
+      //  keep their own -- and it had no way to ask this client for either,
+      //  so a phone carried the last room's panes into the next one and
+      //  never wrote down what it had done with them.
+      restore(spec) {
+        model.restore(spec);
+        const at = typeof model.cursorAddr === 'function' ? model.cursorAddr() : null;
+        if (at) goTo(at); else redraw();
+      },
+      serialize() { return model.serialize(); },
       //  +reveal: the pane ALREADY showing this moment, sat on.
       //
       //  The model is a whole gmux and knows how to find one (it walks

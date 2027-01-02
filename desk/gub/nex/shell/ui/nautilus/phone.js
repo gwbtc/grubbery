@@ -12,25 +12,39 @@
 // laid out for a pointer, and a phone watched the desktop bar draw and then
 // jump to the thumb's one. Nothing here touches the document beyond the root
 // element, which is the one thing that exists this early.
+//
+// The test is the explorer's own, spelled exactly as +PS_MOBILE spells it
+// (see browse.js), and published under the name the explorer publishes it
+// under -- because this runs FIRST and the explorer reads this answer rather
+// than working out a second one. Mobile and desktop are separate interfaces,
+// not one that stretches, so exactly one test chooses between them:
+//
+//   `finger` is coarse AND no fine pointer anywhere, so a touchscreen laptop
+//   keeps its mouse and its desktop. ?m=1 / ?m=0 force either.
 (function () {
-  var mq = window.matchMedia('(max-width: 720px)');
-  var forced = /[?&]m=([01])/.exec(location.search);
+  var mq = function (q) {
+    try { return window.matchMedia(q).matches; } catch (_) { return false; }
+  };
 
-  function onPhone() {
-    return forced === null ? mq.matches : forced[1] === '1';
-  }
+  var mobile = (function () {
+    if (/[?&]m=1/.test(location.search)) return true;
+    if (/[?&]m=0/.test(location.search)) return false;
+    var finger = mq('(pointer: coarse)') && !mq('(any-pointer: fine)');
+    var touch = (navigator.maxTouchPoints || 0) > 0;
+    var small = ((window.screen && window.screen.width) || 9999) <= 900;
+    return finger || mq('(max-width: 720px)') || (touch && small);
+  })();
 
-  function mark() {
-    document.documentElement.classList.toggle('phone', onPhone());
-  }
+  // ONCE, and never again for the life of the page. Dragging a window across
+  // 720px is not a change of client: the client is BUILT at load -- its tray
+  // or its grid, its phone workspace or its tiled one -- and nothing rebuilds
+  // it on a resize. Following the width with the class alone put the phone's
+  // stylesheet over the desktop's client, which is a room whose bar has
+  // jumped to the top of a workspace that is still tiled.
+  document.documentElement.classList.toggle('phone', mobile);
 
-  // the room's own script asks the same question later, and asks it here:
-  // two readings of the width that could disagree is how a mobile workspace
-  // ends up under a pointer's bar
-  window.onPhone = onPhone;
-
-  // dragging a window across the width, or turning a phone, is a change of
-  // client -- the class follows without a reload
-  mq.addEventListener('change', mark);
-  mark();
+  // the room's script and the explorer both ask this, and both ask it here.
+  // One name for it, the explorer's: a second name is a second thing to keep
+  // in step, which is the whole fault this file caused.
+  try { window.PsMobile = mobile; } catch (_) {}
 })();

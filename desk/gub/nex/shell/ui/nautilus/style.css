@@ -1452,14 +1452,21 @@ dialog h2 { padding-right: 30px; }
   overscroll-behavior: contain;
 }
 /* the heading holds the switch between this room's notes and the ship's,
-   so it stays put while the list under it moves */
+   so it stays put while the list under it moves.
+
+   Two things sit in it and they are not the same kind of thing: the scope is
+   a SETTING -- what this heading is a heading of -- and mark-all-read is an
+   ACT. Side by side in the same pill they read as a pair of settings, and
+   pressing the second one did something permanent. So the setting keeps the
+   title's company, the act keeps the far end, and the space between them is
+   what says they are unrelated. */
 #note-list .head {
   position: sticky;
   top: 0;
   z-index: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   background: var(--ws-raise);
 }
@@ -1475,6 +1482,25 @@ dialog h2 { padding-right: 30px; }
   color: var(--ws-mid);
 }
 #note-list .head .scope:hover { color: var(--ws-ink); border-color: var(--ws-mid); }
+/* the gap is held open here rather than by a margin on what comes after,
+   so the far end stays the far end whether or not there is anything unread
+   to put in it */
+#note-list .head .scope { margin-right: auto; }
+/* an act, drawn as one: no pill to mistake for a state, and standing at the
+   far end of the line away from the thing that is a state */
+#note-list .head .doAll {
+  all: unset;
+  cursor: pointer;
+  padding: 1px 2px;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--ws-mid);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--ws-line);
+}
+#note-list .head .doAll:hover { color: var(--ws-link); text-decoration-color: currentColor; }
 
 /* A sticky top: 0 pins to the PADDING box, so the card's own 4px leaves a
    band above the head that rows scroll through in plain view -- the head is
@@ -2321,6 +2347,8 @@ dialog h2 { padding-right: 30px; }
 }
 :root.phone #ways .head.tabs .tab {
   flex: none;
+  /* the count hangs off its corner */
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2343,6 +2371,31 @@ dialog h2 { padding-right: 30px; }
 }
 /* the star is drawn solid, the way it is in the bar */
 :root.phone #ways .head.tabs .tab .star { fill: currentColor; stroke: none; }
+/* ...and the count reads the way the bar's does: hung off the corner so it
+   takes a bite out of the mark rather than landing on the middle of one.
+   Three tabs that all say "a list of places" are told apart by how many are
+   in each, which is the one thing the glyphs cannot say. */
+:root.phone #ways .head.tabs .tab .at {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 12px;
+  text-align: center;
+  border-radius: 999px;
+  background: var(--ws-raise);
+  color: var(--ws-dim);
+}
+/* the live tab's ground is --ws-hover, and a badge in --ws-raise on it reads
+   as a hole rather than a number */
+:root.phone #ways .head.tabs .tab.on .at {
+  background: var(--ws-line);
+  color: var(--ws-ink);
+}
 :root.phone #ways .head.tabs .tab.on {
   color: var(--ws-ink);
   background: var(--ws-hover);
@@ -2373,49 +2426,80 @@ dialog h2 { padding-right: 30px; }
   bottom: 0;
 }
 
-/* ---- its lists come up from the bottom -----------------------------------
+/* ---- its lists are SCREENS -----------------------------------------------
 
-   A list hung under a mark at the top of the screen is two reaches away from
-   a thumb, and walking through a door is the most-pressed thing in the room.
-   So the mark stays where it is and the list rises from the edge the thumb
-   is already at. The mark that opened it is still lit, which is what says
-   which list this is. */
+   The same thing the room card is, for the same reason (see below): a sheet
+   over a phone covers nearly the whole of it anyway, so a half of one is a
+   card pretending there is something behind it worth seeing. There is not --
+   the desktop under a list of doors is not the context for walking through
+   one. The list takes the page instead, and gets the whole of it to be a
+   list in: fourteen doors on the floor stop being a peephole.
+
+   It starts under the bar, not over it. The bar says which room this is and
+   carries the mark that opened the list, still lit -- which is what says
+   which list this is, and the way back out of it. */
 :root.phone #bar .pop > nav {
-  position: fixed;
+  /* absolute in the room, not fixed in the window: below the floor the page
+     pans, and a fixed list would sit still while the room slid under it.
+
+     Hung off the BAR, which is what `.pop { position: static }` above leaves
+     as the nearest positioned thing. That is not a compromise: the bar is the
+     full width of the room and sits at the top of it, so left/right 0 is the
+     room's width and top: 100% is the bar's own bottom edge -- the two things
+     this list wants to be measured from anyway. */
+  position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
-  top: auto;
+  top: 100%;
+  bottom: auto;
+  /* dvh, because a phone's viewport is not a fixed thing: vh counts chrome
+     that is not there and the list stands taller than the screen */
+  height: calc(100vh - var(--bar-h));
+  height: calc(100dvh - var(--bar-h));
   min-width: 0;
-  /* A HEIGHT, not a maximum. The three lists behind the tabs are five doors,
-     two starred and fourteen on the floor, and a sheet that fitted each of
-     them moved the tabs -- and the row under your thumb -- every time you
-     changed tab. Half the screen holds the short ones without looking empty
-     and scrolls the long one, and the tabs stay where you last touched them.
-     dvh, because a phone's viewport is not a fixed thing: vh counts chrome
-     that is not there and the sheet stands taller than the screen. */
-  height: 50vh;
-  height: 50dvh;
-  max-height: calc(100vh - var(--bar-h) - 24px);
-  max-height: calc(100dvh - var(--bar-h) - 24px);
-  border-width: 1px 0 0 0;
-  border-radius: 12px 12px 0 0;
-  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5);
-  /* no padding over the head. A sticky top: 0 sticks to the PADDING box, so
-     the card's own 4px left a band above the head that rows scrolled through
-     in plain view -- the head was pinned, just not to the top of the thing
-     it was pinned in. The head owns the top edge instead, and the rounded
-     corners clip it. */
-  padding-top: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  /* the home indicator is not somewhere to leave the last row of a list */
+  padding: 0 0 calc(10px + env(safe-area-inset-bottom, 0px));
 }
 :root.phone #bar .pop > nav > .head {
   /* and nothing between it and what passes under it: the 2px it carried in
-     flow is 2px of gap once it is stuck */
+     flow is 2px of gap once it is stuck. The card's own top padding goes for
+     the same reason -- a sticky top: 0 sticks to the PADDING box, so 4px of
+     it left a band above the head that rows scrolled through in plain view:
+     the head was pinned, just not to the top of the thing it was pinned in. */
   margin-bottom: 0;
+  /* room for the close at the end of it: the head was a line of 11px text */
+  min-height: 34px;
   /* a list this long outruns a repaint on a fast flick, and what shows
      through for those frames is the rows going by. Its own layer keeps it
      drawn while the rest scrolls. */
   will-change: transform;
+}
+/* the close, on both of the phone's lists. A press off a list is how you
+   say you are done with one (see the pointerdown handler), and a list that
+   has taken the screen leaves nowhere to press. */
+:root.phone #bar .pop > nav > .head .shutList {
+  all: unset;
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  margin-right: -4px;
+  cursor: pointer;
+  font-size: 19px;
+  line-height: 1;
+  color: var(--ws-dim);
+  border-radius: 5px;
+}
+:root.phone #bar .pop > nav > .head .shutList:active {
+  color: var(--ws-ink);
+  background: var(--ws-hover);
 }
 
 /* ---- the room's dialogs are sheets on a phone ----------------------------
@@ -2480,6 +2564,10 @@ dialog h2 { padding-right: 30px; }
    paragraph of prose, neither of which fits a 460px card on a 390px screen
    without becoming a scroll inside a scroll. */
 :root.phone #roomcard {
+  /* absolute in the room rather than fixed in the window, for the reason the
+     lists are (see the floor, below): under 320px the page pans, and a fixed
+     screen would hold still while the room moved beneath it */
+  position: absolute;
   left: 0;
   right: 0;
   top: var(--bar-h);
@@ -2512,6 +2600,60 @@ dialog h2 { padding-right: 30px; }
 :root.phone #roomcard .tab { padding-top: 10px; padding-bottom: 10px; }
 :root.phone #roomcard .acts button,
 :root.phone #roomcard .row button { min-height: 40px; }
+
+/* ---- a floor under the width ---------------------------------------------
+
+   A phone is not one width. 320px is the narrowest real one, and it is what
+   everything in this block is drawn for: five 40px marks and a room's name
+   is a bar, a tray is two columns of icons, a field and its label sit on one
+   line. A folded screen, a split view, or a desktop window dragged past the
+   720px mark and kept going all land under that, and the answer is not to
+   redraw the room for 135px. There is no room at 135px. It stops shrinking
+   and you pan.
+
+   So the floor is a real one: the room is never narrower than this, and it
+   scrolls across. What it costs is that nothing laid over the room may be
+   FIXED -- a fixed thing is glued to the viewport and stays behind while
+   the room moves under it. The lists are absolute within the room instead,
+   and travel with it.
+
+   The DOCUMENT must never be the thing that overflows. A page wider than
+   the screen is not panned by a mobile browser, it is SHRUNK TO FIT -- and
+   the scale it picks sticks, so a window widened afterwards is left showing
+   a 430px slice of itself blown up to 1.4x with the end of the bar outside
+   the glass. The floor went on the room and that is exactly what happened.
+
+   So the room is the scroller, at the width of the window, and everything
+   IN it carries the floor. The document stays exactly as wide as the screen
+   and the browser has no reason to touch the zoom; the panning happens one
+   level down, where it is ours. */
+:root.phone { --floor: 320px; }
+
+:root.phone #room {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+/* the bar and whatever surface is up, each no narrower than the floor. The
+   absolute ones are laid against #room, which is their containing block and
+   the scroller both, so they travel with it rather than standing still --
+   and min-width beats the width their left/right insets would give them. */
+:root.phone #bar,
+:root.phone #viewer,
+:root.phone #ship,
+:root.phone #desktop,
+:root.phone #roomcard { min-width: var(--floor); }
+
+/* the sheets the same way, and their close is left out of it: it is pinned
+   to a corner of the sheet rather than laid out in it, so a floor under it
+   would make it the widest thing there */
+:root.phone dialog#guide[open] > *:not(.shutDialog),
+:root.phone dialog#doorway[open] > *:not(.shutDialog),
+:root.phone dialog#mover[open] > *:not(.shutDialog),
+:root.phone dialog#confirm[open] > *:not(.shutDialog) { min-width: var(--floor); }
+:root.phone dialog#guide[open],
+:root.phone dialog#doorway[open],
+:root.phone dialog#mover[open],
+:root.phone dialog#confirm[open] { overflow-x: auto; }
 
 /* ---- the tray ------------------------------------------------------------
 
