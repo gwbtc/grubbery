@@ -1628,7 +1628,11 @@ function setup(root, opts) {
     const baseDir = (id) => { const ns = psNs(ps.pathOf(id) || '/'); return psIsDir(ns) ? ns.replace(/\/$/, '') || '/' : (ns.replace(/\/[^/]*$/, '') || '/'); };
     // a path as typed, resolved: absolute and @name paths stand; the rest
     // is relative to the moment's directory, like vim's :e
-    const resolveFrom = (id, p) => { p = (p || '').trim(); if (!p) return null; const dir = baseDir(id); return /^(\/|@|\.\.?\/)/.test(p) ? psRel(dir, p) : psRel(dir, './' + p); };
+    //  a moment on another ship is not a path in this namespace, so there
+    //  is nothing here to resolve it against: it goes through as written.
+    //  Normalised as a relative path it came out as /urb:/~ship/... -- the
+    //  scheme folded into a local directory and the // collapsed.
+    const resolveFrom = (id, p) => { p = (p || '').trim(); if (!p) return null; if (psIsFar(p)) return p; const dir = baseDir(id); return /^(\/|@|\.\.?\/)/.test(p) ? psRel(dir, p) : psRel(dir, './' + p); };
     // THE verbs. All of them: the explorer owns this table, and VERB_HELP
     // beside it says what each one is for. Some need a file to act on, and
     // a file open in this pane supplies that behaviour (see +fileVerb) --
@@ -2124,6 +2128,20 @@ function setup(root, opts) {
            carry the room's --ws-pane, so painting it here again mixed it
            twice and a loading pane came out darker than a settled one:
            0.4 over 0.4 is 0.64. */
+        /* another ship's tree, read over ames (+psFarMount). It wears the
+           workspace's own tokens, because a remote grub is not a different
+           kind of thing to look at -- only a further one. */
+        '.ps-far{height:100%;overflow:auto;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ws-ink,#1f2328)}' +
+        '.ps-far-head{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:8px;padding:8px 12px;background:var(--ws-raise,#f6f8fa);border-bottom:1px solid var(--ws-line,#d0d7de)}' +
+        '.ps-far-ship{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ws-link,#0969da)}' +
+        '.ps-far-path{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ws-dim,#8b949e);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+        '.ps-far-meta{padding:6px 12px;font:11px ui-monospace,Menlo,monospace;color:var(--ws-dim,#8b949e);border-bottom:1px solid var(--ws-line,#d0d7de)}' +
+        '.ps-far-why{padding:18px 12px;color:var(--ws-dim,#8b949e)}' +
+        '.ps-far-list{display:flex;flex-direction:column;padding:4px 0}' +
+        '.ps-far-row{all:unset;cursor:pointer;display:flex;gap:6px;padding:5px 12px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}' +
+        '.ps-far-row:hover{background:var(--ws-hover,#eaeef2)}' +
+        '.ps-far-kind{width:8px;color:var(--ws-dim,#8b949e)}' +
+        '.ps-far-body{margin:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}' +
         '.ps-wait{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--ws-dim,#8b949e);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:transparent;user-select:none;animation:ps-wait-in .25s .2s both}' +
         /* the exception: the veil covers a FRAME, and what is behind it is
            the room itself, so it carries the pane's ground the way the frame
@@ -3272,6 +3290,31 @@ function setup(root, opts) {
   // inside keeps its own history and liveness; the pane's follows never
   // reach it.
   const psIsUrl = (p) => typeof p === 'string' && p.startsWith('url:');
+  // ---- a moment on ANOTHER SHIP -------------------------------------------
+  //
+  // urb://~ship/path, the spelling lattice publishes under. Every other
+  // moment in this file addresses the local namespace and is framed at a
+  // route; this one has no route, because the thing it names is not here.
+  // So it is answered in place, by the one endpoint that can reach across
+  // ames (/grubbery/explorer/far, see +handle-far).
+  //
+  // The trailing slash is the kind, as everywhere else: urb://~ship/a/b/ is
+  // the directory and urb://~ship/a/b is the file in it.
+  const PS_FAR = /^urb:\/\/(~[a-z][a-z-]*)(\/.*)?$/;
+  const psIsFar = (p) => typeof p === 'string' && PS_FAR.test(p.trim());
+  const psFarParse = (p) => {
+    const m = PS_FAR.exec(String(p).trim());
+    if (!m) return null;
+    const rest = m[2] || '/';
+    if (rest.endsWith('/')) return { ship: m[1], path: rest.replace(/\/+$/, '') || '/', name: null };
+    const cut = rest.lastIndexOf('/');
+    return { ship: m[1], path: rest.slice(0, cut) || '/', name: rest.slice(cut + 1) };
+  };
+  const psFarUrl = (far) => {
+    const q = new URLSearchParams({ ship: far.ship, path: far.path });
+    if (far.name) q.set('name', far.name);
+    return '/grubbery/explorer/far?' + q.toString();
+  };
   // ---- frame pool: frames live here, never inside a pane ----
   //
   // A frame is destroyed and reloaded when its PARENT changes, and gmux moves
@@ -3747,6 +3790,87 @@ function setup(root, opts) {
     const q = Object.keys(a).map((x) => encodeURIComponent(x) + '=' + encodeURIComponent(a[x])).join('&');
     return psNs(p) + (q ? '?' + q : '');
   }
+  // +psFarMount: draw another ship's grub in a pane.
+  //
+  // It renders here rather than in a framed page because a remote moment
+  // has no route to frame: /grubbery/explorer/p/<moment> addresses this
+  // ship's namespace, and the thing this names is not in it.
+  //
+  // What comes back is already shaped like a listing or a file (see
+  // +handle-far), so this draws the two shapes and nothing else. A child
+  // is a moment in the same spelling, so walking into one is an ordinary
+  // navigate and the pane's history works as it does anywhere.
+  function psFarMount(ps, paneId, el, moment) {
+    const far = psFarParse(moment);
+    el.textContent = '';
+    psWait(el, 'reading', far.ship);
+    const go = (m) => { try { ps.navigate(paneId, m); } catch (_) {} };
+    const base = 'urb://' + far.ship + (far.path === '/' ? '' : far.path);
+
+    fetch(psFarUrl(far), { cache: 'no-store' })
+      .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => {
+        if (el._dead) return;
+        psClear(el);
+        // after +psClear, which assigns className to clear the waiting
+        // cover: set before, the class is wiped and the pane draws unstyled
+        el.className = 'ps-far';
+        const head = document.createElement('div');
+        head.className = 'ps-far-head';
+        const who = document.createElement('span');
+        who.className = 'ps-far-ship';
+        who.textContent = far.ship;
+        head.append(who, Object.assign(document.createElement('span'),
+          { className: 'ps-far-path', textContent: far.path + (far.name ? '/' + far.name : '') }));
+        el.appendChild(head);
+
+        // the ship answered, and said no, or nothing, or too slowly. Each
+        // is a fact about that ship and is said as one.
+        if (!ok) {
+          const why = document.createElement('div');
+          why.className = 'ps-far-why';
+          why.textContent = (d && d.error) || 'that ship did not answer';
+          el.appendChild(why);
+          return;
+        }
+
+        if (Array.isArray(d.children)) {
+          const list = document.createElement('div');
+          list.className = 'ps-far-list';
+          if (!d.children.length) {
+            list.appendChild(Object.assign(document.createElement('div'),
+              { className: 'ps-far-why', textContent: 'nothing published here' }));
+          }
+          for (const c of d.children) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'ps-far-row';
+            const dir = c.kind === 'dir';
+            row.append(
+              Object.assign(document.createElement('span'), { className: 'ps-far-kind', textContent: dir ? '/' : '' }),
+              Object.assign(document.createElement('span'), { className: 'ps-far-name', textContent: c.name }));
+            row.addEventListener('click', () => go(base + '/' + c.name + (dir ? '/' : '')));
+            list.appendChild(row);
+          }
+          el.appendChild(list);
+          return;
+        }
+
+        // a file. Text is shown; anything the marks could not render to
+        // text says so rather than showing the bytes as mojibake.
+        const meta = document.createElement('div');
+        meta.className = 'ps-far-meta';
+        meta.textContent = [d.blot, d.mime, d.size == null ? null : d.size + ' bytes']
+          .filter(Boolean).join(' \u00b7 ');
+        el.appendChild(meta);
+        const body = document.createElement('pre');
+        body.className = 'ps-far-body';
+        if (typeof d.text === 'string' && d.text !== '') body.textContent = d.text;
+        else { body.className = 'ps-far-why'; body.textContent = 'not text on this ship'; }
+        el.appendChild(body);
+      })
+      .catch((e) => { if (!el._dead) psWaitFail(el, (e && e.message) || String(e), far.ship); });
+  }
   function paneContent(ps, paneId, path, from) {
     const el = document.createElement('div');
     el.style.cssText = 'height:100%;overflow:auto';
@@ -3754,6 +3878,7 @@ function setup(root, opts) {
     el._primeFrom = from || null;                                             // a live element on this same moment (a split's original) to start from
     const raw = !!(ps.viewOf && ps.viewOf(paneId) === 'raw');                 // the mode this element is FOR, fixed now
     if (psIsUrl(path)) { el._fv = frameMount(el, { url: path, ps, paneId }); psLanded(ps, el); return el; }   // a served page, framed
+    if (psIsFar(path)) { psFarMount(ps, paneId, el, path); psLanded(ps, el); return el; }       // another ship's tree, read over ames
     // EVERY moment as a page. A rule says `page` for the views that declare
     // one, but the built-in renderings -- a listing, the file viewer, a
     // layout -- declare nothing, so there is nowhere to say it. This says it

@@ -251,6 +251,10 @@
   ::  directories at once (see +handle-views)
   ?:  ?=([%grubbery %explorer %views ~] site)
     (handle-views eyre-id req)
+  ::  /grubbery/explorer/far: one read of ANOTHER SHIP's tree
+  ::  (see +handle-far)
+  ?:  ?=([%grubbery %explorer %far ~] site)
+    (handle-far eyre-id args)
   ::  /grubbery/explorer: the sessions page; /grubbery/explorer/s/<name>:
   ::  that session's panes. The same page serves both and reads the url;
   ::  it fetches its data from /grubbery/ball. No other spelling is a
@@ -807,6 +811,162 @@
 ::  POST {from, dirs:[path, ...]} -> {path: <the same json ?view=1 gives>}.
 ::  Keyed by the spelling asked for, so a caller matches answers to
 ::  questions without re-deriving anything.
+::
+::  +handle-far: one read of another ship's tree.
+::
+::  GET /grubbery/explorer/far?ship=~sampel-palnet&path=/apps/thing/
+::      &name=<file>  (omit for a directory)
+::      &case=<number>  (omit for the latest)
+::
+::  The kernel already addresses a peer's tree -- a remote grub lives at
+::  /sys/ames/ships/<ship>/root/<path>, and +peek-remote builds that road
+::  and suspends until the peek discharges. What is missing is a way in
+::  from HTTP: the serve path reads the LOCAL namespace, so a GET at that
+::  address 404s in half a second without ever reaching ames. This is the
+::  way in, and it is a fiber because the peek is one.
+::
+::  A DEADLINE IS NOT OPTIONAL HERE. A peer that is off does not refuse,
+::  it says nothing, and a pane that waits on it is a pane that hangs. So
+::  the wait is bounded and running out is an ANSWER -- 504, saying which
+::  ship did not speak -- rather than a spinner that never stops. The
+::  other four answers are the kernel's own and are kept apart on the way
+::  out: nothing there, no permission, and a snap that expired are three
+::  different facts and a reader can act on each.
+::
+::  Reduced on purpose. A local listing carries marks, build state, necks
+::  and weirs, all read from things only this ship holds; a peer's ball
+::  carries none of it. Rather than invent those fields, this answers
+::  with what is actually known -- the names, which are directories, and
+::  the sizes -- under the field names a local listing uses, so a reader
+::  that can draw one can draw this.
+::
+::  +small-noun: has this noun at most `cap` cells, counted the way a clam
+::  walks it -- a shared subtree once for every time it is reached?
+::
+::  A peer's noun can share structure so that it is small on the wire and
+::  vast to walk. +mole catches a crash; it does not stop a walk that does
+::  not end, so a body is measured BEFORE anything reads it. The walk stops
+::  at the cap, so it costs at most `cap` steps whatever the noun claims.
+::
+++  small-noun
+  |=  [n=* cap=@ud]
+  ^-  ?
+  =/  todo=(list *)  ~[n]
+  =|  seen=@ud
+  |-  ^-  ?
+  ?~  todo  &
+  ?:  (gth seen cap)  |
+  ?@  i.todo  $(todo t.todo)
+  $(todo [-.i.todo +.i.todo t.todo], seen +(seen))
+::
+++  handle-far
+  |=  [eyre-id=@ta args=quay:eyre]
+  =/  m  (fiber:fiber:nexus ,~)
+  ^-  form:m
+  =/  get  |=(k=@t `(unit @t)`(get-key:kv:html-utils k args))
+  =/  ship-arg=(unit @t)  (get 'ship')
+  =/  path-arg=(unit @t)  (get 'path')
+  =/  name-arg=(unit @t)  (get 'name')
+  =/  case-arg=(unit @t)  (get 'case')
+  =/  oops
+    |=  [status=@ud why=@t]
+    ^-  form:m
+    (send-json eyre-id status (pairs:enjs:format ~[['error' s+why]]))
+  ?~  ship-arg  (oops 400 'which ship? ?ship=~sampel-palnet')
+  ?~  path-arg  (oops 400 'which path? ?path=/apps/thing/')
+  =/  who=(unit @p)  (slaw %p u.ship-arg)
+  ?~  who  (oops 400 (cat 3 'not a ship: ' u.ship-arg))
+  ;<  our=@p  bind:m  get-our:io
+  ::  our own tree is not across the network, and saying so is kinder
+  ::  than quietly answering from here under a remote-looking address
+  ?:  =(u.who our)
+    (oops 400 'that is this ship; read it at /grubbery/ball')
+  ::  the trailing slash is carried by `name` here, not by the path: a
+  ::  query string has no slash to mean it, and +stab on '/a/b/' leaves an
+  ::  empty last segment that names nothing
+  =/  pax=path
+    =/  t=tape  (trip u.path-arg)
+    ?~  t  (stab u.path-arg)
+    ?.  =('/' (rear t))  (stab u.path-arg)
+    (stab (crip (snip `tape`t)))
+  =/  cas=(unit case:nexus)
+    ?~  case-arg  ~
+    =/  n=(unit @ud)  (rush u.case-arg dem)
+    ?~(n ~ `[%ud u.n])
+  ::  a name is a file and no name is a directory -- the same distinction
+  ::  the trailing slash makes everywhere else, said as an argument here
+  ::  because a query string has no slash to carry it
+  =/  =road:tarball
+    ?~  name-arg  [%& %| pax]
+    [%& %& pax `@ta`u.name-arg]
+  ::  30 seconds, twice over, is what a name lookup already waits before
+  ::  calling a ship dead (see psLinkLanes in browse.js); one of those is
+  ::  long enough to be a verdict rather than a complaint about traffic.
+  ;<  got=(unit view:nexus)  bind:m
+    %.  [/far ~s30 (peek-remote:io road u.who cas)]
+    (with-timeout:io ,view:nexus)
+  ?~  got
+    (oops 504 (rap 3 ~[u.ship-arg ' did not answer']))
+  ?-  -.u.got
+      %none  (oops 404 'nothing at that path on that ship')
+      %veto  (oops 403 'that ship does not let us read it')
+      %miss  (oops 503 'the data expired in transit; ask again')
+      %file
+    ::  THE CONTENT, converted by its own mark.
+    ::
+    ::  The peer names its blot, and a blot is a path into a mark namespace
+    ::  this ship has too -- so the grub is handed to +mime-near, the same
+    ::  arm a local file goes through, and comes back as bytes with a type.
+    ::  No mark for that blot here and it falls back to the jammed noun,
+    ::  which is what +mime-near does for a local grub it cannot convert.
+    ::
+    ::  The value is measured first. +mime-near runs the tube under +mule,
+    ::  which catches a crash but not a walk that does not end, and a peer's
+    ::  noun can share structure so it is small on the wire and vast to walk
+    ::  (see +small-noun). The TYPE is not measured: it is not the part a
+    ::  stranger is handing us.
+    ::  the reus says outright when a peer sent a grub it could not
+    ::  validate, which is the only way this is not a sage
+    ?:  ?=(%| -.q.sang.u.got)
+      (oops 502 (rap 3 ~[u.ship-arg ' sent a grub it could not validate']))
+    =/  =sage:tarball  (need-sage:tarball sang.u.got)
+    ?.  (small-noun q.q.sage 1.000.000)
+      (oops 502 (rap 3 ~[u.ship-arg ' sent a noun too big to walk']))
+    ;<  =mime  bind:m  (mime-near / sage)
+    =/  mite=tape  (trip (spat p.mime))
+    %^  send-json  eyre-id  200
+    %-  pairs:enjs:format
+    :~  ['ship' s+u.ship-arg]
+        ['path' s+u.path-arg]
+        ['name' s+(fall name-arg '')]
+        ['kind' s+'file']
+        ['blot' s+(crip (spud (snoc path.p.sage name.p.sage)))]
+        ['mime' s+(crip ?~(mite "" (tail mite)))]
+        ['size' (numb:enjs:format p.q.mime)]
+        ['text' ?.((texty-mite p.mime) ~ s+(crip (trip q.q.mime)))]
+    ==
+      %ball
+    =/  b=ball:tarball  ball.u.got
+    =/  dirs=(list json)
+      %+  turn  ~(tap in ~(key by dir.b))
+      |=  k=@ta
+      (pairs:enjs:format ~[['name' s+k] ['kind' s+'dir']])
+    =/  files=(list json)
+      ?~  fil.b  ~
+      %+  turn  ~(tap by contents.u.fil.b)
+      |=  [k=@ta c=[=sang:tarball gain=? bang=(unit tang)]]
+      %-  pairs:enjs:format
+      :~  ['name' s+k]
+          ['kind' s+'file']
+      ==
+    %^  send-json  eyre-id  200
+    %-  pairs:enjs:format
+    :~  ['ship' s+u.ship-arg]
+        ['path' s+u.path-arg]
+        ['root' b+?=(~ pax)]
+        ['children' a+(weld dirs files)]
+    ==
+  ==
 ::
 ++  handle-views
   |=  [eyre-id=@ta req=inbound-request:eyre]
