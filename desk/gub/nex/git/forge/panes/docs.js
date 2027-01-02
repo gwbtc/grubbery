@@ -278,7 +278,7 @@ export const panes = (function () {
       '.cov-legnote{margin-top:6px;padding-top:6px!important;border-top:1px solid var(--ws-hover,#eef0f3);color:var(--ws-dim,#9aa0a8)}' +
       '.cov-load{display:flex;align-items:center;gap:11px;color:var(--ws-mid,#79808a);font-size:13px;padding:26px 4px}' +
       '@keyframes cov-spin{to{transform:rotate(360deg)}}' +
-      '.cov-load .spinner{display:inline-block;box-sizing:border-box;width:18px;height:18px;border:2px solid #d7dbe0;border-top-color:var(--ws-mid,#57606a);border-radius:50%;animation:cov-spin 0.7s linear infinite;flex:0 0 auto}';
+      '.cov-load .spinner{display:inline-block;box-sizing:border-box;width:18px;height:18px;border:2px solid var(--ws-line,#d7dbe0);border-top-color:var(--ws-mid,#57606a);border-radius:50%;animation:cov-spin 0.7s linear infinite;flex:0 0 auto}';
     document.head.appendChild(s);
   }
 
