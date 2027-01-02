@@ -9,13 +9,24 @@
 // here so every app looks identical with zero per-nexus CSS. Each app owns only
 // where its container sits (position/size) and its own Source|Preview chrome.
 (function () {
+  // The squares are mixed OUT OF the ground rather than set to a colour of
+  // their own. The ground already follows the theme, so a fixed light grey
+  // was a gentle step on a light page and a glare on a dark one -- the same
+  // #d7dbe0 that is 1.2:1 against #eef0f2 stands at 12:1 against a dark
+  // surface, which is a grid drawn on top of the photo rather than a
+  // surface behind it.
+  //
+  // 11% of the ink is what the light pair already was, so light is unchanged
+  // and dark now gets the same small step the other way. A checkerboard only
+  // has to SAY "this is transparent"; it is never the thing being looked at.
+  var SQUARE = 'color-mix(in srgb, var(--ws-ink, #1f2328) 11%, var(--ws-raise, #eef0f2))';
   var CHECKER =
     'background-color:var(--ws-raise, #eef0f2);' +
     'background-image:' +
-      'linear-gradient(45deg,#d7dbe0 25%,transparent 25%),' +
-      'linear-gradient(-45deg,#d7dbe0 25%,transparent 25%),' +
-      'linear-gradient(45deg,transparent 75%,#d7dbe0 75%),' +
-      'linear-gradient(-45deg,transparent 75%,#d7dbe0 75%);' +
+      'linear-gradient(45deg,' + SQUARE + ' 25%,transparent 25%),' +
+      'linear-gradient(-45deg,' + SQUARE + ' 25%,transparent 25%),' +
+      'linear-gradient(45deg,transparent 75%,' + SQUARE + ' 75%),' +
+      'linear-gradient(-45deg,transparent 75%,' + SQUARE + ' 75%);' +
     'background-size:18px 18px;' +
     'background-position:0 0,0 9px,9px -9px,-9px 0;';
   var IMG = 'width:100%;max-width:420px;height:auto;object-fit:contain';
